@@ -378,7 +378,7 @@ final class AppModell {
         }
         var umgerechnet = Waehrungsangleich(mitWaehrung, kontowaehrung: ziel, kurse: ezb.kurse)
         // Das geplante Risiko folgt dem Ergebnis in die Anzeigewährung; ohne Kurs entfällt es, R bleibt dann leer.
-        let satz = ezb.kurse ?? Referenzkurse(kurse: [:])
+        let satz = ezb.kurse
         umgerechnet.trades = umgerechnet.trades.map { t in
             guard let risiko = t.geplantesRisiko else { return t }
             return t.mitGeplantemRisiko(satz.umrechnen(risiko, von: konto, nach: ziel, am: t.closeTime))

@@ -446,7 +446,6 @@ extension PropFirmPruefung.Art {
         case .haltenUeberWochenende: String(localized: "Halten übers Wochenende")
         case .lotsJeTrade: String(localized: "Lots je Trade")
         case .ohneStop: String(localized: "Ohne Stop")
-        default: rawValue
         }
     }
 }

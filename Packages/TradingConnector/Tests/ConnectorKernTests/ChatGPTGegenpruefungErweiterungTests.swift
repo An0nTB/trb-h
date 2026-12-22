@@ -252,3 +252,31 @@ func gleichgesetzteWaehrungGiltAuchWennDasKontoInUSDTOderUSDCSteht(paar: [String
     let datei = JournalExport(konten: [konto("EUR", [a])], zeitzone: atlantik, erstellt: erstellt)
     #expect(Ausgabe.datenstand(datei).contains("1 Trades, geschlossen 01.10.2026 bis 01.10.2026"))
 }
+
+// MARK: - Nachtrag zu Befund 18: Krypto-Zeile der Steuer-Orientierung
+
+@Test func steuerabschnittNenntDieNaeherungDerKryptoZeile() throws {
+    // Die App rechnet die Krypto-Zeile aus den Losen der Haltefrist (Befund 18). Die Datei trägt keine Ausführungen,
+    // die Erweiterung zählt Krypto deshalb weiter je Trade. Das sagt sie dazu, statt Gleichheit zu behaupten.
+    let aktie = trade("TEST-A", auf: "2026-05-05T09:00:00", zu: "2026-05-05T10:00:00", netto: 10)
+    let krypto = trade("TEST-B", auf: "2026-05-06T09:00:00", zu: "2026-05-06T10:00:00", netto: 20, art: .krypto)
+    let mit = try Anfrage.lies(["monat": "2026-05"], export: JournalExport(konten: [konto("EUR", [aktie, krypto])],
+                                                                         zeitzone: utc, erstellt: erstellt))
+    let zeilen = mit.steuerabschnitt(mit.bericht())
+    #expect(zeilen.joined(separator: "\n").contains("| Krypto (Haltefrist ein Jahr) | 1 | 20,00 | 0,00 | 20,00 |"))
+    #expect(zeilen.suffix(2) == [
+        "Krypto zählt hier je Trade (fremde Währung zum Kurs am Schlusstag). Die App rechnet diese Zeile aus den "
+            + "Losen der Haltefrist, Kauf und Verkauf je zum eigenen Tageskurs: Die Zahlen können abweichen, genauer "
+            + "ist die Steuerseite der App.",
+        "Übrige Summen wie auf der Steuerseite der App; maßgeblich sind Steuerbescheinigung und Steuerberatung.",
+    ])
+
+    // Ohne Krypto-Zeile bleibt der Schlusssatz wie bisher, ohne den Hinweis.
+    let ohne = try Anfrage.lies(["monat": "2026-05"], export: JournalExport(konten: [konto("EUR", [aktie])],
+                                                                          zeitzone: utc, erstellt: erstellt))
+    let ohneZeilen = ohne.steuerabschnitt(ohne.bericht())
+    #expect(ohneZeilen.last
+        == "Summen wie auf der Steuerseite der App; maßgeblich sind Steuerbescheinigung und Steuerberatung.")
+    #expect(!ohneZeilen.joined(separator: "\n").contains("Krypto zählt hier"))
+    #expect(Rezept.text.contains("Steht dort ein Hinweis zur Krypto-Zeile, ihn mitnennen."))
+}

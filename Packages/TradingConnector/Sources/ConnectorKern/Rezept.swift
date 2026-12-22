@@ -42,6 +42,7 @@ public enum Rezept {
           App), dann in Kontowährung; alle übrigen Beträge in Kontowährung.
         - Den Abschnitt „Steuer-Orientierung“ nur nennen, wenn danach gefragt wird: Summen je Topf, keine
           Steuerberechnung, keine Steuerberatung; maßgeblich sind Steuerbescheinigung und Steuerberatung.
+          Steht dort ein Hinweis zur Krypto-Zeile, ihn mitnennen.
         - Nur Zahlen aus den Henry-Werkzeugen verwenden; fehlt etwas, das sagen statt schätzen.
         - Details bei Bedarf: hole_trades (Trades je Muster, Symbol oder Ticket, beste und schlechteste, mit Journal
           und Grund), hole_aufschluesselung (Setup, Regeltreue, Zustand, Produktart, Wochentag, Stunde, Haltedauer,

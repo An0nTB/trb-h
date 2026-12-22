@@ -120,7 +120,7 @@ struct SteuerView: View {
         guard let summe = toepfe.first(where: { $0.topf == topf }) else {
             return Kachel(titel: titel, wert: "–", zusatz: String(localized: "keine Trades"), farbe: nil)
         }
-        if summe.ohneEuro == summe.anzahl {
+        if summe.unbewertet {
             return Kachel(titel: titel, wert: "–", zusatz: String(localized: "\(summe.anzahl) Trades ohne Euro"), farbe: nil)
         }
         var zusatz = String(localized: "\(summe.anzahl) Trades")
@@ -255,7 +255,7 @@ struct ToepfeKarte: View {
     }
 
     private func zeile(_ s: Topfsumme) -> some View {
-        let leer = s.ohneEuro == s.anzahl
+        let leer = s.unbewertet
         return GridRow {
             HStack(spacing: Abstand.raster * 2) {
                 Text(verbatim: s.topf.titel)
@@ -310,7 +310,7 @@ struct ToepfeKarte: View {
                             .foregroundStyle(thema.textSchwach)
                     }
                     Spacer()
-                    zelle(s.ohneEuro == s.anzahl ? nil : s.saldo)
+                    zelle(s.unbewertet ? nil : s.saldo)
                 }
                 Divider()
             }
@@ -318,7 +318,7 @@ struct ToepfeKarte: View {
     }
 
     private func untertitel(_ s: Topfsumme) -> String {
-        if s.ohneEuro == s.anzahl { return String(localized: "\(s.anzahl) Trades ohne Euro") }
+        if s.unbewertet { return String(localized: "\(s.anzahl) Trades ohne Euro") }
         let gewinne = Format.geld(s.gewinne, "EUR")
         let verluste = Format.geld(s.verluste, "EUR")
         var t = String(localized: "\(s.anzahl) Trades · Gewinne \(gewinne) · Verluste \(verluste)")
@@ -653,7 +653,7 @@ enum Steuertext {
         zeilen.append(String(localized: "Orientierung, keine Steuerberechnung. Ergebnis je Trade = Kursergebnis + Kommission + Swap, ohne abgeführte Steuern."))
         zeilen.append(String(localized: "Verlusttöpfe:"))
         for s in toepfe {
-            if s.ohneEuro == s.anzahl {
+            if s.unbewertet {
                 zeilen.append("- " + s.topf.titel + ": " + String(localized: "\(s.anzahl) Trades ohne Euro"))
                 continue
             }

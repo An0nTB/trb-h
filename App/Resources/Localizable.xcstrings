@@ -14,12 +14,12 @@
         }
       }
     },
-    " · %lld von %lld erledigt" : {
+    "%@ · %lld von %lld erledigt" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " · %1$lld of %2$lld done"
+            "value" : "%1$@ · %2$lld of %3$lld done"
           }
         }
       }
@@ -76,12 +76,12 @@
         }
       }
     },
-    " anzeigen" : {
+    "%@ anzeigen" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " show"
+            "value" : "Show %@"
           }
         }
       }
@@ -2364,6 +2364,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "World"
+          }
+        }
+      }
+    },
+    "wichtig" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "important"
           }
         }
       }
@@ -8375,12 +8385,12 @@
         }
       }
     },
-    "Ab Stufe " : {
+    "Ab Stufe %@: %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "From level "
+            "value" : "From level %1$@: %2$@"
           }
         }
       }
@@ -11497,12 +11507,12 @@
         }
       }
     },
-    "Fed-Termine gelten bis zur vorigen Sitzung als vorläufig (Fed-Kalender). Keine Prognose- und Ist-Werte" : {
+    "„vorläufig“ heißt nach Regel berechnet oder vom Herausgeber noch nicht bestätigt; „wichtig“ ist eine Einschätzung nach den üblichen Trading-Kalendern. Keine Prognose- und Ist-Werte" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fed dates count as provisional until the previous meeting (Fed calendar). No forecast or actual values"
+            "value" : "“provisional” means calculated by rule or not yet confirmed by the publisher; “important” is an assessment based on the usual trading calendars. No forecast or actual values"
           }
         }
       }
@@ -12623,26 +12633,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This exact file was already imported. Nothing changed."
-          }
-        }
-      }
-    },
-    "Genau ein messbares Ziel je Review (Rezept Punkt 7), so formuliert, dass das nächste Review es mit einer Zahl prüfen kann. Export und Claude-Connector lesen die Ziele mit." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exactly one measurable goal per review (recipe point 7), worded so the next review can check it with a number. Export and Claude connector read the goals too."
-          }
-        }
-      }
-    },
-    "Genau ein messbares Ziel je Zeitraum (Rezept Punkt 7), so formuliert, dass das nächste Review es mit einer Zahl prüfen kann." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exactly one measurable goal per period (recipe point 7), worded so the next review can check it with a number."
           }
         }
       }
@@ -14805,12 +14795,12 @@
         }
       }
     },
-    "Keine Termine ab heute in den Daten. Die Jahresdateien enden mit dem letzten gepflegten Jahr." : {
+    "Keine Termine ab heute für diese Auswahl. Die Jahresdateien enden mit dem letzten veröffentlichten Termin." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No events from today in the data. The yearly files end with the last maintained year."
+            "value" : "No events from today for this selection. The yearly files end with the last published date."
           }
         }
       }
@@ -18221,12 +18211,12 @@
         }
       }
     },
-    "Quelle: Paket TradingCalendar, Stand %@" : {
+    "Quellen: Notenbanken, Statistikämter und Börsen über das Paket TradingCalendar, Stand %@; Börsenfeiertage aus der Börsenuhr" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Source: TradingCalendar package, as of %@"
+            "value" : "Sources: central banks, statistical offices and exchanges via the TradingCalendar package, as of %@; exchange holidays from the market clock"
           }
         }
       }
@@ -18493,12 +18483,12 @@
         }
       }
     },
-    "Rezept Punkt 6 und 7: ein Ziel je Review" : {
+    "ein Ziel je Review" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recipe points 6 and 7: one goal per review"
+            "value" : "one goal per review"
           }
         }
       }
@@ -22094,12 +22084,12 @@
         }
       }
     },
-    "Zählt Termine zwischen Eröffnung und Schließung, die eine Währung des Symbols betreffen (EURUSD: EUR und USD, GER40: EUR). Symbole ohne Währungskürzel zählen nicht. Einschätzung, ab zehn Trades belastbarer." : {
+    "Zählt wichtige Zinsentscheide, Arbeitsmarkt- und Inflationsdaten zwischen Eröffnung und Schließung, die eine Währung des Symbols betreffen (EURUSD: EUR und USD, GER40: EUR). Symbole ohne Währungskürzel zählen nicht. Einschätzung, ab zehn Trades belastbarer." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Counts events between opening and closing that concern a currency of the symbol (EURUSD: EUR and USD, GER40: EUR). Symbols without a currency code do not count. Assessment, more reliable from ten trades."
+            "value" : "Counts important rate decisions, labour market and inflation data between opening and closing that concern a currency of the symbol (EURUSD: EUR and USD, GER40: EUR). Symbols without a currency code do not count. Assessment, more reliable from ten trades."
           }
         }
       }
