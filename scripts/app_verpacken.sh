@@ -43,23 +43,26 @@ if [ -n "$UNSAUBER" ]; then
 fi
 # Ignorierte Dateien zeigt die Prüfung oben nicht. project.yml legt aber ganz App/Resources ins Bundle, und
 # .gitignore ignoriert gerade Broker-Exporte (*.csv, *.pdf …): Ein Kontoauszug dort käme sonst mit in die App.
+# Dasselbe gilt für die Quellordner der Pakete: Was ein Paket mit `.copy(…)` als Ressource mitgibt (Termine,
+# Boersen), kopiert Xcode samt Inhalt ins Bundle.
 # Erlaubt sind nur Reste, die auf jedem Mac entstehen, und die eigene Config/Local.xcconfig; in App/Resources
-# nur .DS_Store (lässt XcodeGen weg), denn alles andere dort käme mit ins Bundle.
+# und in den Quellordnern der Pakete nur .DS_Store (lassen XcodeGen und Xcodes Kopierschritt weg), denn alles
+# andere dort käme mit ins Bundle.
 IGNORIERT=""
 while IFS= read -r -d '' zeile; do
     [[ "$zeile" == '!! '* ]] || continue
     pfad="${zeile#!! }"
     case "$pfad" in
         .DS_Store|*/.DS_Store) continue ;;
-        App/Resources/*) ;;
+        App/Resources/*|Packages/*/Sources/*) ;;
         *xcuserdata/*|*.xcuserstate|*.xcscmblueprint) continue ;;
         build/*|*/build/*|DerivedData/*|*/DerivedData/*|.build/*|*/.build/*|.swiftpm/*|*/.swiftpm/*) continue ;;
         Config/Local.xcconfig) continue ;;
     esac
     IGNORIERT+="$pfad"$'\n'
-done < <(git status --porcelain -z --ignored --untracked-files=all -- App Connector Config)
+done < <(git status --porcelain -z --ignored --untracked-files=all -- App Connector Config Packages/*/Sources)
 if [ -n "$IGNORIERT" ]; then
-    echo "In App, Connector oder Config liegen von Git ignorierte Dateien, die mitverpackt werden könnten:"
+    echo "In App, Connector, Config oder den Quellordnern der Pakete liegen von Git ignorierte Dateien, die mitverpackt werden könnten:"
     printf '%s' "$IGNORIERT"
     echo "Bitte verschieben, etwa nach ~/Henry-Privat, und erneut verpacken."
     exit 1
