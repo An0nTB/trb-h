@@ -9,6 +9,7 @@
 #                         `security find-identity -v -p codesigning`). Leer: ad-hoc signiert,
 #                         dann muss die Testerin die App einmal in den Systemeinstellungen freigeben.
 #   HENRY_NOTAR_PROFIL    Profil aus `xcrun notarytool store-credentials`. Leer: keine Notarisierung.
+#                         Vor dem Bau fragt das Skript bei Apple an, ob das Konto notarisieren darf.
 #   HENRY_NOTAR_KEYCHAIN  Schlüsselbund mit dem Profil, nur wenn nicht der Anmelde-Schlüsselbund (CI).
 #   HENRY_VERSION         Versionsnummer der App (MARKETING_VERSION), etwa 0.2.0. Pflicht, sobald signiert
 #                         wird, und nie kleiner als das höchste Tag v*: Tester ersetzen ihre App nur
@@ -103,22 +104,41 @@ else
     echo "Signierung: ad-hoc, ohne Developer ID. Tester müssen die App einmal unter Systemeinstellungen › Datenschutz & Sicherheit freigeben."
     SIGNATUR=(--force --options runtime --sign -)
 fi
-[ -n "$PROFIL" ] && echo "Notarisierung: Profil $PROFIL" || echo "Notarisierung: aus (HENRY_NOTAR_PROFIL leer)"
+if [ -n "$PROFIL" ]; then
+    echo "Notarisierung: Profil $PROFIL"
+    # Zugang zum Notar-Dienst, für die Vorabfrage und für jede Einreichung derselbe.
+    NOTAR_ZUGANG=(--keychain-profile "$PROFIL")
+    [ -n "${HENRY_NOTAR_KEYCHAIN:-}" ] && NOTAR_ZUGANG+=(--keychain "$HENRY_NOTAR_KEYCHAIN")
+    # Vorabfrage: Sperrt Apple das Konto (22.12.2026: HTTP 403 „A required agreement is missing or has expired“), kam
+    # das bisher erst nach Bau und Signatur heraus. `history` liest nur die Liste der bisherigen Einreichungen, reicht
+    # nichts ein und dauert Sekunden. Ein Abbruch hier heißt: nichts gebaut, keine alten Pakete verschoben.
+    NOTAR_ANTWORT="$(xcrun notarytool history "${NOTAR_ZUGANG[@]}" 2>&1)" && NOTAR_FREI=ja || NOTAR_FREI=nein
+    case "$NOTAR_ANTWORT" in *"HTTP status code: "[45]*) NOTAR_FREI=nein ;; esac
+    if [ "$NOTAR_FREI" != ja ]; then
+        echo "Die Vorabfrage bei Apples Notar-Dienst ist mit dem Profil $PROFIL gescheitert. Es wurde nichts gebaut und nichts verschoben:"
+        printf '%s\n' "$NOTAR_ANTWORT" | tail -n 5
+        case "$NOTAR_ANTWORT" in
+            *agreement*) echo "Im Apple-Entwicklerkonto ist eine Vereinbarung offen oder abgelaufen. Für die Notarisierung zählt das „Apple Developer Program License Agreement“: auf developer.apple.com/account anmelden und als Kontoinhaber (Account Holder) der aktuellen Fassung zustimmen. Apple übernimmt die Zustimmung nicht sofort; danach erneut verpacken." ;;
+        esac
+        exit 1
+    fi
+    echo "Notarisierung: Vorabfrage bei Apple in Ordnung."
+else
+    echo "Notarisierung: aus (HENRY_NOTAR_PROFIL leer)"
+fi
 
 # Reicht eine Datei bei Apple ein und bricht ab, wenn Apple sie nicht annimmt.
 notarisieren() {
     local datei="$1" antwort status kennung
     antwort="$ZIEL/notar-$(basename "$1").json"
-    local schluessel=(--keychain-profile "$PROFIL")
-    [ -n "${HENRY_NOTAR_KEYCHAIN:-}" ] && schluessel+=(--keychain "$HENRY_NOTAR_KEYCHAIN")
     echo "Notarisierung von $(basename "$datei") läuft, das dauert meist einige Minuten."
-    xcrun notarytool submit "$datei" "${schluessel[@]}" --wait --output-format json > "$antwort" || true
+    xcrun notarytool submit "$datei" "${NOTAR_ZUGANG[@]}" --wait --output-format json > "$antwort" || true
     status=$(plutil -extract status raw -o - "$antwort" 2>/dev/null || echo "unbekannt")
     kennung=$(plutil -extract id raw -o - "$antwort" 2>/dev/null || echo "")
     echo "Notarisierung $(basename "$datei"): $status"
     if [ "$status" != "Accepted" ]; then
         cat "$antwort"
-        [ -n "$kennung" ] && xcrun notarytool log "$kennung" "${schluessel[@]}" || true
+        [ -n "$kennung" ] && xcrun notarytool log "$kennung" "${NOTAR_ZUGANG[@]}" || true
         exit 1
     fi
 }
