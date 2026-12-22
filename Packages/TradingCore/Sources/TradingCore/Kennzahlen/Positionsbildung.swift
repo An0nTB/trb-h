@@ -37,10 +37,18 @@ public enum Positionsbildung {
         }
     }
 
+    /// Ein Bestand je Kennung und Währung. Gleichgesetzte Währungen (`Referenzkurse.gleichgesetzt`, USDT wie USD)
+    /// sind derselbe Bestand: ETH über ETH/USD gekauft und über ETH/USDT verkauft schließt die Position
+    /// (ChatGPT-Gegenprüfung 22.12.2026, Befund 16). Krypto-Paare tragen die Gegenwährung auch in der Kennung.
     private struct Bestand: Hashable {
         var kennung: String
         var waehrung: String
-        init(_ a: Ausfuehrung) { kennung = a.kennung; waehrung = a.waehrung }
+        init(_ a: Ausfuehrung) {
+            let gleich = Referenzkurse.code(a.waehrung)
+            let endung = "/" + a.waehrung
+            waehrung = gleich
+            kennung = a.kennung.hasSuffix(endung) ? String(a.kennung.dropLast(a.waehrung.count)) + gleich : a.kennung
+        }
     }
 
     public static func bilde(_ ausfuehrungen: [Ausfuehrung], kapitalmassnahmen: [Kapitalmassnahme] = []) -> Ergebnis {
@@ -115,14 +123,21 @@ public enum Positionsbildung {
         // Hebelprodukt: Symbol bleibt der volle Name, damit jeder Schein eine eigene Position ist
         // (nötig für Fehlermuster wie Verbilligen); Basiswert und Markterwartung kommen dazu.
         let hebel = Hebelprodukt.erkenne(v.name)
-        return Trade(id: v.id, symbol: v.name.isEmpty ? v.kennung : v.name, side: .buy, lots: v.menge,
-                     openTime: anteile.map(\.zeit).min() ?? v.zeit, closeTime: v.zeit,
-                     openPrice: -einstand / v.menge, closePrice: v.betrag / v.menge,
-                     commission: anteile.map(\.gebuehr).reduce(0, +) + v.gebuehr,
-                     profit: v.betrag + einstand,
-                     taxes: anteile.map(\.steuer).reduce(0, +) + v.steuer,
-                     produktart: art == .unbekannt && hebel != nil ? .derivat : art,
-                     nurDatum: v.nurDatum || anteile.contains(where: \.nurDatum), waehrung: v.waehrung,
-                     basiswert: hebel?.basiswert, markterwartung: hebel?.markterwartung)
+        var trade = Trade(id: v.id, symbol: v.name.isEmpty ? v.kennung : v.name, side: .buy, lots: v.menge,
+                          openTime: anteile.map(\.zeit).min() ?? v.zeit, closeTime: v.zeit,
+                          openPrice: -einstand / v.menge, closePrice: v.betrag / v.menge,
+                          commission: anteile.map(\.gebuehr).reduce(0, +) + v.gebuehr,
+                          profit: v.betrag + einstand,
+                          taxes: anteile.map(\.steuer).reduce(0, +) + v.steuer,
+                          produktart: art == .unbekannt && hebel != nil ? .derivat : art,
+                          nurDatum: v.nurDatum || anteile.contains(where: \.nurDatum), waehrung: v.waehrung,
+                          basiswert: hebel?.basiswert, markterwartung: hebel?.markterwartung)
+        // Ein Stück bewegt das Ergebnis um einen Kurspunkt: Das Risiko aus dem Stop ist damit auch dann bekannt,
+        // wenn der Verkauf genau auf dem Einstand liegt (ChatGPT-Gegenprüfung 22.12.2026, Befund 04).
+        trade.wertJePunkt = v.menge
+        var jeZeit: [Date: Decimal] = [:]
+        for los in lose { jeZeit[los.kauf.zeit, default: 0] += los.menge }
+        trade.lose = jeZeit.sorted { $0.key < $1.key }.map { Einstiegslos(zeit: $0.key, menge: $0.value) }
+        return trade
     }
 }

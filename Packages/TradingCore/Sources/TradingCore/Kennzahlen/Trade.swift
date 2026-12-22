@@ -42,6 +42,10 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// Marktrichtung für Long/Short-Auswertungen: die Markterwartung eines Hebelprodukts, sonst `side`.
     /// Ein gekaufter Short-Schein zählt so als Short. Für Kursbewegung und Ergebnis bleibt `side` maßgeblich.
     public var richtung: Side { markterwartung ?? side }
+    /// Käufe hinter diesem Trade nach Kaufzeit, wenn er aus Ausführungen gebildet wurde (`Positionsbildung`);
+    /// `nil` bei Tickets eines Brokers und bei Hand-Trades. `openTime` ist der früheste Kauf; ein Nachkauf zählt
+    /// beim offenen Risiko erst ab seinem Kauf (ChatGPT-Gegenprüfung 22.12.2026, Befund 09). Kein init-Parameter.
+    public var lose: [Einstiegslos]?
 
     public init(id: String, symbol: String, side: Side, lots: Decimal, openTime: Date, closeTime: Date,
                 openPrice: Decimal, closePrice: Decimal, stopLoss: Decimal? = nil, takeProfit: Decimal? = nil,
@@ -97,12 +101,20 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// Gleiche Eröffnung (Symbol, Richtung, Eröffnungszeit): Teilverkäufe einer Position ergeben mehrere
     /// Trades mit diesem Schlüssel und zählen für „Trades je Tag“ als einer. Ohne Uhrzeit fallen zwei
     /// getrennte Käufe desselben Werts am selben Tag zusammen (Näherung).
+    /// Tickets eines Brokers und Hand-Trades tragen dazu den Einstiegskurs: Eine Teilschließung behält ihn, zwei
+    /// eigene Tickets zur selben Sekunde mit anderem Kurs sind zwei Positionen (ChatGPT-Gegenprüfung 22.12.2026,
+    /// Befund 10). Trades aus Ausführungen (`lose`) nicht, ihr Einstiegskurs ist ein Durchschnitt je Verkauf.
     var positionsschluessel: String {
-        Self.positionsschluessel(symbol: symbol, side: side, openTime: openTime)
+        Self.positionsschluessel(symbol: symbol, side: side, openTime: openTime,
+                                 einstiegskurs: lose == nil ? openPrice : nil)
     }
 
-    static func positionsschluessel(symbol: String, side: Side, openTime: Date) -> String {
-        "\(symbol)|\(side)|\(openTime.timeIntervalSinceReferenceDate)"
+    static func positionsschluessel(symbol: String, side: Side, openTime: Date,
+                                    einstiegskurs: Decimal? = nil) -> String {
+        let eroeffnung = "\(symbol)|\(side)|\(openTime.timeIntervalSinceReferenceDate)"
+        guard let einstiegskurs else { return eroeffnung }
+        // Über `Double`, damit 100 und 100,0 gleich geschrieben sind; für den Vergleich reicht die Genauigkeit.
+        return "\(eroeffnung)|\(NSDecimalNumber(decimal: einstiegskurs).doubleValue)"
     }
 
     /// Risiko (1 R) aus dem Stop in Kontowährung: Abstand Einstieg bis Stop mal Wert je Kurspunkt.
@@ -130,9 +142,15 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// Wurde `self` sicher geschlossen, bevor `t` eröffnet wurde? Ohne Uhrzeit (`nurDatum`) auf einer
     /// der beiden Seiten zählt nur ein früherer Kalendertag, weil die Reihenfolge am selben Tag unbekannt ist.
     func sicherGeschlossen(vor t: Trade, kalender: Calendar) -> Bool {
-        guard id != t.id, closeTime <= t.openTime else { return false }
-        guard nurDatum || t.nurDatum else { return true }
-        return schlusstag(kalender) < t.eroeffnungstag(kalender)
+        sicherGeschlossen(vor: t.openTime, nurDatum: t.nurDatum, id: t.id, kalender: kalender)
+    }
+
+    /// Wie oben für einen Einstieg, der kein geschlossener Trade ist (offene Position).
+    func sicherGeschlossen(vor zeit: Date, nurDatum einstiegNurDatum: Bool, id einstieg: String,
+                           kalender: Calendar) -> Bool {
+        guard id != einstieg, closeTime <= zeit else { return false }
+        guard nurDatum || einstiegNurDatum else { return true }
+        return schlusstag(kalender) < Self.tagesbeginn(zeit, nurDatum: einstiegNurDatum, kalender: kalender)
     }
 
     /// Beginn des Eröffnungstags im Kalender des Nutzers; siehe `tagesbeginn`.
@@ -156,6 +174,17 @@ public struct Trade: Sendable, Equatable, Identifiable {
         // Mittag statt Mitternacht: In Zeitzonen mit Umstellung um 0 Uhr gibt es Mitternacht nicht an jedem Tag.
         let mittag = kalender.date(from: DateComponents(year: tag.jahr, month: tag.monat, day: tag.tag, hour: 12))!
         return kalender.startOfDay(for: mittag)
+    }
+}
+
+/// Ein Kauf hinter einem Trade aus Ausführungen: Kaufzeit und Stückzahl, die der Verkauf daraus nahm.
+public struct Einstiegslos: Sendable, Equatable {
+    public var zeit: Date
+    public var menge: Decimal
+
+    public init(zeit: Date, menge: Decimal) {
+        self.zeit = zeit
+        self.menge = menge
     }
 }
 

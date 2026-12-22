@@ -50,7 +50,8 @@ public struct Referenzkurse: Sendable, Equatable {
         return nil
     }
 
-    private static func code(_ waehrung: String) -> String {
+    /// Währung in Großbuchstaben, gleichgesetzte als ihr Ziel (USDT als USD).
+    static func code(_ waehrung: String) -> String {
         let gross = waehrung.uppercased()
         return gleichgesetzt[gross] ?? gross
     }

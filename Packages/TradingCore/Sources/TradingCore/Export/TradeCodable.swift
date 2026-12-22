@@ -8,7 +8,7 @@ extension Trade: Codable {
     private enum CodingKeys: String, CodingKey {
         case id, symbol, side, lots, openTime, closeTime, openPrice, closePrice
         case stopLoss, takeProfit, commission, swap, profit, taxes, produktart, nurDatum, waehrung
-        case geplantesRisiko, basiswert, markterwartung, wertJePunkt
+        case geplantesRisiko, basiswert, markterwartung, wertJePunkt, lose
     }
 
     public init(from decoder: any Decoder) throws {
@@ -35,6 +35,7 @@ extension Trade: Codable {
         // Neuere Felder mit `try?`: ein unlesbarer Wert kostet nur das Feld, nicht den ganzen Export.
         geplantesRisiko = try? c.optionalerBetrag(.geplantesRisiko)
         wertJePunkt = try? c.optionalerBetrag(.wertJePunkt)
+        lose = try? c.decodeIfPresent([Einstiegslos].self, forKey: .lose)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -62,6 +63,25 @@ extension Trade: Codable {
         try c.encodeIfPresent(wertJePunkt?.description, forKey: .wertJePunkt)
         try c.encodeIfPresent(basiswert, forKey: .basiswert)
         try c.encodeIfPresent(markterwartung, forKey: .markterwartung)
+        try c.encodeIfPresent(lose, forKey: .lose)
+    }
+}
+
+/// Stückzahl als Text wie die Beträge des Trades.
+extension Einstiegslos: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case zeit, menge
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(zeit: try c.decode(Date.self, forKey: .zeit), menge: try c.betrag(.menge))
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(zeit, forKey: .zeit)
+        try c.encode(menge.description, forKey: .menge)
     }
 }
 
