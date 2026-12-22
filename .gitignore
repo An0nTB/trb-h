@@ -10,6 +10,9 @@ DerivedData/
 # Swift Package Manager
 .build/
 .swiftpm/
+# Merkdatei der Paketversionen. Sie entsteht bei jedem `swift build` in einem Paket mit fremden Abhängigkeiten und
+# ist nicht eingecheckt: Die Versionen werden frisch aufgelöst, wie in der CI. scripts/app_verpacken.sh räumt sie weg.
+Package.resolved
 Package.resolved.bak
 
 # Zugangsdaten nie einchecken
