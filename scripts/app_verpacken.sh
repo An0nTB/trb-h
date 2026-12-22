@@ -134,6 +134,16 @@ fi
 rm -rf "$ZIEL" "$ABLEITUNG"
 mkdir -p "$ZIEL"
 
+# Fremde Pakete frisch auflösen, wie die CI: Eine Package.resolved aus einem früheren Lauf (von Git ignoriert, nicht
+# eingecheckt) hielte sonst die Versionen von damals fest. Nur die Merkdatei direkt im Paketordner, nichts in .build;
+# eine eingecheckte bliebe stehen.
+for merkdatei in Packages/*/Package.resolved; do
+    [ -f "$merkdatei" ] || continue
+    git ls-files --error-unmatch -- "$merkdatei" > /dev/null 2>&1 && continue
+    rm -f "$merkdatei"
+    echo "Alte Merkdatei der Paketversionen entfernt: $merkdatei"
+done
+
 # 1. App bauen, ohne Signierung durch Xcode; signiert wird unten einheitlich.
 xcodegen generate
 BAU=(-project TradingBuddy.xcodeproj -scheme TradingBuddy -configuration Release -destination 'generic/platform=macOS' -derivedDataPath "$ABLEITUNG" CODE_SIGNING_ALLOWED=NO)
