@@ -206,19 +206,19 @@ jobs:
           python3 -c 'import sys; z = lambda v: [int(t) for t in v.split(".")]; sys.exit(0 if z(sys.argv[1]) > z(sys.argv[2]) else 1)' \
             "$VERSION" "$VERSION_VORHER" \
             || { echo "Rechenkern geändert ($KERN_VORHER -> $KERN), Connector-Version nicht erhöht ($VERSION). Bitte manifest.json und Verbindungsstatus.connectorVersion erhöhen."; exit 1; }
-      - name: Universal bauen wie scripts/connector_bauen.sh
+      # Nur Apple-Chips: Henry verlangt macOS 27, das auf keinem Intel-Mac läuft.
+      - name: Für Apple-Chips bauen wie scripts/connector_bauen.sh
         run: |
-          swift build -c release --arch arm64 --arch x86_64
-          BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/trading-buddy-mcp"
+          swift build -c release --arch arm64
+          BIN="$(swift build -c release --arch arm64 --show-bin-path)/trading-buddy-mcp"
           echo "$BIN"
-          lipo -archs "$BIN"
-          lipo "$BIN" -verify_arch arm64 x86_64
+          test "$(lipo -archs "$BIN")" = arm64
           (
             echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
             sleep 2
-          ) | perl -e 'alarm 10; exec @ARGV' "$BIN" > universal.txt || true
-          cat universal.txt
-          grep -q '"serverInfo"' universal.txt
+          ) | perl -e 'alarm 10; exec @ARGV' "$BIN" > start.txt || true
+          cat start.txt
+          grep -q '"serverInfo"' start.txt
       - name: Server wertet die Beispiel-Testdateien aus
         run: |
           BIN="$(swift build -c release --show-bin-path)"

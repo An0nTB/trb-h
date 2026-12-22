@@ -167,9 +167,11 @@ for merkdatei in Packages/*/Package.resolved; do
     echo "Alte Merkdatei der Paketversionen entfernt: $merkdatei"
 done
 
-# 1. App bauen, ohne Signierung durch Xcode; signiert wird unten einheitlich.
+# 1. App bauen, ohne Signierung durch Xcode; signiert wird unten einheitlich. Nur für Apple-Chips (arm64): Henry
+# verlangt macOS 27, und macOS 27 läuft auf keinem Intel-Mac. Ein x86_64-Teil könnte nirgends starten, Xcode meldet
+# ihn für dieses Mindestsystem als veraltet.
 xcodegen generate
-BAU=(-project TradingBuddy.xcodeproj -scheme TradingBuddy -configuration Release -destination 'generic/platform=macOS' -derivedDataPath "$ABLEITUNG" CODE_SIGNING_ALLOWED=NO)
+BAU=(-project TradingBuddy.xcodeproj -scheme TradingBuddy -configuration Release -destination 'generic/platform=macOS' -derivedDataPath "$ABLEITUNG" CODE_SIGNING_ALLOWED=NO ARCHS=arm64)
 [ -n "$VORGABE" ] && BAU+=("MARKETING_VERSION=$VORGABE")
 BAU+=("CURRENT_PROJECT_VERSION=$BUILDNUMMER")
 xcodebuild "${BAU[@]}" build
@@ -182,20 +184,21 @@ ditto "$GEBAUT" "$APP"
 VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")
 BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")
 echo "Henry $VERSION ($BUILD)"
+APP_ARCHS=$(lipo -archs "$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")")
+if [ "$APP_ARCHS" != "arm64" ]; then echo "Die App ist nicht nur für Apple-Chips gebaut ($APP_ARCHS)."; exit 1; fi
+echo "App-Architektur: $APP_ARCHS"
 
 # 1b. Connector wie scripts/connector_bauen.sh, aber mit derselben Signierung wie die App. Vor dem Signieren der App,
 # weil eine Kopie in die App kommt (E9, Tim 17.10.2026): Henry kann die passende Erweiterung selbst anbieten, und
 # App und Erweiterung haben immer denselben Rechenkern.
 PAKET=Packages/TradingConnector
-# Universal (Apple Silicon und Intel) wie connector_bauen.sh, damit die Erweiterung auf jedem Tester-Mac startet.
-ARCH=(--arch arm64 --arch x86_64)
+# Nur für Apple-Chips wie die App und wie connector_bauen.sh: Ohne Henry hat die Erweiterung nichts zu lesen.
+ARCH=(--arch arm64)
 swift build -c release "${ARCH[@]}" --package-path "$PAKET"
 SERVER="$(swift build -c release "${ARCH[@]}" --package-path "$PAKET" --show-bin-path)/trading-buddy-mcp"
 ARCHS=$(lipo -archs "$SERVER")
-case "$ARCHS" in
-    *arm64*x86_64*|*x86_64*arm64*) echo "Connector-Architekturen: $ARCHS" ;;
-    *) echo "Connector ist nicht universal ($ARCHS)."; exit 1 ;;
-esac
+if [ "$ARCHS" != "arm64" ]; then echo "Connector ist nicht nur für Apple-Chips gebaut ($ARCHS)."; exit 1; fi
+echo "Connector-Architektur: $ARCHS"
 CVERSION=$(plutil -extract version raw -o - Connector/manifest.json)
 MCPB="$ZIEL/mcpb"
 mkdir -p "$MCPB/server"
