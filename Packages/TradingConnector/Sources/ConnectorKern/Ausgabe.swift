@@ -170,10 +170,9 @@ public enum Ausgabe {
             text += "Kontowährung ist \(anfrage.kontowaehrung); Ziele und Betragsgrenzen der Handelsregeln gelten dort "
                 + "und fehlen hier. "
         }
-        // USDT in einem USD-Konto zählt ohne Kurs eins zu eins (wie in der App), alles andere über den EZB-Kurs.
-        let gleich = anfrage.umgerechnet.filter {
-            Referenzkurse.gleichgesetzt[$0.key.uppercased()] == anfrage.kontowaehrung.uppercased()
-        }
+        // Gleichgesetztes zählt ohne Kurs eins zu eins (wie in der App), alles andere über den EZB-Kurs. Das gilt
+        // auch, wenn das Konto selbst in USDT oder USDC steht.
+        let gleich = anfrage.umgerechnet.filter { Anfrage.gleichgesetzt($0.key, anfrage.kontowaehrung) }
         let ezb = anfrage.umgerechnet.filter { gleich[$0.key] == nil }
         if !ezb.isEmpty {
             let teile = ezb.keys.sorted().map { "\($0) \(ezb[$0]!)" }
@@ -199,8 +198,8 @@ public enum Ausgabe {
     }
 
     /// Alle gespeicherten Trades des Kontos, damit Claude Zeitraum und Gesamtbestand nicht verwechselt. Gezählt wird
-    /// der ganze Bestand, auch Trades ohne Kurs oder in anderer Währung; stehen nicht alle in den Summen dieser
-    /// Antwort, sagt der Satz, wie viele (ChatGPT-Gegenprüfung 22.12.2026, Befund 15).
+    /// der ganze Bestand, auch Trades ohne Kurs oder in anderer Währung; lassen sich nicht alle in der Währung der
+    /// Antwort auswerten, sagt der Satz, wie viele es sind (ChatGPT-Gegenprüfung 22.12.2026, Befund 15).
     static func gespeichert(_ anfrage: Anfrage) -> String {
         let zone = anfrage.zeitzone
         let kalender = anfrage.kalender
@@ -211,7 +210,8 @@ public enum Ausgabe {
         var text = "Gespeichert insgesamt (alle Zeiträume): \(alle.count) Trades, geschlossen "
             + "\(Format.datum(erster, zone, mitZeit: false)) bis \(Format.datum(letzter, zone, mitZeit: false))"
         if anfrage.konto.trades.count != alle.count {
-            text += ", davon \(anfrage.konto.trades.count) in den Summen dieser Antwort"
+            // Die Zahl gilt dem ganzen Bestand, nicht dem Zeitraum der Antwort; deshalb kein „in dieser Antwort“.
+            text += ", davon \(anfrage.konto.trades.count) in \(anfrage.konto.waehrung) auswertbar"
         }
         return text + "."
     }

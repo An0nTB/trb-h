@@ -42,7 +42,8 @@ private func beispielExport() throws -> JournalExport {
     let teuerstes = try #require(kosten.first)
     #expect(text.contains("| \(teuerstes.muster.bezeichnung)"))
     let d = Tiefenanalyse.drawdown(trades)
-    #expect(text.contains("Größter Rückgang \(Format.zahl(d.maxDrawdown))"))
+    // Mit dem Vorzeichen der App (Durchsicht von #315): der Rückgang ist negativ.
+    #expect(d.maxDrawdown > 0 && text.contains("Größter Rückgang \(Format.zahl(-d.maxDrawdown))"))
     #expect(text.contains("## Wochentag × Stunde der Eröffnung (Felder ab 5 Trades)"))
     #expect(text.contains("## Stärken und Schwächen (Gruppen ab 10 Trades)"))
     #expect(text.contains("Setup fehlt, weil im Journal keins eingetragen ist."))
