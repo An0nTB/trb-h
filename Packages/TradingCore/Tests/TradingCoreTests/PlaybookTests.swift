@@ -68,3 +68,13 @@ private let checklisten: [String: Checkliste] = [
     let liste = try JSONEncoder().encode(checklisten)
     #expect(try JSONDecoder().decode([String: Checkliste].self, from: liste) == checklisten)
 }
+
+// ChatGPT-Review bd63baa, Befund 2: Das Setup im Journal ist freier Text. „pullback “ gehört zur Karte „Pullback“
+// wie in Regelprüfung und Kill-Kriterium (Setup.schluessel), nicht zu den unbekannten Setups.
+@Test func playbookOrdnetSchreibweisenDerKarteZu() throws {
+    var abweichend = checklisten
+    abweichend["P4"] = Checkliste(setup: "pullback ")
+    let a = PlaybookAuswertung(trades: pbTrades, playbook: playbook, checklisten: abweichend)
+    #expect(a.setups.first?.kennzahlen.anzahl == 4)
+    #expect(a.unbekannteSetups["pullback "] == nil)
+}
