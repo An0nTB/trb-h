@@ -118,3 +118,18 @@ private func befundTrade(_ id: String, _ auf: String, _ zu: String, netto: Decim
     let befunde = Fehlermuster.pruefe(trades, zeitzone: utc)
     #expect(!befunde.contains { $0.muster == .revancheTrade })
 }
+
+// ChatGPT-Review bd63baa, Befund 4: Verkauf genau zum Einstand. Ohne Kursbewegung lässt sich der Wert je Kurspunkt
+// nicht aus dem Ergebnis zurückrechnen; bei Stückgeschäften ist er die Stückzahl. 10 Stück, Stop 95: 50 Risiko.
+@Test func befundStopRisikoBeiVerkaufZumEinstand() throws {
+    func a(_ id: String, stunde: Double, _ seite: Side, _ betrag: Decimal) -> Ausfuehrung {
+        Ausfuehrung(id: id, zeit: Date(timeIntervalSince1970: 1_790_000_000 + stunde * 3_600), kennung: "X", name: "X",
+                    seite: seite, menge: 10, preis: 100, betrag: betrag, gebuehr: -1, waehrung: "EUR")
+    }
+    var trade = try #require(Positionsbildung.bilde([a("k", stunde: 0, .buy, -1_000), a("v", stunde: 1, .sell, 1_000)])
+        .trades.first)
+    trade.stopLoss = 95
+    #expect(trade.netProfit == -2)
+    #expect(trade.stopRisiko == 50)
+    #expect(trade.rMultiple == Decimal(string: "-0.04"))
+}

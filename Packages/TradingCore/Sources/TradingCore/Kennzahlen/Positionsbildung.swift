@@ -115,7 +115,7 @@ public enum Positionsbildung {
         // Hebelprodukt: Symbol bleibt der volle Name, damit jeder Schein eine eigene Position ist
         // (nötig für Fehlermuster wie Verbilligen); Basiswert und Markterwartung kommen dazu.
         let hebel = Hebelprodukt.erkenne(v.name)
-        return Trade(id: v.id, symbol: v.name.isEmpty ? v.kennung : v.name, side: .buy, lots: v.menge,
+        var trade = Trade(id: v.id, symbol: v.name.isEmpty ? v.kennung : v.name, side: .buy, lots: v.menge,
                      openTime: anteile.map(\.zeit).min() ?? v.zeit, closeTime: v.zeit,
                      openPrice: -einstand / v.menge, closePrice: v.betrag / v.menge,
                      commission: anteile.map(\.gebuehr).reduce(0, +) + v.gebuehr,
@@ -124,5 +124,9 @@ public enum Positionsbildung {
                      produktart: art == .unbekannt && hebel != nil ? .derivat : art,
                      nurDatum: v.nurDatum || anteile.contains(where: \.nurDatum), waehrung: v.waehrung,
                      basiswert: hebel?.basiswert, markterwartung: hebel?.markterwartung)
+        // Stückgeschäft: ein Kurspunkt ist die Stückzahl wert. Ohne diese Angabe rechnet `stopRisiko` aus dem Ergebnis
+        // zurück und scheitert bei Verkauf genau zum Einstand (ChatGPT-Review bd63baa, 4).
+        trade.wertJePunkt = v.menge
+        return trade
     }
 }
