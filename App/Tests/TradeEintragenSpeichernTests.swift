@@ -151,7 +151,9 @@ import TradingStore
         var eintrag = try #require(m.journaleintraege[ticket])
         eintrag.risikoEinstieg = 100
         m.speichereJournal(eintrag)
-        let neu = AppModell(journal: try #require(m.journal), nebenwirkungen: false)
+        // Eigene Zeile: Im Aufruf nähme `#require` den Parametertyp `Journal?` an und prüfte nichts.
+        let journal = try #require(m.journal)
+        let neu = AppModell(journal: journal, nebenwirkungen: false)
         let trade = try #require(neu.alleTrades.first)
         #expect(trade.stopRisiko == 50)
         #expect(trade.rMultiple == T.d("-0.04"))

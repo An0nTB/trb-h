@@ -11409,7 +11409,6 @@
       }
     },
     "exportFolder.choose" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
