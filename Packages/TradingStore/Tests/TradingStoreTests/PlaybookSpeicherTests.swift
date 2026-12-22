@@ -143,6 +143,12 @@ private let pullback = Setup(name: "Pullback", kriterien: [Kriterium(id: "k1", t
     #expect(throws: SpeicherFehler.ungueltigerWert("Setup „Pullback“ gibt es schon")) {
         try journal.speichereSetup(Setup(name: "Pullback", statusSeit: seit))
     }
+    // Groß- und Kleinschreibung unterscheidet keine Setups: Regelprüfung und Kill-Kriterium vergleichen ohne sie
+    // (ChatGPT-Gegenprüfung 22.12.2026, Befund 23).
+    let gleich = SpeicherFehler.ungueltigerWert("Setup „Pullback“ gibt es schon (Groß- und Kleinschreibung zählt nicht)")
+    #expect(throws: gleich) {
+        try journal.speichereSetup(Setup(name: "pullback", statusSeit: seit))
+    }
     #expect(throws: SpeicherFehler.ungueltigerWert("Setup ohne Namen")) {
         try journal.speichereSetup(Setup(name: "  ", statusSeit: seit))
     }

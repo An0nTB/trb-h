@@ -45,6 +45,8 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// Käufe hinter diesem Trade nach Kaufzeit, wenn er aus Ausführungen gebildet wurde (`Positionsbildung`);
     /// `nil` bei Tickets eines Brokers und bei Hand-Trades. `openTime` ist der früheste Kauf; ein Nachkauf zählt
     /// beim offenen Risiko erst ab seinem Kauf (ChatGPT-Gegenprüfung 22.12.2026, Befund 09). Kein init-Parameter.
+    /// Leer heißt: Die Käufe sind nicht bekannt (im Export unlesbar, oder die Datei stammt von einer App vor
+    /// 0.31.0 und nennt die Herkunft nicht). Die Position zählt dann ohne Einstiegskurs wie vor 0.31.0.
     public var lose: [Einstiegslos]?
 
     public init(id: String, symbol: String, side: Side, lots: Decimal, openTime: Date, closeTime: Date,
@@ -148,8 +150,10 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// Wie oben für einen Einstieg, der kein geschlossener Trade ist (offene Position).
     func sicherGeschlossen(vor zeit: Date, nurDatum einstiegNurDatum: Bool, id einstieg: String,
                            kalender: Calendar) -> Bool {
-        guard id != einstieg, closeTime <= zeit else { return false }
-        guard nurDatum || einstiegNurDatum else { return true }
+        guard id != einstieg else { return false }
+        guard nurDatum || einstiegNurDatum else { return closeTime <= zeit }
+        // Nur die Tage vergleichen: Eine Buchung nur mit Datum steht auf 00:00 UTC und läge westlich von UTC nach
+        // der Uhrzeit vor einem Schluss am Vorabend.
         return schlusstag(kalender) < Self.tagesbeginn(zeit, nurDatum: einstiegNurDatum, kalender: kalender)
     }
 

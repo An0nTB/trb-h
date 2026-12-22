@@ -109,6 +109,14 @@ extension Journal {
             if let andere = try SetupZeile.filter(Column("name") == name).fetchOne(db), andere.id != setup.id {
                 throw SpeicherFehler.ungueltigerWert("Setup „\(name)“ gibt es schon")
             }
+            // Regelprüfung und Kill-Kriterium vergleichen Setup-Namen ohne Groß- und Kleinschreibung
+            // (`Setup.schluessel`); „Day“ und „day“ wären dort dieselbe Karte (ChatGPT-Gegenprüfung, Befund 23).
+            let schluessel = Setup.schluessel(name)
+            if let gleich = try SetupZeile.fetchAll(db)
+                .first(where: { $0.id != setup.id && Setup.schluessel($0.name) == schluessel }) {
+                throw SpeicherFehler.ungueltigerWert(
+                    "Setup „\(gleich.name)“ gibt es schon (Groß- und Kleinschreibung zählt nicht)")
+            }
             var zeile = SetupZeile(setup)
             if let id = setup.id {
                 guard let alt = try SetupZeile.fetchOne(db, key: id) else {

@@ -147,6 +147,12 @@ public enum Regelpruefung {
         /// Verluste in Folge am Tagesende.
         public var verlusteInFolge: Int
         public var verstoesse: Int
+        /// Tiefster Zwischenstand des realisierten Ergebnisses an diesem Tag, höchstens 0 (`tiefststand`). Daran
+        /// misst die Prüfung den Tagesverlust: Einmal erreicht, gilt die Grenze bis Tagesende.
+        public var tiefststand: Decimal = 0
+        /// Einstiege des Tages je Setup laut Journal (`Setup.schluessel`), gezählt wie in `pruefe`: Teilverkäufe
+        /// einer Position einmal, offene Positionen mit.
+        public var tradesJeSetup: [String: Int] = [:]
     }
 
     /// Tagesstände über alle Trades eines Währungsangleichs; Netto ohne die Trades ohne Kurs (G1).
@@ -176,10 +182,25 @@ public enum Regelpruefung {
             let nachSchluss = geschlossenJeTag[tag] ?? []
             let betroffen = Set(verstoesse.filter { $0.tag == tag }.map(\.trade))
             let eroeffnungen = Set((jeTag[tag] ?? []).map(\.schluessel)).count
-            let netto = nachSchluss.filter { !ohneBetrag.contains($0.id) }.map(\.netProfit).reduce(0, +)
-            return Tagesstand(tag: tag, trades: eroeffnungen, netto: netto,
-                              verlusteInFolge: verlusteInFolge(nachSchluss), verstoesse: betroffen.count)
+            let mitBetrag = nachSchluss.filter { !ohneBetrag.contains($0.id) }
+            var jeSetup: [String: Set<String>] = [:]
+            for e in jeTag[tag] ?? [] {
+                guard let setup = setups[e.id] else { continue }
+                jeSetup[Setup.schluessel(setup), default: []].insert(e.schluessel)
+            }
+            return Tagesstand(tag: tag, trades: eroeffnungen, netto: mitBetrag.map(\.netProfit).reduce(0, +),
+                              verlusteInFolge: verlusteInFolge(nachSchluss), verstoesse: betroffen.count,
+                              tiefststand: tiefststand(mitBetrag, kalender: kalender),
+                              tradesJeSetup: jeSetup.mapValues(\.count))
         }
+    }
+
+    /// Tiefster Zwischenstand der realisierten Ergebnisse von `trades`, höchstens 0, gerechnet wie in der Prüfung
+    /// von Tages- und Monatsverlust. Für die Ampel: die Trades eines Monats bis zum Handelstag.
+    public static func tiefststand(_ trades: [Trade], zeitzone: TimeZone) -> Decimal {
+        var kalender = Calendar(identifier: .gregorian)
+        kalender.timeZone = zeitzone
+        return tiefststand(trades.sorted { ($0.closeTime, $0.id) < ($1.closeTime, $1.id) }, kalender: kalender)
     }
 
     /// Trades je Kalendertag des Schlusses, nach Schlusszeit.

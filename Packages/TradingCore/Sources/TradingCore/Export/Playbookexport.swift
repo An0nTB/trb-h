@@ -41,13 +41,15 @@ extension JournalExport {
             self.pruefung = pruefung.isEmpty ? nil : pruefung.sorted { $0.kontoart < $1.kontoart }
         }
 
-        /// Karte aus dem Playbook; `pruefung` aus `Setuppruefung.berechne`, hier auf diese Karte gefiltert.
+        /// Karte aus dem Playbook; `pruefung` aus `Setuppruefung.berechne`, hier auf diese Karte gefiltert. Der
+        /// Name muss genau stimmen: Von zwei Karten, die sich nur in der Schreibweise unterscheiden, trägt nur die
+        /// erste einen Stand.
         public init(_ s: Setup, standardRisiko: Decimal? = nil, pruefung: [Setuppruefung] = []) {
             self.init(name: s.name, kriterien: s.kriterien, stopRegel: s.stopRegel, zielRegel: s.zielRegel,
                       marktumfeld: s.marktumfeld, status: s.status.rawValue, standardRisiko: standardRisiko,
                       maxTradesJeTag: s.maxTradesJeTag, haltedauer: s.haltedauer?.rawValue,
                       pruefungNachTrades: s.pruefungNachTrades,
-                      pruefung: pruefung.filter { Setup.schluessel($0.setup) == Setup.schluessel(s.name) })
+                      pruefung: pruefung.filter { $0.setup == s.name })
         }
 
         /// Die Regeln der Karte als `Setup` für `Regelpruefung` im Connector; Status und Kriterien zählen dort nicht.

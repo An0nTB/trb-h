@@ -44,10 +44,16 @@ public enum Positionsbildung {
         var kennung: String
         var waehrung: String
         init(_ a: Ausfuehrung) {
-            let gleich = Referenzkurse.code(a.waehrung)
-            let endung = "/" + a.waehrung
-            waehrung = gleich
-            kennung = a.kennung.hasSuffix(endung) ? String(a.kennung.dropLast(a.waehrung.count)) + gleich : a.kennung
+            waehrung = Referenzkurse.code(a.waehrung)
+            kennung = Self.kennung(a.kennung)
+        }
+
+        /// Kennung eines Paars mit gleichgesetzter Gegenwährung als die ihres Ziels: „ETH/USDT“ wird „ETH/USD“.
+        static func kennung(_ kennung: String) -> String {
+            for (von, nach) in Referenzkurse.gleichgesetzt where kennung.hasSuffix("/" + von) {
+                return String(kennung.dropLast(von.count)) + nach
+            }
+            return kennung
         }
     }
 
@@ -64,7 +70,8 @@ public enum Positionsbildung {
             switch ereignis {
             case .split(let m):
                 // Der Split gilt für alle Käufe der Kennung, gleich in welcher Währung.
-                let schluessel = bestand.keys.filter { $0.kennung == m.kennung }
+                let kennung = Bestand.kennung(m.kennung)
+                let schluessel = bestand.keys.filter { $0.kennung == kennung }
                 var geteilt = teile(schluessel.flatMap { bestand[$0] ?? [] }, zusatz: m.menge)[...]
                 for s in schluessel {
                     let anzahl = bestand[s]?.count ?? 0
@@ -123,7 +130,10 @@ public enum Positionsbildung {
         // Hebelprodukt: Symbol bleibt der volle Name, damit jeder Schein eine eigene Position ist
         // (nötig für Fehlermuster wie Verbilligen); Basiswert und Markterwartung kommen dazu.
         let hebel = Hebelprodukt.erkenne(v.name)
-        var trade = Trade(id: v.id, symbol: v.name.isEmpty ? v.kennung : v.name, side: .buy, lots: v.menge,
+        // Ohne Namen heißt der Trade wie sein erster Kauf: Nach einem Kauf über ETH/USD und einem Teilverkauf über
+        // ETH/USDT gehören verkaufter Teil und offener Rest (`OffenerTrade.sammle`) so zur selben Position.
+        let ohneNamen = anteile.first.map { $0.name.isEmpty ? $0.kennung : $0.name } ?? v.kennung
+        var trade = Trade(id: v.id, symbol: v.name.isEmpty ? ohneNamen : v.name, side: .buy, lots: v.menge,
                           openTime: anteile.map(\.zeit).min() ?? v.zeit, closeTime: v.zeit,
                           openPrice: -einstand / v.menge, closePrice: v.betrag / v.menge,
                           commission: anteile.map(\.gebuehr).reduce(0, +) + v.gebuehr,

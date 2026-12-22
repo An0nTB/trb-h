@@ -7,7 +7,7 @@ extension Anfrage {
     /// „Prüfung nach N Trades“ oder ohne Trades dazu.
     func setuppruefungAbschnitt() -> [String] {
         let art = konto.art
-        let staende = (export.playbook ?? []).flatMap { $0.pruefung ?? [] }
+        let staende = export.pruefstaende
             .filter { $0.kontoart == art.rawValue }
             .sorted { (Self.rang($0), $1.setup) > (Self.rang($1), $0.setup) }
         guard !staende.isEmpty else { return [] }
@@ -40,3 +40,15 @@ extension Anfrage {
                 stand]
     }
 }
+
+extension JournalExport {
+    /// Prüfstände des Kill-Kriteriums aller Karten, je Setup und Kontoart einmal. Dateien einer App vor 0.34.0
+    /// tragen bei zwei Karten, deren Namen sich nur in der Schreibweise unterscheiden, jeden Stand mehrfach
+    /// (ChatGPT-Gegenprüfung 22.12.2026, Befund 23); es zählt der erste.
+    var pruefstaende: [Setuppruefung] {
+        var gesehen: Set<String> = []
+        return (playbook ?? []).flatMap { $0.pruefung ?? [] }
+            .filter { gesehen.insert(Setup.schluessel($0.setup) + "|" + $0.kontoart).inserted }
+    }
+}
+
