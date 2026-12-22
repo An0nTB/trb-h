@@ -48,9 +48,13 @@ public struct Setuppruefung: Sendable, Equatable, Codable {
                                 konten: [(kontoart: Kontoart, trades: [Trade], setups: [String: String])])
         -> [Setuppruefung] {
         var ergebnis: [Setuppruefung] = []
+        var gesehen: Set<String> = []
         for karte in playbook {
-            guard let schwelle = karte.pruefungNachTrades, schwelle > 0 else { continue }
             let schluessel = Setup.schluessel(karte.name)
+            // Zwei Karten, deren Namen sich nur in Schreibweise oder Leerraum unterscheiden, sind ein Setup. Es gilt
+            // die erste wie in der Regelprüfung; sonst stünde jeder Stand doppelt (ChatGPT-Gegenprüfung, Befund 23).
+            guard gesehen.insert(schluessel).inserted else { continue }
+            guard let schwelle = karte.pruefungNachTrades, schwelle > 0 else { continue }
             for art in Kontoart.allCases {
                 let trades = konten.filter { $0.kontoart == art }.flatMap { konto in
                     konto.trades.filter { konto.setups[$0.id].map(Setup.schluessel) == schluessel }

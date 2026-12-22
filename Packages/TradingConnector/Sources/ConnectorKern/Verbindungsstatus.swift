@@ -80,7 +80,7 @@ public enum Verbindungsstatus {
 
     /// Stand des Kill-Kriteriums (E7) aller Karten, je Kontoart; fällige Prüfungen zuerst. Leer ohne Prüfstände.
     static func pruefstand(_ export: JournalExport) -> [String] {
-        let staende = (export.playbook ?? []).flatMap { $0.pruefung ?? [] }
+        let staende = export.pruefstaende
             .sorted { ($0.faellig ? 1 : 0, $1.kontoart, $1.setup) > ($1.faellig ? 1 : 0, $0.kontoart, $0.setup) }
         guard !staende.isEmpty else { return [] }
         let teile = staende.map { s in

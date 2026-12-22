@@ -117,3 +117,24 @@ public struct ManuellerTrade: Sendable, Equatable {
                      commission: gebuehren == 0 ? 0 : -abs(gebuehren), swap: 0, profit: 0, produktart: produktart)
     }
 }
+
+extension ManuellerTrade {
+    /// Kauf und Verkauf eines geschlossenen Krypto-Trades von Hand als Ausführungen, für die Haltefrist
+    /// (`KryptoHaltefrist`; ChatGPT-Gegenprüfung 22.12.2026, Befund 19). Der Coin ist das Symbol bis zum
+    /// Schrägstrich („ETH/EUR“ wird „ETH“). Gebühren mindern den Erlös. Leer bei offenen Trades, Short, Scheinen
+    /// und anderen Produktarten: Dort gibt es keinen Kauf mit Anschaffungsdatum.
+    public func kryptoAusfuehrungen(ticket: String, waehrung: String) -> [Ausfuehrung] {
+        guard produktart == .krypto, !schein, markterwartung == .buy, let ausstiegskurs, groesse > 0 else { return [] }
+        let coin = (symbol.split(separator: "/").first.map(String.init) ?? symbol)
+            .trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !coin.isEmpty else { return [] }
+        let kennung = coin + "/" + waehrung.uppercased()
+        return [Ausfuehrung(id: ticket + "-kauf", zeit: einstieg, kennung: kennung, name: coin, seite: .buy,
+                            menge: groesse, preis: einstiegskurs, betrag: -groesse * einstiegskurs,
+                            waehrung: waehrung, produktart: .krypto),
+                Ausfuehrung(id: ticket + "-verkauf", zeit: ausstieg ?? einstieg, kennung: kennung, name: coin,
+                            seite: .sell, menge: groesse, preis: ausstiegskurs, betrag: groesse * ausstiegskurs,
+                            gebuehr: -gebuehren, waehrung: waehrung, produktart: .krypto)]
+    }
+}
+

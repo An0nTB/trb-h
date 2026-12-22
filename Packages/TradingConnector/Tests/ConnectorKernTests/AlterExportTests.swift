@@ -69,3 +69,23 @@ private func geladen(_ export: JournalExport, rechenkern: String) throws -> Jour
     #expect(anfrage.verstoesse(anfrage.konto.trades).isEmpty)
     #expect(anfrage.offeneVerstoesse().isEmpty)
 }
+
+@Test func doppelterPruefstandAusAeltererDateiErscheintEinmal() throws {
+    // Zwei Karten „Day“ und „day“: Die App vor 0.34.0 schrieb beiden Karten beide Prüfstände in die Datei
+    // (ChatGPT-Gegenprüfung, Befund 23). Je Setup und Kontoart zählt einer.
+    var verlust = Trade(id: "A", symbol: "DE40", side: .buy, lots: 1, openTime: zeit("2026-10-15T08:00:00Z"),
+                        closeTime: zeit("2026-10-15T09:00:00Z"), openPrice: 100, closePrice: 90, stopLoss: 90, profit: -10)
+    verlust.wertJePunkt = 1
+    let staende = ["Day", "day"].map { Setuppruefung(setup: $0, kontoart: .echt, trades: [verlust], schwelle: 1) }
+    var datei = JournalExport(konten: [.init(broker: "XTB", kontonummer: "TEST0002", waehrung: "EUR", trades: [verlust],
+                                             journal: ["A": Journalangaben(setup: "Day")])],
+                              zeitzone: berlin, erstellt: zeit("2026-10-15T18:00:00Z"))
+    datei.playbook = ["Day", "day"].map {
+        JournalExport.Playbookkarte(name: $0, pruefungNachTrades: 1, pruefung: staende)
+    }
+    #expect(datei.pruefstaende.map(\.setup) == ["Day"])
+    let status = Verbindungsstatus.pruefstand(datei).joined()
+    #expect(status.components(separatedBy: "(Echtgeld)").count == 2)
+    let abschnitt = try Anfrage.lies(["monat": "2026-10"], export: datei).setuppruefungAbschnitt().joined(separator: "\n")
+    #expect(abschnitt.components(separatedBy: "\n").filter { $0.lowercased().hasPrefix("| day ") }.count == 1)
+}
