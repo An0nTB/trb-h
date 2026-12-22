@@ -5,6 +5,9 @@ import Testing
 /// Sieben Hand-Trades; Sollwerte unabhängig mit Python aus den Regeltexten gerechnet (02.10.2026).
 /// Tag 1 (Mo 02.03.2026): Verluste −50, −60, −20, dann +100 und −10. T6 öffnet 23:30 UTC,
 /// in Berlin also schon am 03.03. T6 und T7 haben einen Stop: Risiko 20 und 60.
+/// Seit 0.31.0 (ChatGPT-Gegenprüfung 22.12.2026, Befund 06): Die Tagesgrenze von 100 ist nach T2 erreicht (−110)
+/// und gilt bis Tagesende. T5 verstößt deshalb auch, obwohl der Saldo nach T4 wieder bei −30 liegt; vorher endete
+/// die Sperre mit dem Gewinn aus T4. So steht es im Regeltext: „danach keine neuen Trades mehr am selben Tag“.
 private func zeit(_ iso: String) -> Date {
     let formatter = ISO8601DateFormatter()
     return formatter.date(from: iso)!
@@ -41,7 +44,8 @@ private func kurz(_ v: [Regelverstoss]) -> [String] { v.map { "\($0.trade) \($0.
 @Test func regelnInBerlin() {
     let v = Regelpruefung.pruefe(regelTrades, regeln: regeln, zeitzone: berlin)
     #expect(kurz(v) == ["T2 risikoJeTrade", "T3 tagesverlust", "T3 stoppNachVerlusten", "T4 tradesJeTag",
-                        "T4 tagesverlust", "T4 stoppNachVerlusten", "T5 tradesJeTag", "T7 risikoJeTrade"])
+                        "T4 tagesverlust", "T4 stoppNachVerlusten", "T5 tradesJeTag", "T5 tagesverlust",
+                        "T7 risikoJeTrade"])
     // T7 liegt am 03.03. Berliner Zeit; Tagesbeginn dort ist 23:00 UTC des Vortags.
     #expect(v.last?.tag == zeit("2026-03-02T23:00:00Z"))
 }
@@ -50,7 +54,9 @@ private func kurz(_ v: [Regelverstoss]) -> [String] { v.map { "\($0.trade) \($0.
     // In UTC gehört T6 noch zum 02.03. und ist dort der sechste Trade.
     let v = Regelpruefung.pruefe(regelTrades, regeln: regeln, zeitzone: utcZone)
     #expect(kurz(v).contains("T6 tradesJeTag"))
-    #expect(v.count == 9)
+    // Die erreichte Tagesgrenze gilt bis Tagesende: T5 und in UTC auch T6 (Befund 06), vorher 9 Verstöße.
+    #expect(kurz(v).contains("T6 tagesverlust"))
+    #expect(v.count == 11)
 }
 
 @Test func leereRegelnOhneVerstoss() {

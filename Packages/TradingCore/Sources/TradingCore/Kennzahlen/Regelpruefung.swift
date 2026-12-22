@@ -6,7 +6,45 @@ import Foundation
 /// geschlossen wurden, auch aus Positionen, die an einem früheren Tag eröffnet wurden.
 /// Ein Trade kann mehrere Regeln zugleich verletzen. Teilverkäufe einer Position zählen bei
 /// „Trades je Tag“ und „Verluste in Folge“ als ein Trade (`positionsschluessel`).
+/// Noch offene Positionen sind Einstiege wie geschlossene Trades: Sie zählen bei „Trades je Tag“ und der
+/// Setup-Grenze mit und verstoßen selbst gegen Tages- und Monatsverlust und „Stopp nach Verlusten“, solange sie
+/// offen sind (ChatGPT-Gegenprüfung 22.12.2026, Befund 07).
 public enum Regelpruefung {
+    /// Ein Einstieg: geschlossener Trade oder noch offene Position.
+    struct Einstieg {
+        var id: String
+        var openTime: Date
+        var nurDatum: Bool
+        /// Position wie `Trade.positionsschluessel`; der offene Rest eines Teilverkaufs trägt den der Position.
+        var schluessel: String
+        /// `nil` bei einer offenen Position.
+        var trade: Trade?
+
+        init(_ t: Trade) {
+            id = t.id
+            openTime = t.openTime
+            nurDatum = t.nurDatum
+            schluessel = t.positionsschluessel
+            trade = t
+        }
+
+        init(_ o: OffenerTrade) {
+            id = o.id
+            openTime = o.openTime
+            nurDatum = o.nurDatum
+            schluessel = o.positionsschluessel ?? "offen|\(o.id)"
+            trade = nil
+        }
+
+        func tag(_ kalender: Calendar) -> Date { Trade.tagesbeginn(openTime, nurDatum: nurDatum, kalender: kalender) }
+
+        /// Trades und offene Positionen nach Eröffnung.
+        static func alle(_ trades: [Trade], offene: [OffenerTrade]) -> [Einstieg] {
+            let alle = trades.map(Einstieg.init) + offene.map(Einstieg.init)
+            return alle.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
+        }
+    }
+
     /// Prüft alle Trades eines Währungsangleichs: auch die ohne Kurs, deren Beträge aber nicht (G1).
     public static func pruefe(_ angleich: Waehrungsangleich, regeln: Handelsregeln, zeitzone: TimeZone,
                               manuell: Set<String> = [], setups: [String: String] = [:], playbook: [Setup] = [],
@@ -22,7 +60,8 @@ public enum Regelpruefung {
     ///   - setups: Setup aus dem Journal je Trade-ID (auch für `offene`); verbindet Trades mit den Regeln ihrer
     ///     Karte in `playbook` (E4, E5), ohne Rücksicht auf Groß- und Kleinschreibung.
     ///   - offene: Positionen, die noch offen sind (Auszug oder von Hand). Sie zählen bei offenen Positionen und
-    ///     offenem Risiko (E6) und bei der Haltedauer bis `jetzt` (E5).
+    ///     offenem Risiko (E6), bei der Haltedauer bis `jetzt` (E5) und als Einstiege ihres Eröffnungstags bei
+    ///     „Trades je Tag“, der Setup-Grenze, Tages- und Monatsverlust und „Stopp nach Verlusten“.
     public static func pruefe(_ trades: [Trade], regeln: Handelsregeln, zeitzone: TimeZone,
                               manuell: Set<String> = [], ohneBetrag: Set<String> = [],
                               setups: [String: String] = [:], playbook: [Setup] = [], offene: [OffenerTrade] = [],
@@ -30,7 +69,8 @@ public enum Regelpruefung {
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = zeitzone
         let nachEroeffnung = trades.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
-        let jeTag = Dictionary(grouping: nachEroeffnung) { $0.eroeffnungstag(kalender) }
+        let einstiege = Einstieg.alle(trades, offene: offene)
+        let jeTag = Dictionary(grouping: einstiege) { $0.tag(kalender) }
         let geschlossenJeTag = schlussJeTag(trades, kalender: kalender)
         let karten = Dictionary(playbook.map { (Setup.schluessel($0.name), $0) }, uniquingKeysWith: { erste, _ in erste })
         func karte(_ id: String) -> Setup? { setups[id].flatMap { karten[Setup.schluessel($0)] } }
@@ -39,7 +79,6 @@ public enum Regelpruefung {
         var verstoesse: [Regelverstoss] = []
 
         for tag in jeTag.keys.sorted() {
-            let tagesTrades = jeTag[tag]!
             var eroeffnungen: [String] = []
             var jeSetup: [String: [String]] = [:]
             let standTag = stand(tag)
@@ -47,44 +86,48 @@ public enum Regelpruefung {
                                                    prozent: regeln.maxTagesverlustProzent, stand: standTag)
             let risikogrenze = Handelsregeln.grenze(betrag: regeln.maxRisikoJeTrade,
                                                     prozent: regeln.maxRisikoJeTradeProzent, stand: standTag)
-            for t in tagesTrades {
-                if !eroeffnungen.contains(t.positionsschluessel) { eroeffnungen.append(t.positionsschluessel) }
-                let nummer = eroeffnungen.firstIndex(of: t.positionsschluessel)!
+            for e in jeTag[tag]! {
+                if !eroeffnungen.contains(e.schluessel) { eroeffnungen.append(e.schluessel) }
+                let nummer = eroeffnungen.firstIndex(of: e.schluessel)!
                 var arten: [Regelverstoss.Art] = []
-                let vorher = geschlossenVor(t, in: geschlossenJeTag[tag] ?? [], kalender: kalender)
+                let vorher = geschlossenVor(e, in: geschlossenJeTag[tag] ?? [], kalender: kalender)
                 if let max = regeln.maxTradesJeTag, nummer >= max { arten.append(.tradesJeTag) }
-                if let max = tagesgrenze {
-                    let netto = vorher.filter { !ohneBetrag.contains($0.id) }.map(\.netProfit).reduce(0, +)
-                    if netto <= -max { arten.append(.tagesverlust) }
+                // Einmal erreicht, gilt die Grenze bis Tagesende, auch nach einem späteren Gewinn (Befund 06).
+                if let max = tagesgrenze,
+                   tiefststand(vorher.filter { !ohneBetrag.contains($0.id) }, kalender: kalender) <= -max {
+                    arten.append(.tagesverlust)
                 }
                 if let n = regeln.stoppNachVerlusten, n > 0, verlusteInFolge(vorher) >= n {
                     arten.append(.stoppNachVerlusten)
                 }
-                // Nur das Risiko aus dem Stop: Ein selbst gesetztes geplantes Risiko ist kein Verstoß je Trade.
-                // Der tatsächliche Verlust über der Grenze zählt weiter, auch bei angenommenem Risiko.
-                if let max = risikogrenze, !ohneBetrag.contains(t.id),
-                   (t.stopRisiko ?? 0) > max || t.netProfit < -max {
-                    arten.append(.risikoJeTrade)
+                if let t = e.trade {
+                    // Nur das Risiko aus dem Stop: Ein selbst gesetztes geplantes Risiko ist kein Verstoß je Trade.
+                    // Der tatsächliche Verlust über der Grenze zählt weiter, auch bei angenommenem Risiko.
+                    if let max = risikogrenze, !ohneBetrag.contains(t.id),
+                       (t.stopRisiko ?? 0) > max || t.netProfit < -max {
+                        arten.append(.risikoJeTrade)
+                    }
+                    if manuell.contains(t.id) { arten.append(.manuell) }
                 }
-                if manuell.contains(t.id) { arten.append(.manuell) }
-                if let k = karte(t.id) {
+                if let k = karte(e.id) {
                     let schluessel = Setup.schluessel(k.name)
                     var eigene = jeSetup[schluessel, default: []]
-                    if !eigene.contains(t.positionsschluessel) { eigene.append(t.positionsschluessel) }
+                    if !eigene.contains(e.schluessel) { eigene.append(e.schluessel) }
                     jeSetup[schluessel] = eigene
-                    if let max = k.maxTradesJeTag, eigene.firstIndex(of: t.positionsschluessel)! >= max {
+                    if let max = k.maxTradesJeTag, eigene.firstIndex(of: e.schluessel)! >= max {
                         arten.append(.tradesJeSetup)
                     }
-                    if let h = k.haltedauer, verletzt(h, von: t.openTime, bis: t.closeTime, nurDatum: t.nurDatum,
-                                                       kalender: kalender) {
+                    // Die Haltedauer offener Positionen läuft bis `jetzt`, siehe unten.
+                    if let t = e.trade, let h = k.haltedauer,
+                       verletzt(h, von: t.openTime, bis: t.closeTime, nurDatum: t.nurDatum, kalender: kalender) {
                         arten.append(.haltedauer)
                     }
                 }
-                verstoesse += arten.map { Regelverstoss(art: $0, trade: t.id, tag: tag) }
+                verstoesse += arten.map { Regelverstoss(art: $0, trade: e.id, tag: tag) }
             }
         }
-        verstoesse += monatsverstoesse(nachEroeffnung, regeln: regeln, kalender: kalender, ohneBetrag: ohneBetrag,
-                                       stand: stand)
+        verstoesse += monatsverstoesse(einstiege, trades: trades, regeln: regeln, kalender: kalender,
+                                       ohneBetrag: ohneBetrag, stand: stand)
         verstoesse += offenVerstoesse(nachEroeffnung, offene: offene, regeln: regeln, kalender: kalender,
                                       ohneBetrag: ohneBetrag, stand: stand)
         for o in offene {
@@ -117,7 +160,8 @@ public enum Regelpruefung {
 
     /// Tagesstand je Handelstag, sortiert nach Tag. Trades zählen am Tag der Eröffnung,
     /// Netto und Verluste in Folge am Tag des Schlusses (realisiert, auch aus Übernacht-Positionen).
-    /// `ohneBetrag` wie bei `pruefe`.
+    /// `ohneBetrag` wie bei `pruefe`. Offene Positionen zählen am Tag ihrer Eröffnung als Trade; ein Tag nur mit
+    /// einer offenen Position hat damit einen Tagesstand.
     public static func tagesstaende(_ trades: [Trade], regeln: Handelsregeln, zeitzone: TimeZone,
                                     manuell: Set<String> = [], ohneBetrag: Set<String> = [],
                                     setups: [String: String] = [:], playbook: [Setup] = [],
@@ -126,12 +170,12 @@ public enum Regelpruefung {
         kalender.timeZone = zeitzone
         let verstoesse = pruefe(trades, regeln: regeln, zeitzone: zeitzone, manuell: manuell, ohneBetrag: ohneBetrag,
                                 setups: setups, playbook: playbook, offene: offene, jetzt: jetzt)
-        let jeTag = Dictionary(grouping: trades) { $0.eroeffnungstag(kalender) }
+        let jeTag = Dictionary(grouping: Einstieg.alle(trades, offene: offene)) { $0.tag(kalender) }
         let geschlossenJeTag = schlussJeTag(trades, kalender: kalender)
         return Set(jeTag.keys).union(geschlossenJeTag.keys).sorted().map { tag in
             let nachSchluss = geschlossenJeTag[tag] ?? []
             let betroffen = Set(verstoesse.filter { $0.tag == tag }.map(\.trade))
-            let eroeffnungen = Set((jeTag[tag] ?? []).map(\.positionsschluessel)).count
+            let eroeffnungen = Set((jeTag[tag] ?? []).map(\.schluessel)).count
             let netto = nachSchluss.filter { !ohneBetrag.contains($0.id) }.map(\.netProfit).reduce(0, +)
             return Tagesstand(tag: tag, trades: eroeffnungen, netto: netto,
                               verlusteInFolge: verlusteInFolge(nachSchluss), verstoesse: betroffen.count)
@@ -144,10 +188,12 @@ public enum Regelpruefung {
         return Dictionary(grouping: nachSchluss) { $0.schlusstag(kalender) }
     }
 
-    /// Trades, die am Tag von `t` sicher vor seiner Eröffnung geschlossen wurden, gleich wann eröffnet;
+    /// Trades, die am Tag des Einstiegs sicher vor seiner Eröffnung geschlossen wurden, gleich wann eröffnet;
     /// nach Schlusszeit. Ohne Uhrzeit ist die Reihenfolge am selben Tag unbekannt, solche zählen nicht.
-    static func geschlossenVor(_ t: Trade, in geschlossenAmTag: [Trade], kalender: Calendar) -> [Trade] {
-        geschlossenAmTag.filter { $0.sicherGeschlossen(vor: t, kalender: kalender) }
+    static func geschlossenVor(_ e: Einstieg, in geschlossenAmTag: [Trade], kalender: Calendar) -> [Trade] {
+        geschlossenAmTag.filter {
+            $0.sicherGeschlossen(vor: e.openTime, nurDatum: e.nurDatum, id: e.id, kalender: kalender)
+        }
     }
 
     /// Verluste am Ende der Folge, ohne Unterbrechung durch einen Gewinner oder Breakeven.
