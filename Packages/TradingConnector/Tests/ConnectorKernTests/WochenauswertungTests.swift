@@ -95,9 +95,10 @@ private func export(regeln: Handelsregeln? = nil, mitKurs: Bool = false) throws 
     #expect(text.contains("| Krypto (Haltefrist ein Jahr) | 1 | 40,00 | 0,00 | 40,00 |"))
     #expect(text.contains("maßgeblich sind Steuerbescheinigung und Steuerberatung") && !text.contains("ohne Euro-Kurs"))
 
-    // Ohne Kurs in der Datei fehlt der Krypto-Trade in den Summen und wird genannt.
+    // Ohne Kurs in der Datei fehlt der Krypto-Trade in den Summen und wird genannt. Sein Topf hat keinen einzigen
+    // Euro-Betrag: „–“ statt 0,00 wie in App und Steuer-PDF (ChatGPT-Gegenprüfung 22.12.2026, Befund 21).
     let ohneKurs = Ausgabe.auswertung(try Anfrage.lies(["kw": "2025-W19"], export: try export()))
-    #expect(ohneKurs.contains("| Krypto (Haltefrist ein Jahr) | 1 | 0,00 | 0,00 | 0,00 |"))
+    #expect(ohneKurs.contains("| Krypto (Haltefrist ein Jahr) | 1 | – | – | – |"))
     #expect(ohneKurs.contains("1 Trades ohne Euro-Kurs fehlen in den Summen."))
 
     // Mit fremder Währung kein Steuerabschnitt.

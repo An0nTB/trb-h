@@ -61,12 +61,17 @@ extension Anfrage {
     /// Zeitraums, über alle Trades des Kontos mit den Kursen der Datei wie die Steuerseite der App. Leer mit
     /// `waehrung` in fremder Währung oder ohne Trades im Jahr.
     func steuerabschnitt(_ b: Zeitraumbericht) -> [String] {
-        let bisEnde = alleTrades.filter { $0.closeTime < zeitraum.bis }
+        let kalender = kalender
+        let bisEnde = alleTrades.filter { zeitraum.bisEndeGeschlossen($0, kalender: kalender) }
         let toepfe = Steuerorientierung.toepfe(bisEnde, kontowaehrung: konto.waehrung, jahr: b.steuerjahr,
                                                kurse: export.angleichskurse).filter { $0.anzahl > 0 }
         guard inKontowaehrung, !toepfe.isEmpty else { return [] }
+        // Ohne einen einzigen Euro-Betrag sind die Summen unbekannt, nicht 0: „–“ wie in App und Steuer-PDF
+        // (ChatGPT-Gegenprüfung 22.12.2026, Befund 21).
         let zeilen: [[String]] = toepfe.map {
-            [$0.topf.bezeichnung, "\($0.anzahl)", Format.zahl($0.gewinne), Format.zahl($0.verluste), Format.zahl($0.saldo)]
+            $0.unbewertet ? [$0.topf.bezeichnung, "\($0.anzahl)", "–", "–", "–"]
+                : [$0.topf.bezeichnung, "\($0.anzahl)", Format.zahl($0.gewinne), Format.zahl($0.verluste),
+                   Format.zahl($0.saldo)]
         }
         var t = ["\n## Steuer-Orientierung \(b.steuerjahr) bis Ende des Zeitraums in EUR (keine Steuerberechnung)",
                  Format.tabelle(["Topf", "Trades", "Gewinne", "Verluste", "Saldo"], zeilen)]

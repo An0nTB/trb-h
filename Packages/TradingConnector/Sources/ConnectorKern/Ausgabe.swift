@@ -31,7 +31,8 @@ public enum Ausgabe {
              "\(Format.dauer(v.haltedauerGewinner)) / \(Format.dauer(v.haltedauerVerlierer))"],
         ]
         t.append(Format.tabelle(["Kennzahl", titel, vorTitel], ergebnis))
-        t.append("Max. Drawdown \(Format.zahl(a.kapitalverlauf.maxDrawdown)), längste Serien "
+        // Negativ wie in App und PDF: Der Rückgang vom Höchststand ist ein Verlust (Befund 27).
+        t.append("Max. Drawdown \(Format.zahl(-a.kapitalverlauf.maxDrawdown)) (Rückgang vom Höchststand), längste Serien "
             + "\(a.kapitalverlauf.laengsteGewinnserie) Gewinne und \(a.kapitalverlauf.laengsteVerlustserie) Verluste.")
         t.append(contentsOf: anfrage.tagesabschnitt(b))
 
@@ -151,7 +152,7 @@ public enum Ausgabe {
             + waehrungshinweis(anfrage) + anzeigehinweis(anfrage)
         if let vergleich { text += "Vergleich: \(vergleich). " }
         text += "Zeitzone \(anfrage.export.zeitzone). Export vom \(Format.datum(anfrage.export.erstellt, anfrage.zeitzone)). "
-        return text + gespeichert(anfrage.konto, anfrage.zeitzone)
+        return text + gespeichert(anfrage)
     }
 
     /// Demo-Konten (E1) sagen es in jedem Kopf: Ihre Zahlen sind kein echtes Geld und stehen nie in einer Summe mit
@@ -185,9 +186,10 @@ public enum Ausgabe {
                 + "\(teile.joined(separator: ", ")) Trades. "
         }
         guard !anfrage.andereWaehrungen.isEmpty else { return text }
+        let kalender = anfrage.kalender
         let teile = anfrage.andereWaehrungen.keys.sorted().map { w in
             let trades = anfrage.andereWaehrungen[w]!
-            let imZeitraum = trades.filter { anfrage.zeitraum.enthaelt($0.closeTime) }.count
+            let imZeitraum = trades.filter { anfrage.zeitraum.enthaelt($0, kalender: kalender) }.count
             return "\(w): \(trades.count) Trades, davon \(imZeitraum) im Zeitraum"
         }
         let grund = ezb.isEmpty ? "Nur Trades in \(anfrage.konto.waehrung). Nicht in diesen Summen"
@@ -196,12 +198,22 @@ public enum Ausgabe {
             + ". Beträge verschiedener Währungen nie zusammenrechnen. "
     }
 
-    /// Alle gespeicherten Trades des Kontos, damit Claude Zeitraum und Gesamtbestand nicht verwechselt.
-    static func gespeichert(_ konto: JournalExport.Kontodaten, _ zone: TimeZone) -> String {
-        let zeiten = konto.trades.map(\.closeTime)
+    /// Alle gespeicherten Trades des Kontos, damit Claude Zeitraum und Gesamtbestand nicht verwechselt. Gezählt wird
+    /// der ganze Bestand, auch Trades ohne Kurs oder in anderer Währung; stehen nicht alle in den Summen dieser
+    /// Antwort, sagt der Satz, wie viele (ChatGPT-Gegenprüfung 22.12.2026, Befund 15).
+    static func gespeichert(_ anfrage: Anfrage) -> String {
+        let zone = anfrage.zeitzone
+        let kalender = anfrage.kalender
+        // Ältere Aufrufer ohne `alleTrades` (Anfrage von Hand gebaut): die Trades der Antwort.
+        let alle = anfrage.alleTrades.isEmpty ? anfrage.konto.trades : anfrage.alleTrades
+        let zeiten = alle.map { $0.schlussImKalender(kalender) }
         guard let erster = zeiten.min(), let letzter = zeiten.max() else { return "Gespeichert: keine Trades." }
-        return "Gespeichert insgesamt (alle Zeiträume): \(konto.trades.count) Trades, geschlossen "
-            + "\(Format.datum(erster, zone, mitZeit: false)) bis \(Format.datum(letzter, zone, mitZeit: false))."
+        var text = "Gespeichert insgesamt (alle Zeiträume): \(alle.count) Trades, geschlossen "
+            + "\(Format.datum(erster, zone, mitZeit: false)) bis \(Format.datum(letzter, zone, mitZeit: false))"
+        if anfrage.konto.trades.count != alle.count {
+            text += ", davon \(anfrage.konto.trades.count) in den Summen dieser Antwort"
+        }
+        return text + "."
     }
 
     /// Kennzahlen je Journalgruppe als Tabelle.

@@ -25,6 +25,15 @@ public struct Anfrage: Sendable {
     public var tickets: [String] = []
 
     public var zeitzone: TimeZone { export.nutzerZeitzone }
+    /// Kalender des Nutzers für Zeitraumfilter: Buchungen nur mit Datum zählen mit ihrem Buchungstag
+    /// (`Zeitspanne.enthaelt(_:kalender:)`, ChatGPT-Gegenprüfung 22.12.2026, Befund 20).
+    var kalender: Calendar { Self.kalender(zeitzone) }
+
+    static func kalender(_ zeitzone: TimeZone) -> Calendar {
+        var kalender = Calendar(identifier: .gregorian)
+        kalender.timeZone = zeitzone
+        return kalender
+    }
     /// Kurzname mit Kontoart (`JournalExport.bezeichnung`, E1).
     public var kontoname: String { export.bezeichnung(konto) }
 
@@ -34,7 +43,8 @@ public struct Anfrage: Sendable {
     /// Broker), bei nur einem Konto entbehrlich.
     /// Ohne `waehrung` rechnet sie Trades in fremder Währung mit den EZB-Kursen der Datei in die Kontowährung um
     /// (`Waehrungsangleich` wie die App); ohne Kurs bleiben sie draußen. Mit `waehrung` oder ohne Kurse in der Datei
-    /// nur Trades dieser Währung; ohne Angabe die Kontowährung, gibt es darin keine Trades, die häufigste.
+    /// nur Trades dieser Währung; ohne Angabe die Kontowährung, gibt es darin keine Trades (auch keine
+    /// gleichgesetzten wie USDT im USD-Konto), die häufigste.
     public static func lies(_ argumente: [String: String], export: JournalExport) throws -> Anfrage {
         var konto = try waehleKonto(argumente["konto"], in: export)
         let alleTrades = konto.trades
@@ -75,6 +85,7 @@ public struct Anfrage: Sendable {
             konto.regeln?.kontostand = nil
         }
         let zone = export.nutzerZeitzone
+        let kalender = Self.kalender(zone)
         var vorgabe: String?
         let zeitraum: Zeitspanne
         let tickets = (argumente["ticket"] ?? "").split(separator: ",")
@@ -100,12 +111,13 @@ public struct Anfrage: Sendable {
                 throw AnfrageFehler.bisVorVon(von, bis)
             }
             zeitraum = z
-        } else if let erster = gesucht.map(\.closeTime).min(), let letzter = gesucht.map(\.closeTime).max() {
+        } else if let erster = gesucht.map({ $0.schlussImKalender(kalender) }).min(),
+                  let letzter = gesucht.map({ $0.schlussImKalender(kalender) }).max() {
             zeitraum = Zeitspanne(von: Zeitspanne.monat(mit: erster, zeitzone: zone).von,
                                   bis: Zeitspanne.monat(mit: letzter, zeitzone: zone).bis)
             vorgabe = "Kein Zeitraum angegeben, daher die Monate der gesuchten Tickets."
         } else {
-            guard let letzter = konto.trades.map(\.closeTime).max() else {
+            guard let letzter = konto.trades.map({ $0.schlussImKalender(kalender) }).max() else {
                 throw AnfrageFehler.keineTrades(export.bezeichnung(konto))
             }
             zeitraum = Zeitspanne.monat(mit: letzter, zeitzone: zone)
@@ -132,7 +144,9 @@ public struct Anfrage: Sendable {
             }
             gewaehlt = wunsch
         } else if let haeufigste = jeWaehrung.max(by: { ($0.value.count, $1.key) < ($1.value.count, $0.key) }),
-                  jeWaehrung[kontowaehrung] == nil {
+                  // Gleichgesetztes (USDT im USD-Konto) zählt wie die Kontowährung: Dann rechnet die Antwort in ihr
+                  // und behält Plan und Betragsgrenzen wie die App (ChatGPT-Gegenprüfung 22.12.2026, Befund 17).
+                  !jeWaehrung.keys.contains(where: { (Referenzkurse.gleichgesetzt[$0] ?? $0) == kontowaehrung }) {
             gewaehlt = haeufigste.key
         } else {
             gewaehlt = kontowaehrung

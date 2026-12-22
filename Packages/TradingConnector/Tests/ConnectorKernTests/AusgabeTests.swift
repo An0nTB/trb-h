@@ -23,7 +23,8 @@ private func beispielExport() throws -> JournalExport {
     #expect(text.contains("| Trades (Gewinner/Verlierer) | 110 (79/31) | 0 (0/0) |"))
     #expect(text.contains("| Netto | 46,33 | 0,00 |"))
     #expect(text.contains("| Trefferquote | 71,8 % | – |"))
-    #expect(text.contains("Max. Drawdown 40,57"))
+    // Negativ wie in App und PDF (ChatGPT-Gegenprüfung 22.12.2026, Befund 27).
+    #expect(text.contains("Max. Drawdown \(Format.zahl(Decimal(string: "-40.57")!)) (Rückgang vom Höchststand)"))
     #expect(text.contains("Stornoquote 38,2 % (68 Orders gelöscht, 110 ausgeführt)"))
     #expect(text.contains("- Revanche-Trade: 6 Trades, netto -1,87"))
     #expect(text.contains("Ohne diese Trades: netto 48,20"))

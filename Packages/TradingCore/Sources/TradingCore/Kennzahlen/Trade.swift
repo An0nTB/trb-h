@@ -153,6 +153,11 @@ public struct Trade: Sendable, Equatable, Identifiable {
         return schlusstag(kalender) < Self.tagesbeginn(zeit, nurDatum: einstiegNurDatum, kalender: kalender)
     }
 
+    /// Zeitpunkt, mit dem der Trade in einen Zeitraum fällt: die Schlusszeit, bei Buchungen nur mit Datum ihr
+    /// Buchungstag im Kalender des Nutzers. Mitternacht UTC läge westlich von UTC am Vorabend und damit im
+    /// falschen Tag oder Monat (ChatGPT-Gegenprüfung 22.12.2026, Befund 20).
+    public func schlussImKalender(_ kalender: Calendar) -> Date { nurDatum ? schlusstag(kalender) : closeTime }
+
     /// Beginn des Eröffnungstags im Kalender des Nutzers; siehe `tagesbeginn`.
     public func eroeffnungstag(_ kalender: Calendar) -> Date {
         Self.tagesbeginn(openTime, nurDatum: nurDatum, kalender: kalender)

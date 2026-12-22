@@ -13,6 +13,18 @@ public struct Zeitspanne: Sendable, Equatable {
 
     public func enthaelt(_ zeitpunkt: Date) -> Bool { von <= zeitpunkt && zeitpunkt < bis }
 
+    /// Wurde der Trade im Zeitraum geschlossen? Buchungen nur mit Datum zählen mit ihrem Buchungstag
+    /// (`Trade.schlussImKalender`), alle anderen mit der Schlusszeit. Jeder Filter nach Zeitraum nimmt diese
+    /// Prüfung, damit App, PDF und Erweiterung dieselben Trades zählen.
+    public func enthaelt(_ trade: Trade, kalender: Calendar) -> Bool { enthaelt(trade.schlussImKalender(kalender)) }
+
+    public func enthaelt(_ trade: Trade, zeitzone: TimeZone) -> Bool {
+        enthaelt(trade, kalender: Self.kalender(zeitzone))
+    }
+
+    /// Wurde der Trade vor dem Ende des Zeitraums geschlossen? Für Summen „bis Ende des Zeitraums“.
+    public func bisEndeGeschlossen(_ trade: Trade, kalender: Calendar) -> Bool { trade.schlussImKalender(kalender) < bis }
+
     /// Kalendermonat in der Zeitzone des Nutzers. `nil` bei ungültigem Monat.
     public static func monat(jahr: Int, monat: Int, zeitzone: TimeZone) -> Zeitspanne? {
         guard (1...12).contains(monat) else { return nil }
