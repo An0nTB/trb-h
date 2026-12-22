@@ -48,9 +48,14 @@ private func verkauf(_ id: String, _ iso: String, menge: Decimal, preis: Decimal
     let offen = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offen, hand: [], geschlossen: [],
                                     geplant: { _ in 30 })
     // Ohne Zusammenführen zählten verkaufter Teil und Rest einander: 30 + 30 über der Grenze von 40.
+    // Seit 0.31.0 gilt das geplante Risiko je Position, nicht je Ticket (ChatGPT-Gegenprüfung 22.12.2026,
+    // Befund 08): Die Position trägt 30 und bleibt unter 40. Vorher verlangte dieser Test hier zwei Verstöße aus
+    // 30 + 30. Über der Grenze bekommen weiter beide Teile den Verstoß.
     let regeln = Handelsregeln(maxOffenesRisiko: 40)
     let trades = bildung.trades.map { $0.mitGeplantemRisiko(30) }
     #expect(Regelpruefung.pruefe(trades, regeln: regeln, zeitzone: berlin, offene: offen,
+                                 jetzt: zeit("2026-10-17T08:00:00Z")).isEmpty)
+    #expect(Regelpruefung.pruefe(trades, regeln: Handelsregeln(maxOffenesRisiko: 25), zeitzone: berlin, offene: offen,
                                  jetzt: zeit("2026-10-17T08:00:00Z")).filter { $0.art == .offenesRisiko }.count == 2)
     let ohneGeplant = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offen, hand: [], geschlossen: [],
                                           geplant: { _ in nil })
