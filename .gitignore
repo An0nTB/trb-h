@@ -46,4 +46,9 @@ build/
 *.pdf
 *.sqlite
 *.sqlite3
+# Henrys Export für Claude enthält die echten Trades, die Statusdatei der Erweiterung liegt daneben. Beide gehören in
+# den Export-Ordner des Nutzers, nie ins Repo. Am 22.12.2026 stand der Repo-Ordner kurz als Export-Ordner in der
+# Erweiterung; dann bleiben die Dateien wenigstens draußen.
+trading-buddy-export.json
+trading-buddy-erweiterung.json
 !Packages/*/Tests/**/Fixtures/**

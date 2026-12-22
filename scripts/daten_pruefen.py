@@ -8,6 +8,9 @@ Prüft alle eingecheckten Dateien:
 3. Nirgends stehen Kennungen von Claude-Projekten (chan_…, claude.ai/project/<ID>); sie gehören in die
    Einstellungen des Nutzers, nie in den Code. Erfundene Kennungen für Tests tragen TEST, BEISPIEL,
    XXXX oder 0000 im Namen (etwa chan_01TESTPROJEKT00000000000).
+4. Henrys eigener Export für Claude (trading-buddy-export.json, enthält die echten Trades) und die Statusdatei der
+   Erweiterung (trading-buddy-erweiterung.json) sind nirgends eingecheckt, außer als Testdatei in einem Fixtures-Ordner.
+   Die Namen kommen aus dem Rechenkern; ändern sie sich dort, meldet die Prüfung das.
 Läuft im Pflicht-Check „Design-Token“ und lokal mit `python3 scripts/daten_pruefen.py`.
 """
 import re
@@ -24,6 +27,11 @@ IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[0-9A-Z]{4}){4,7}\b")
 PROJEKT = re.compile(r"chan_[A-Za-z0-9]{16,}|claude\.ai/(?:code/)?project/(?:chan_)?[0-9A-Za-z-]{20,}")
 ERFUNDEN = re.compile(r"test|beispiel|example|xxxx|0000", re.I)
 DIESE_DATEI = "scripts/daten_pruefen.py"
+# Dateien, die Henry und die Erweiterung in den Export-Ordner des Nutzers schreiben, mit der Quelldatei des Namens.
+EXPORTDATEIEN = {
+    "trading-buddy-export.json": "Packages/TradingCore/Sources/TradingCore/Export/JournalExport.swift",
+    "trading-buddy-erweiterung.json": "Packages/TradingCore/Sources/TradingCore/Export/Pruefexport.swift",
+}
 
 
 def dateien():
@@ -55,6 +63,8 @@ def pruefe(liste):
         imTestordner = bool(TESTORDNER.match(pfad))
         if klein.endswith(BROKERTYPEN) and not imTestordner:
             fehler.append(f"{pfad}: Datei wie aus einem Broker-Export, aber nicht unter Packages/<Paket>/Tests/…/Fixtures/")
+        if klein.rsplit("/", 1)[-1] in EXPORTDATEIEN and not imTestordner:
+            fehler.append(f"{pfad}: Henrys Export oder die Statusdatei der Erweiterung; der Export-Ordner gehört nicht ins Repo")
         inhalt = text(pfad)
         if imTestordner:
             for domain in sorted({m.group(1) for m in MAIL.finditer(inhalt)}):
@@ -67,8 +77,17 @@ def pruefe(liste):
     return fehler
 
 
+def namen_veraltet():
+    """Meldet, wenn ein Name aus EXPORTDATEIEN nicht mehr in seiner Quelldatei steht (dort umbenannt)."""
+    fehler = []
+    for name, quelle in EXPORTDATEIEN.items():
+        if f'"{name}"' not in text(quelle):
+            fehler.append(f"{DIESE_DATEI}: „{name}“ steht nicht mehr in {quelle}; bitte EXPORTDATEIEN und .gitignore nachziehen")
+    return fehler
+
+
 def main():
-    fehler = pruefe(dateien())
+    fehler = pruefe(dateien()) + namen_veraltet()
     for f in fehler:
         print(f)
     if fehler:
