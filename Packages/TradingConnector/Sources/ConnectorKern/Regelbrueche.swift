@@ -50,12 +50,21 @@ extension Anfrage {
     /// (Tim 02.10.2026), ihre Beträge nicht.
     /// - Parameter propFirm: Zeile zur Prop-Firm-Prüfung aus `propFirmzeile`; ohne sie nur der Hinweis auf die App.
     func regelabschnitt(_ trades: [Trade], propFirm: String? = nil) -> [String] {
-        let ohneKurs = self.ohneKurs.filter { zeitraum.enthaelt($0.closeTime) }
+        let kalender = kalender
+        let ohneKurs = self.ohneKurs.filter { zeitraum.enthaelt($0, kalender: kalender) }
         let verstoesse = verstoesse(trades, ohneKurs: ohneKurs)
         let geprueft = trades.count + ohneKurs.count
-        guard konto.regeln != nil || !verstoesse.isEmpty || !offeneVerstoesse().isEmpty else { return [] }
+        // Grenzen der Playbookkarten sind Regeln wie die des Kontos: Ohne Verstoß entfiele sonst der Abschnitt und die
+        // Antwort meldete „keine Regeln eingetragen“ (ChatGPT-Gegenprüfung 22.12.2026, Befund 26).
+        let jeSetup = Self.setuptext(playbookRegeln)
+        guard konto.regeln != nil || !jeSetup.isEmpty || !verstoesse.isEmpty || !offeneVerstoesse().isEmpty else {
+            return []
+        }
         var t = ["\n## Eigene Handelsregeln (eingetragen in der App, geprüft nach dem Import)"]
-        t.append("Regeln: " + (konto.regeln.map { Self.regeltext($0, zeitzone: zeitzone) } ?? "keine Grenzen eingetragen") + ".")
+        var regeln = konto.regeln.map { Self.regeltext($0, zeitzone: zeitzone) }
+            ?? (jeSetup.isEmpty ? "keine Grenzen eingetragen" : "keine Grenzen je Konto eingetragen")
+        if !jeSetup.isEmpty { regeln += "; je Setup: " + jeSetup.joined(separator: "; ") }
+        t.append("Regeln: " + regeln + ".")
         let zone = zeitzone
         let zeilen: [[String]] = Regelverstoss.Art.allCases.compactMap { art in
             let teil = verstoesse.filter { $0.art == art }
@@ -126,6 +135,20 @@ extension Anfrage {
                     + "Unterschieds. Zufallsanteil: Anteil von 1.000 zufällig gezogenen Gruppen gleicher Größe mit "
                     + "mindestens so großem Unterschied; unter 0,05 schwer mit Zufall zu erklären. Wer viele Gruppen "
                     + "vergleicht, findet auch zufällige Unterschiede."]
+    }
+
+    /// Grenzen der Playbookkarten (E4, E5) als Text je Karte; Karten ohne Grenze fehlen.
+    static func setuptext(_ playbook: [Setup]) -> [String] {
+        playbook.compactMap { karte in
+            var teile: [String] = []
+            if let n = karte.maxTradesJeTag { teile.append("höchstens \(n) Trades je Tag") }
+            switch karte.haltedauer {
+            case .gleicherTag: teile.append("am selben Tag schließen")
+            case .keinWochenende: teile.append("nicht übers Wochenende halten")
+            case nil: break
+            }
+            return teile.isEmpty ? nil : "\(karte.name) " + teile.joined(separator: ", ")
+        }
     }
 
     static func regeltext(_ r: Handelsregeln, zeitzone: TimeZone) -> String {

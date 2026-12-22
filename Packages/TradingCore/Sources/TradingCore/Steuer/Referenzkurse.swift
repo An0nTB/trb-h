@@ -8,8 +8,10 @@ public struct Referenzkurse: Sendable, Equatable {
     public var kurse: [Journaltag: [String: Decimal]]
     /// So viele Tage sucht `inEuro` höchstens zurück (Wochenenden, Feiertage ohne Kurs).
     public static let hoechstensTageZurueck = 7
-    /// Währungen, die wie eine andere umgerechnet werden. USDT wie USD (Einschätzung, keine EZB-Notierung).
-    public static let gleichgesetzt = ["USDT": "USD"]
+    /// Währungen, die wie eine andere umgerechnet werden: USDT und USDC wie USD (Einschätzung, keine
+    /// EZB-Notierung; USDC seit Tim 22.12.2026, Doc 02 Nr. 69). Der Kurs zum Dollar weicht im Alltag um Bruchteile
+    /// eines Prozents ab, das bleibt als Näherung stehen.
+    public static let gleichgesetzt = ["USDT": "USD", "USDC": "USD"]
 
     public init(kurse: [Journaltag: [String: Decimal]]) {
         var gross: [Journaltag: [String: Decimal]] = [:]

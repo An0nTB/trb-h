@@ -68,7 +68,9 @@ public struct Zeitraumbericht: Sendable {
         auswertung = Auswertung(trades: alle, geloeschteOrders: geloeschteOrders, zeitraum: zeitraum,
                                 zeitzone: zeitzone, schwellen: schwellen)
         let imZeitraum = auswertung.trades
-        let ohneKursImZeitraum = angleich.ohneKurs.filter { zeitraum.enthaelt($0.closeTime) }
+        // Nach Buchungstag wie die Trades der Auswertung (ChatGPT-Gegenprüfung 22.12.2026, Befund 20).
+        let kalender = Journaltag.gregorianisch(zeitzone)
+        let ohneKursImZeitraum = angleich.ohneKurs.filter { zeitraum.enthaelt($0, kalender: kalender) }
         tage = Self.tage(imZeitraum, zeitzone: zeitzone)
         // Regeln über alle Trades, auch die ohne Kurs (G1): Anzahl zählt, Betrag nicht.
         let ids = Set((imZeitraum + ohneKursImZeitraum).map(\.id))
@@ -83,7 +85,7 @@ public struct Zeitraumbericht: Sendable {
         self.ziele = ziele.filter { $0.von < zeitraum.bis && $0.bis > zeitraum.von }.sorted { $0.von < $1.von }
         let jahr = Journaltag(zeitraum.bis.addingTimeInterval(-1), zeitzone: zeitzone).jahr
         steuerjahr = jahr
-        steuerBisEnde = Steuerorientierung.toepfe(trades.filter { $0.closeTime < zeitraum.bis },
+        steuerBisEnde = Steuerorientierung.toepfe(trades.filter { zeitraum.bisEndeGeschlossen($0, kalender: kalender) },
                                                   kontowaehrung: kontowaehrung, jahr: jahr, kurse: kurse)
         planwirkung = Planwirkung(trades: imZeitraum, notizen: notizen, zeitzone: zeitzone)
         verpasste = VerpassteAuswertung(verpasst.filter { zeitraum.enthaelt($0.zeit) })
