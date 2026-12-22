@@ -139,7 +139,8 @@ extension AppModell {
         let letzter = Journaltag(zeitraum.bis.addingTimeInterval(-1), zeitzone: zeitzone)
         let notizen = (try? journal?.tagesnotizen(von: erster, bis: letzter)) ?? []
         let verpasst = (try? journal?.verpassteTrades(von: zeitraum.von, bis: zeitraum.bis)) ?? []
-        let bericht = Zeitraumbericht(trades: alleTrades, zeitraum: zeitraum, zeitzone: zeitzone,
+        // Mit geplantem Risiko auch für Fremdwährungs-Trades, wie in der App (ChatGPT-Review bd63baa, 3).
+        let bericht = Zeitraumbericht(trades: alleTradesMitRisiko, zeitraum: zeitraum, zeitzone: zeitzone,
                                       kontowaehrung: waehrung, regeln: regeln, manuell: manuellVerletzt,
                                       setups: setupsJeTicket, playbook: playbook, offene: offeneRegelpositionen,
                                       jetzt: jetzt, ziele: ziele, notizen: notizen, verpasst: verpasst,

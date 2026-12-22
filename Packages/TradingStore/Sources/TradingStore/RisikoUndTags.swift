@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import TradingCore
 
 // Geplantes Risiko und freie Tags je Trade (Migration v10, Doc 02 Nr. 64 und 65, Doc 11 Entscheidung 52).
 
@@ -47,10 +48,19 @@ public struct Risikoquellen: Sendable, Equatable {
     /// `nil`, wenn nichts davon gesetzt ist.
     public func wirksam(ticket: String) -> WirksamesRisiko? {
         if let betrag = tradeJeTicket[ticket] { return WirksamesRisiko(betrag: betrag, herkunft: .trade) }
-        if let setup = setupJeTicket[ticket], let betrag = setups[setup] {
+        if let setup = setupJeTicket[ticket], let betrag = standardRisiko(setup: setup) {
             return WirksamesRisiko(betrag: betrag, herkunft: .setup)
         }
         return konto.map { WirksamesRisiko(betrag: $0, herkunft: .konto) }
+    }
+
+    /// Standard-Risiko der Karte zum Setup-Namen aus dem Journal. Verglichen über `Setup.schluessel` wie in
+    /// Regelprüfung und Kill-Kriterium, damit „ausbruch “ zur Karte „Ausbruch“ gehört (ChatGPT-Review bd63baa, 2).
+    public func standardRisiko(setup: String) -> Decimal? {
+        if let betrag = setups[setup] { return betrag }
+        let schluessel = Setup.schluessel(setup)
+        // Sortiert, damit bei zwei Karten mit gleichem Schlüssel immer dieselbe gilt.
+        return setups.sorted { $0.key < $1.key }.first { Setup.schluessel($0.key) == schluessel }?.value
     }
 }
 

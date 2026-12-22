@@ -334,12 +334,19 @@ final class AppModell {
             .subtracting(["USDT"]).sorted()
     }
 
+    /// Alle auswertbaren Trades mit geplantem Risiko, auch die in Fremdwährung: Eingabe für alles, was selbst
+    /// angleicht (App-Summen, PDF-Bericht). Das Risiko steht in Kontowährung und passt erst nach dem Angleich
+    /// (ChatGPT-Review bd63baa, 3).
+    var alleTradesMitRisiko: [Trade] {
+        let quellen = risikoquellen
+        return alleTrades.map { $0.mitGeplantemRisiko(quellen.wirksam(ticket: $0.id)?.betrag) }
+    }
+
     private func gleicheWaehrungenAn() {
         let konto = waehrung.uppercased()
         // Geplantes Risiko steht in Kontowährung (Kern, Hauptthread 05.10.2026): erst nach dem Angleich passt es zu
         // Fremdwährungs-Trades, deshalb hier auf alle Trades, in `alleTrades` nur auf die in Kontowährung.
-        let quellen = risikoquellen
-        let basis = alleTrades.map { $0.mitGeplantemRisiko(quellen.wirksam(ticket: $0.id)?.betrag) }
+        let basis = alleTradesMitRisiko
         angleich = Waehrungsangleich(basis, kontowaehrung: konto, kurse: ezb.kurse)
         let ziel = summenwaehrung
         guard ziel != konto else { anzeige = angleich; return }

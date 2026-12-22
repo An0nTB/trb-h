@@ -591,7 +591,7 @@ struct JournalEingabe: View {
     /// Platzhalter im Risikofeld: der Standard, der ohne Angabe gilt.
     private var risikoVorgabe: String {
         let quellen = modell.risikoquellen
-        let setup = eintrag.bereinigt.setup.flatMap { quellen.setups[$0] }
+        let setup = eintrag.bereinigt.setup.flatMap { quellen.standardRisiko(setup: $0) }
         guard let standard = setup ?? quellen.konto else { return String(localized: "kein Standard") }
         return String(localized: "Standard \(Format.betrag(standard, modell.waehrung))")
     }
