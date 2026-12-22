@@ -161,15 +161,27 @@ extension AppModell {
                               anzeigewaehrung: summenwaehrung == waehrung.uppercased() ? nil : summenwaehrung)
     }
 
-    /// Kalenderjahre mit mindestens einem geschlossenen Trade des Kontos, neuestes zuerst.
+    /// Kalenderjahre mit mindestens einem geschlossenen Trade des Kontos, neuestes zuerst. Buchungen nur mit Datum
+    /// zählen mit ihrem Buchungstag wie im Bericht selbst (`Trade.schlussImKalender`): Mitternacht UTC läge
+    /// westlich von UTC am Vorabend, das Menü böte dann ein Jahr oder eine Woche ohne diesen Trade an.
     var berichtJahre: [Int] {
-        Set(alleTrades.map { Journaltag($0.closeTime, zeitzone: zeitzone).jahr }).sorted(by: >)
+        let kalender = berichtKalender
+        return Set(alleTrades.map { kalender.component(.year, from: $0.schlussImKalender(kalender)) }).sorted(by: >)
     }
 
     /// Montage der Wochen mit mindestens einem geschlossenen Trade des Kontos, neueste zuerst.
     var berichtWochen: [Date] {
-        let montage = Set(alleTrades.map { Zeitspanne.woche(mit: $0.closeTime, zeitzone: zeitzone).von })
+        let kalender = berichtKalender
+        let montage = Set(alleTrades.map {
+            Zeitspanne.woche(mit: $0.schlussImKalender(kalender), zeitzone: zeitzone).von
+        })
         return montage.sorted(by: >)
+    }
+
+    private var berichtKalender: Calendar {
+        var kalender = Calendar(identifier: .gregorian)
+        kalender.timeZone = zeitzone
+        return kalender
     }
 }
 

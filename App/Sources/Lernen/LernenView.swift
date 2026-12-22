@@ -119,7 +119,7 @@ struct BausteinListe: View {
                         .font(Schrift.fliesstext)
                         .foregroundStyle(auswahl == .lernpfad ? thema.akzent : thema.text)
                 }
-                (Text(stufe.titel) + Text(" · \(fortschritt.anzahlErledigt(stufe)) von \(bausteine.count) erledigt"))
+                Text("\(Text(stufe.titel)) · \(fortschritt.anzahlErledigt(stufe)) von \(bausteine.count) erledigt")
                     .font(Schrift.beschriftung)
                     .textCase(.uppercase)
                     .foregroundStyle(thema.textSchwach)
@@ -174,7 +174,7 @@ struct BausteinListeKompakt: View {
                     }
                 }
             } header: {
-                Text(stufe.titel) + Text(" · \(fortschritt.anzahlErledigt(stufe)) von \(bausteine.count) erledigt")
+                Text("\(Text(stufe.titel)) · \(fortschritt.anzahlErledigt(stufe)) von \(bausteine.count) erledigt")
             }
         }
         .listStyle(.insetGrouped)
@@ -291,13 +291,13 @@ struct AusgeblendetHinweis: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Abstand.raster * 2) {
-            (Text("Ab Stufe ") + Text(ab.titel) + Text(verbatim: ": \(titel.joined(separator: ", "))"))
+            Text("Ab Stufe \(Text(ab.titel)): \(titel.joined(separator: ", "))")
                 .font(Schrift.beschriftung)
                 .foregroundStyle(thema.textSchwach)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button(action: zeigeProfi) {
-                Text(ab.titel) + Text(" anzeigen")
+                Text("\(Text(ab.titel)) anzeigen")
             }
             .buttonStyle(.plain)
             .font(Schrift.beschriftung)

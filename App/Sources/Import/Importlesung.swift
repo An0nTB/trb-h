@@ -256,9 +256,12 @@ enum Importlesung {
         let spiegel = Mirror(reflecting: error)
         if spiegel.displayStyle == .enum {
             // Fall mit Werten: der Name steht als Label; Fall ohne Werte: der Name ist die Beschreibung,
-            // außer der Typ beschreibt sich selbst (dann könnte dort Text stehen).
+            // außer der Typ beschreibt sich selbst (dann könnte dort Text stehen). Gefragt wird der Typ:
+            // `error is CustomStringConvertible` hält der Compiler wegen der Brücke zu NSError für immer wahr.
             if let fall = spiegel.children.first?.label { return "\(typ).\(fall)" }
-            if !(error is CustomStringConvertible) { return "\(typ).\(String(describing: error))" }
+            if !(type(of: error) is any CustomStringConvertible.Type) {
+                return "\(typ).\(String(describing: error))"
+            }
         }
         let ns = error as NSError
         return "\(typ) (\(ns.domain) \(ns.code))"

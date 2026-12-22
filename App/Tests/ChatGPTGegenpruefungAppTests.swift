@@ -279,4 +279,30 @@ import TradingStore
         #expect(lampe(Handelsregeln(maxTagesverlust: 50))?.stufe == .gelb)
         #expect(lampe(Handelsregeln(maxTradesJeTag: 3)) == nil)
     }
+
+    // MARK: Nachtrag zu Befund 20: Berichtsmenü westlich von UTC
+
+    /// Verkauf nur mit Datum am Montag, 01.01.2024 (00:00 UTC). In New York ist dieser Zeitpunkt der Sonntagabend
+    /// davor, noch im alten Jahr. Das Menü nennt trotzdem Jahr und Woche des Buchungstags; sonst böte es 2023 und
+    /// die Woche ab 25.12.2023 an, und beide Berichte wären leer.
+    @Test func berichtsmenueNenntJahrUndWocheDesBuchungstags() throws {
+        let zone = try #require(TimeZone(identifier: "America/New_York"))
+        let m = AppModell(journal: try Journal.imSpeicher(), nebenwirkungen: false, testZeitzone: zone)
+        let csv = T.scalable.replacingOccurrences(of: "2026-04-01", with: "2023-12-29")
+            .replacingOccurrences(of: "2026-04-02", with: "2024-01-01")
+            .replacingOccurrences(of: "15:00:00", with: "00:00:00")
+        _ = try m.importiereCSV(daten: Data(csv.utf8), dateiname: "appt-gegenpruefung-datum.csv",
+                                kontonummer: "DE0012345678", kontoname: "Depot", waehrung: "EUR", zeitzone: T.utc)
+        let trade = try #require(m.alleTrades.first)
+        #expect(trade.nurDatum)
+        #expect(trade.closeTime == T.zeit(2024, 1, 1))
+        var kalender = Calendar(identifier: .gregorian)
+        kalender.timeZone = zone
+        let montag = try #require(kalender.date(from: DateComponents(year: 2024, month: 1, day: 1)))
+        #expect(m.berichtJahre == [2024])
+        #expect(m.berichtWochen == [montag])
+        // Menü und Bericht meinen denselben Zeitraum: Der Trade steht im Bericht dieser Woche und dieses Jahres.
+        #expect(m.wochenbericht(montag).bericht.auswertung.trades.map(\.id) == [trade.id])
+        #expect(m.jahresbericht(2024)?.bericht.auswertung.trades.map(\.id) == [trade.id])
+    }
 }

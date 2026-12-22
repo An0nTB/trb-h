@@ -59,7 +59,8 @@ extension Anfrage {
 
     /// Abschnitt „Steuer-Orientierung“: Summen je Verlusttopf in Euro vom Beginn des Jahres bis zum Ende des
     /// Zeitraums, über alle Trades des Kontos mit den Kursen der Datei wie die Steuerseite der App. Leer mit
-    /// `waehrung` in fremder Währung oder ohne Trades im Jahr.
+    /// `waehrung` in fremder Währung oder ohne Trades im Jahr. Krypto ist hier eine Näherung je Trade: Die App
+    /// rechnet die Zeile aus den Losen der Haltefrist, dafür fehlen der Datei die Ausführungen.
     func steuerabschnitt(_ b: Zeitraumbericht) -> [String] {
         let kalender = kalender
         let bisEnde = alleTrades.filter { zeitraum.bisEndeGeschlossen($0, kalender: kalender) }
@@ -77,7 +78,16 @@ extension Anfrage {
                  Format.tabelle(["Topf", "Trades", "Gewinne", "Verluste", "Saldo"], zeilen)]
         let ohneEuro = toepfe.map(\.ohneEuro).reduce(0, +)
         if ohneEuro > 0 { t.append("\(ohneEuro) Trades ohne Euro-Kurs fehlen in den Summen.") }
-        t.append("Summen wie auf der Steuerseite der App; maßgeblich sind Steuerbescheinigung und Steuerberatung.")
+        // Die App rechnet die Krypto-Zeile aus den Losen der Haltefrist (Befund 18). Die Datei trägt keine
+        // Ausführungen: Hier bleibt die Näherung je Trade, und der Abschnitt sagt es, statt Gleichheit zu behaupten.
+        let mitKrypto = toepfe.contains { $0.topf == .krypto }
+        if mitKrypto {
+            t.append("Krypto zählt hier je Trade (fremde Währung zum Kurs am Schlusstag). Die App rechnet diese Zeile "
+                + "aus den Losen der Haltefrist, Kauf und Verkauf je zum eigenen Tageskurs: Die Zahlen können "
+                + "abweichen, genauer ist die Steuerseite der App.")
+        }
+        t.append((mitKrypto ? "Übrige Summen" : "Summen")
+            + " wie auf der Steuerseite der App; maßgeblich sind Steuerbescheinigung und Steuerberatung.")
         return t
     }
 }

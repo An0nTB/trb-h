@@ -91,7 +91,7 @@ struct SteuerToepfeSeite: View {
                 ForEach(anlage.toepfe, id: \.topf) { summe in
                     VStack(alignment: .leading, spacing: 1) {
                         BerichtZeile(titel: summe.topf.berichtTitel, wert: wert(summe),
-                                     farbe: summe.ohneEuro == summe.anzahl ? nil : thema.vorzeichen(summe.saldo))
+                                     farbe: summe.unbewertet ? nil : thema.vorzeichen(summe.saldo))
                         BerichtHinweis(zusatz(summe))
                         BerichtHinweis(summe.topf.steuerErklaerung)
                     }
@@ -116,7 +116,7 @@ struct SteuerToepfeSeite: View {
     }
 
     private func wert(_ summe: Topfsumme) -> String {
-        summe.ohneEuro == summe.anzahl ? "–" : String(localized: "Saldo \(Format.geld(summe.saldo, "EUR"))")
+        summe.unbewertet ? "–" : String(localized: "Saldo \(Format.geld(summe.saldo, "EUR"))")
     }
 
     private func zusatz(_ summe: Topfsumme) -> String {

@@ -242,7 +242,7 @@ struct BerichtSteuer: View {
                 BerichtHinweis(String(localized: "Keine Verkäufe im Jahr bis zum Ende des Berichtszeitraums."))
             }
             ForEach(bericht.steuerBisEnde, id: \.topf) { summe in
-                BerichtZeile(titel: summe.topf.berichtTitel, wert: wert(summe), farbe: summe.ohneEuro == summe.anzahl ? nil : thema.vorzeichen(summe.saldo))
+                BerichtZeile(titel: summe.topf.berichtTitel, wert: wert(summe), farbe: summe.unbewertet ? nil : thema.vorzeichen(summe.saldo))
                 BerichtHinweis(zusatz(summe))
             }
             BerichtHinweis(ezbText)
@@ -259,7 +259,7 @@ struct BerichtSteuer: View {
     }
 
     private func wert(_ summe: Topfsumme) -> String {
-        summe.ohneEuro == summe.anzahl ? "–" : String(localized: "Saldo \(Format.geld(summe.saldo, "EUR"))")
+        summe.unbewertet ? "–" : String(localized: "Saldo \(Format.geld(summe.saldo, "EUR"))")
     }
 
     private func zusatz(_ summe: Topfsumme) -> String {
