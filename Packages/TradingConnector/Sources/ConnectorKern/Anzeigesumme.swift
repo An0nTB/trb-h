@@ -21,7 +21,8 @@ extension Anfrage {
         guard let ziel = export.anzeigewaehrung, ziel != konto.waehrung, konto.waehrung == kontowaehrung,
               let kurse = export.angleichskurse else { return nil }
         // Trades ohne eigene Währung stehen in Kontowährung; ausdrücklich setzen, sonst gälten sie als Zielwährung.
-        let imZeitraum = alleTrades.filter { zeitraum.enthaelt($0.closeTime) }.map { trade in
+        let kalender = kalender
+        let imZeitraum = alleTrades.filter { zeitraum.enthaelt($0, kalender: kalender) }.map { trade in
             var t = trade
             t.waehrung = trade.waehrung(kontowaehrung: kontowaehrung)
             return t

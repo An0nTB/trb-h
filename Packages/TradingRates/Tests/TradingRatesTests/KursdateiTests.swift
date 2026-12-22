@@ -74,12 +74,15 @@ import TradingCore
     #expect(kurse.inEuro(118, waehrung: "usdt", am: zeit("2026-09-29 15:00"), zeitzone: berlin) == 100)
     #expect(EZBKurse.istNaeherung("USDT"))
     #expect(!EZBKurse.istNaeherung("USD"))
+    // USDC ebenso (Tim 22.12.2026, Doc 02 Nr. 69).
+    #expect(kurse.inEuro(118, waehrung: "USDC", am: zeit("2026-09-29 15:00"), zeitzone: berlin) == 100)
+    #expect(EZBKurse.istNaeherung("usdc"))
 }
 
 @Test func unbekannteWaehrungErgibtNil() throws {
     let kurse = Referenzkurse(kurse: try EZBKursdatei.lies(try fixture("ezb-hist")))
     #expect(kurse.inEuro(100, waehrung: "XYZ", am: zeit("2026-09-29 15:00"), zeitzone: berlin) == nil)
-    // USDC setzt der Kern nicht gleich; bleibt Lücke.
-    #expect(kurse.inEuro(100, waehrung: "USDC", am: zeit("2026-09-29 15:00"), zeitzone: berlin) == nil)
+    // EURC setzt der Kern nicht gleich; bleibt Lücke.
+    #expect(kurse.inEuro(100, waehrung: "EURC", am: zeit("2026-09-29 15:00"), zeitzone: berlin) == nil)
     #expect(kurse.inEuro(100, waehrung: "EUR", am: zeit("2026-09-29 15:00"), zeitzone: berlin) == 100)
 }

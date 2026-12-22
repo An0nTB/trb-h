@@ -37,6 +37,9 @@ public struct Topfsumme: Sendable, Equatable {
     public var ohneEuro: Int
 
     public var saldo: Decimal { gewinne + verluste }
+    /// Kein Trade des Topfs hat einen Euro-Betrag: Gewinne, Verluste und Saldo sind dann unbekannt und nicht 0.
+    /// App, PDF und Erweiterung zeigen dafür „–“ (ChatGPT-Gegenprüfung 22.12.2026, Befund 21).
+    public var unbewertet: Bool { anzahl > 0 && ohneEuro == anzahl }
 
     public init(topf: Verlusttopf, jahr: Int, gewinne: Decimal = 0, verluste: Decimal = 0, davonCFD: Decimal = 0,
                 anzahl: Int = 0, ohneEuro: Int = 0) {

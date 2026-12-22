@@ -25,8 +25,7 @@ public struct Auswertung: Sendable {
         kalender.timeZone = zeitzone
         // Buchungen nur mit Datum (00:00 UTC) zählen mit ihrem Buchungstag, sonst landen sie westlich von UTC
         // im Vormonat (Codex 04.10.2026, M3); Trades mit Uhrzeit mit ihrer Schlusszeit.
-        func schluss(_ t: Trade) -> Date { t.nurDatum ? t.schlusstag(kalender) : t.closeTime }
-        let imZeitraum = alle.filter { zeitraum.enthaelt(schluss($0)) }
+        let imZeitraum = alle.filter { zeitraum.enthaelt($0, kalender: kalender) }
             .sorted { ($0.closeTime, $0.id) < ($1.closeTime, $1.id) }
         let geloescht = geloeschteOrders.filter { zeitraum.enthaelt($0) }.count
 
@@ -35,7 +34,7 @@ public struct Auswertung: Sendable {
         trades = imZeitraum
         self.geloeschteOrders = geloescht
         kennzahlen = Kennzahlen(trades: imZeitraum)
-        kennzahlenVorzeitraum = Kennzahlen(trades: alle.filter { vor.enthaelt(schluss($0)) })
+        kennzahlenVorzeitraum = Kennzahlen(trades: alle.filter { vor.enthaelt($0, kalender: kalender) })
         kapitalverlauf = Kapitalverlauf(trades: imZeitraum)
         befunde = Fehlermuster.pruefe(imZeitraum, geloeschteOrders: geloescht, zeitzone: zeitzone,
                                       schwellen: schwellen)
