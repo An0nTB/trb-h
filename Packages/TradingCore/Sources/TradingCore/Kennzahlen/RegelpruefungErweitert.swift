@@ -129,27 +129,34 @@ extension Regelpruefung {
         return verstoesse
     }
 
-    /// Tiefster Zwischenstand der realisierten Ergebnisse in Schlussreihenfolge, höchstens 0. Eine Verlustgrenze
-    /// gilt als erreicht, sobald der Zwischenstand sie einmal berührt hat; ein späterer Gewinn hebt sie nicht
-    /// wieder auf (ChatGPT-Gegenprüfung 22.12.2026, Befund 06). Buchungen nur mit Datum zählen je Schlusstag als
-    /// ein Schritt, weil ihre Reihenfolge am Tag unbekannt ist. `nachSchluss` nach Schlusszeit sortiert.
+    /// Tiefster Zwischenstand der realisierten Ergebnisse, höchstens 0. Eine Verlustgrenze gilt als erreicht, sobald
+    /// der Zwischenstand sie einmal berührt hat; ein späterer Gewinn hebt sie nicht wieder auf (ChatGPT-Gegenprüfung
+    /// 22.12.2026, Befund 06). Gerechnet wird Schlusstag für Schlusstag, am Tag in Schlussreihenfolge.
+    /// Buchungen nur mit Datum zählen je Schlusstag als ein Schritt, weil ihre Reihenfolge am Tag unbekannt ist. Auch
+    /// gegenüber den Trades mit Uhrzeit desselben Tags ist sie unbekannt: Der Schritt steht dann an der Stelle des
+    /// Tages, an der der Tiefststand am höchsten bleibt, denn ein Verstoß braucht einen sicheren Beleg.
+    /// `nachSchluss` nach Schlusszeit sortiert.
     static func tiefststand(_ nachSchluss: [Trade], kalender: Calendar) -> Decimal {
         var stand: Decimal = 0
         var tief: Decimal = 0
-        var i = 0
-        while i < nachSchluss.count {
-            let t = nachSchluss[i]
-            var schritt = t.netProfit
-            i += 1
-            if t.nurDatum {
-                let tag = t.schlusstag(kalender)
-                while i < nachSchluss.count, nachSchluss[i].nurDatum, nachSchluss[i].schlusstag(kalender) == tag {
-                    schritt += nachSchluss[i].netProfit
-                    i += 1
-                }
+        let jeTag = Dictionary(grouping: nachSchluss) { $0.schlusstag(kalender) }
+        for tag in jeTag.keys.sorted() {
+            let trades = jeTag[tag]!
+            // Zwischenstände des Tages aus den Trades mit Uhrzeit: vor dem ersten und nach jedem.
+            var staende = [stand]
+            for t in trades where !t.nurDatum { staende.append(staende[staende.count - 1] + t.netProfit) }
+            let buchungen = trades.filter(\.nurDatum)
+            guard !buchungen.isEmpty else {
+                tief = min(tief, staende.min()!)
+                stand = staende[staende.count - 1]
+                continue
             }
-            stand += schritt
-            tief = min(tief, stand)
+            let schritt = buchungen.map(\.netProfit).reduce(0, +)
+            let guenstigstes = staende.indices.map { stelle in
+                min(staende[...stelle].min()!, staende[stelle...].min()! + schritt)
+            }.max()!
+            tief = min(tief, guenstigstes)
+            stand = staende[staende.count - 1] + schritt
         }
         return tief
     }

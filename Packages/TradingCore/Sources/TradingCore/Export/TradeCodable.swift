@@ -35,7 +35,8 @@ extension Trade: Codable {
         // Neuere Felder mit `try?`: ein unlesbarer Wert kostet nur das Feld, nicht den ganzen Export.
         geplantesRisiko = try? c.optionalerBetrag(.geplantesRisiko)
         wertJePunkt = try? c.optionalerBetrag(.wertJePunkt)
-        lose = try? c.decodeIfPresent([Einstiegslos].self, forKey: .lose)
+        // Vorhanden, aber unlesbar: leer statt `nil`, der Trade stammt weiter aus Ausführungen (`Trade.lose`).
+        lose = c.contains(.lose) ? (try? c.decode([Einstiegslos].self, forKey: .lose)) ?? [] : nil
     }
 
     public func encode(to encoder: any Encoder) throws {

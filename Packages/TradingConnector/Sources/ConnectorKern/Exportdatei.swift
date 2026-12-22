@@ -23,7 +23,7 @@ public enum Exportdatei {
             return .keinZugriff(pfad: datei.path, fehler: error.localizedDescription)
         }
         do {
-            return .geladen(try JournalExport.lese(daten).mitTageslage())
+            return .geladen(try JournalExport.lese(daten).mitTageslage().mitPositionenWieImExport())
         } catch ExportFehler.neueresFormat(let format) {
             return .unlesbar(pfad: datei.path, fehler: "Format \(format) ist neuer als dieser Connector "
                 + "(\(JournalExport.aktuellesFormat)). Bitte die Erweiterung aktualisieren.")
@@ -61,5 +61,29 @@ public enum Exportdatei {
         case let .unlesbar(pfad, fehler):
             "DATEI UNLESBAR: \(pfad) (\(fehler))."
         }
+    }
+}
+
+extension JournalExport {
+    /// Rechenkern, ab dem die App die Käufe hinter einem Trade mitschreibt (`Trade.lose`) und offene Tickets mit
+    /// Einstiegskurs im Positionsschlüssel führt.
+    static let positionenMitHerkunftAb = "0.31.0"
+
+    /// Datei einer App vor `positionenMitHerkunftAb`: Ob ein Trade ein Ticket ist oder aus Ausführungen stammt, steht
+    /// dort nicht, und die offenen Positionen tragen den Schlüssel ohne Einstiegskurs. Die Trades zählen deshalb wie
+    /// damals ohne Einstiegskurs als Position (`Trade.lose` leer). Sonst wären zwei Teilverkäufe einer Position mit
+    /// Nachkauf zwei Trades des Tages, und der offene Rest einer Teilschließung eine zweite Position, bis die App
+    /// neu exportiert (Durchsicht nach #313, 22.12.2026). Dateien ab diesem Rechenkern bleiben unverändert.
+    func mitPositionenWieImExport() -> JournalExport {
+        guard Verbindungsstatus.istNeuer(Self.positionenMitHerkunftAb, als: rechenkern) else { return self }
+        var export = self
+        for i in export.konten.indices {
+            export.konten[i].trades = export.konten[i].trades.map { trade in
+                var t = trade
+                t.lose = trade.lose ?? []
+                return t
+            }
+        }
+        return export
     }
 }
