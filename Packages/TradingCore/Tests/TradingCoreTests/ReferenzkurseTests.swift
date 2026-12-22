@@ -27,7 +27,7 @@ private let beispielKurse = Referenzkurse(kurse: [
     // 23:30 UTC ist in Berlin schon Montag, in UTC noch Sonntag.
     #expect(k.inEuro(10, waehrung: "USD", am: kursZeit("2026-03-08T23:30:00Z")) == 10)
     #expect(k.inEuro(10, waehrung: "USD", am: kursZeit("2026-03-08T23:30:00Z"), zeitzone: TimeZone(secondsFromGMT: 0)!) == 8)
-    // Mehr als sieben Tage ohne Kurs, unbekannte Währung, Kurs 0.
+    // Mehr als vier Tage ohne Kurs, unbekannte Währung, Kurs 0.
     #expect(k.inEuro(10, waehrung: "USD", am: kursZeit("2026-03-20T10:00:00Z")) == nil)
     #expect(k.inEuro(10, waehrung: "GBP", am: kursZeit("2026-03-09T10:00:00Z")) == nil)
     #expect(k.inEuro(10, waehrung: "CHF", am: kursZeit("2026-03-06T10:00:00Z")) == nil)
@@ -63,4 +63,13 @@ private let beispielKurse = Referenzkurse(kurse: [
     #expect(los.einstand == kursDez("100.2") && los.erloes == 198)
     #expect(j.steuerpflichtig == kursDez("97.8") && j.ohneEuro == 0)
     #expect(KryptoHaltefrist.jahr(2026, ausfuehrungen: ausfuehrungen).ohneEuro == 1)
+}
+
+// ChatGPT-Review bd63baa, Befund 14, Entscheidung Tim 22.12.2026: höchstens 4 Tage zurück. Das deckt Wochenende und
+// Ostern (Karfreitag bis Ostermontag ohne EZB-Kurs, Rückgriff auf Gründonnerstag) ab, ältere Kurse gelten nicht.
+@Test func referenzkurseHoechstensVierTageZurueck() {
+    let k = Referenzkurse(kurse: [Journaltag("2026-03-02")!: ["USD": kursDez("1.6")]])
+    #expect(Referenzkurse.hoechstensTageZurueck == 4)
+    #expect(k.inEuro(16, waehrung: "USD", am: kursZeit("2026-03-06T12:00:00Z")) == 10)
+    #expect(k.inEuro(16, waehrung: "USD", am: kursZeit("2026-03-07T12:00:00Z")) == nil)
 }

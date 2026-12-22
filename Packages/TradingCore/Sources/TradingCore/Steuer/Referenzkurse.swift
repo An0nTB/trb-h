@@ -6,8 +6,10 @@ import Foundation
 public struct Referenzkurse: Sendable, Equatable {
     /// Kurse je Kalendertag, Währung in Großbuchstaben.
     public var kurse: [Journaltag: [String: Decimal]]
-    /// So viele Tage sucht `inEuro` höchstens zurück (Wochenenden, Feiertage ohne Kurs).
-    public static let hoechstensTageZurueck = 7
+    /// So viele Tage sucht `inEuro` höchstens zurück (Wochenenden, Feiertage ohne Kurs). 4 deckt die längste
+    /// regelmäßige Lücke ab (Karfreitag bis Ostermontag); ältere Kurse gelten nicht (Tim 22.12.2026, ChatGPT-Review
+    /// bd63baa, 14).
+    public static let hoechstensTageZurueck = 4
     /// Währungen, die wie eine andere umgerechnet werden. USDT wie USD (Einschätzung, keine EZB-Notierung).
     public static let gleichgesetzt = ["USDT": "USD"]
 
