@@ -129,3 +129,40 @@ private func nachV8() -> [String] {
         == "journal.vor-v10-2026-10-05-153000.sqlite")
     #expect(Journal.kopiename("/x/daten", vor: "", jetzt: zeit, zeitzone: utc) == "daten.vor-2026-10-05-153000.sqlite")
 }
+
+// ChatGPT-Review bd63baa, Befund 1: Nur Namen nach dem eigenen Muster gelten als Kopie; eine Datei, die bloß
+// mit `journal.vor-` beginnt und auf einen Zeitstempel endet, bleibt liegen.
+@Test func fremdeDateiMitAehnlichemNamenBleibt() throws {
+    let dir = try ordner()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let pfad = dir.appendingPathComponent("journal.sqlite").path
+    try alteDatei(pfad)
+    let eigene = ["journal.vor-v8-2026-02-01-100000.sqlite", "journal.vor-v8-2026-03-01-100000.sqlite"]
+    let fremd = "journal.vor-privat-2026-01-01-100000.sqlite"
+    for name in eigene + [fremd] {
+        try Data("alt".utf8).write(to: dir.appendingPathComponent(name))
+    }
+
+    _ = try Journal(pfad: pfad, jetzt: zeit, zeitzone: utc)
+    #expect(!Journal.kopienVorMigration(pfad: pfad).map(\.lastPathComponent).contains(fremd))
+    #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent(fremd).path))
+}
+
+// ChatGPT-Review bd63baa, Befund 24: Nach einer Uhrkorrektur trägt die neue Kopie einen älteren Stempel als die
+// vorhandenen; sie darf beim Aufräumen nicht verschwinden.
+@Test func geradeAngelegteKopieBleibtNachUhrkorrektur() throws {
+    let dir = try ordner()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let pfad = dir.appendingPathComponent("journal.sqlite").path
+    try alteDatei(pfad)
+    let zukunft = ["journal.vor-v8-2026-12-01-100000.sqlite", "journal.vor-v8-2026-12-02-100000.sqlite",
+                   "journal.vor-v8-2026-12-03-100000.sqlite"]
+    for name in zukunft {
+        try Data("alt".utf8).write(to: dir.appendingPathComponent(name))
+    }
+
+    _ = try Journal(pfad: pfad, jetzt: zeit, zeitzone: utc)
+    let namen = Set(try FileManager.default.contentsOfDirectory(atPath: dir.path))
+    #expect(namen.contains("journal.vor-v9-2026-10-05-153000.sqlite"))
+    #expect(Journal.kopienVorMigration(pfad: pfad).count == Journal.kopienVorMigrationBehalten)
+}

@@ -38,6 +38,12 @@ extension Journal {
         name.dropLast(sicherungsEndung.count).suffix(17)
     }
 
+    /// Mittelteil einer eigenen Kopie: optional `v<Zahl>-`, dann genau `JJJJ-MM-TT-HHMMSS`. Ein bloßes
+    /// „beginnt mit `journal.vor-` und endet auf einen Stempel“ träfe auch fremde Dateien (ChatGPT-Review bd63baa, 1).
+    private static func eigenerMittelteil(_ teil: Substring) -> Bool {
+        teil.wholeMatch(of: /(v[0-9]+-)?[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}/) != nil
+    }
+
     /// Kopien vor einer Migration neben `pfad`, neueste zuerst (nach dem Zeitstempel am Ende des Namens).
     public static func kopienVorMigration(pfad: String) -> [URL] {
         let ordner = URL(fileURLWithPath: pfad).deletingLastPathComponent()
@@ -46,8 +52,7 @@ extension Journal {
         return namen
             .filter { name in
                 guard name.hasPrefix(basis), name.hasSuffix(sicherungsEndung) else { return false }
-                let teil = stempel(name)
-                return teil.count == 17 && teil.allSatisfy { $0.isNumber || $0 == "-" }
+                return eigenerMittelteil(name.dropFirst(basis.count).dropLast(sicherungsEndung.count))
             }
             .sorted { stempel($0) > stempel($1) }
             .map { ordner.appendingPathComponent($0) }
@@ -68,7 +73,10 @@ extension Journal {
         } catch {
             throw JournalFehler.datentraeger("Sicherung vor der Aktualisierung: \(error.localizedDescription)")
         }
-        for alt in Self.kopienVorMigration(pfad: kopie.pfad).dropFirst(Self.kopienVorMigrationBehalten) {
+        // Die gerade angelegte Kopie bleibt immer, auch wenn ihr Stempel nach einer Uhrkorrektur älter ist als
+        // vorhandene (ChatGPT-Review bd63baa, 24); von den übrigen bleiben die neuesten.
+        let andere = Self.kopienVorMigration(pfad: kopie.pfad).filter { $0.lastPathComponent != ziel.lastPathComponent }
+        for alt in andere.dropFirst(Self.kopienVorMigrationBehalten - 1) {
             try? FileManager.default.removeItem(at: alt)
         }
     }
