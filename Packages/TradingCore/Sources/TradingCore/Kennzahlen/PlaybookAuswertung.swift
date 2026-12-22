@@ -34,10 +34,11 @@ public struct PlaybookAuswertung: Sendable, Equatable {
     public var ohneSetup: Kennzahlen
 
     public init(trades: [Trade], playbook: [Setup], checklisten: [String: Checkliste]) {
-        let karten = Dictionary(playbook.map { ($0.name, $0) }, uniquingKeysWith: { erste, _ in erste })
+        // Vergleich über `Setup.schluessel` wie in Regelprüfung und Kill-Kriterium (ChatGPT-Review bd63baa, 2).
+        let karten = Dictionary(playbook.map { (Setup.schluessel($0.name), $0) }, uniquingKeysWith: { erste, _ in erste })
         let mitSetup = trades.filter { checklisten[$0.id] != nil }
         ohneSetup = Kennzahlen(trades: trades.filter { checklisten[$0.id] == nil })
-        let unbekannt = Dictionary(grouping: mitSetup.filter { karten[checklisten[$0.id]!.setup] == nil }) {
+        let unbekannt = Dictionary(grouping: mitSetup.filter { karten[Setup.schluessel(checklisten[$0.id]!.setup)] == nil }) {
             checklisten[$0.id]!.setup
         }
         unbekannteSetups = unbekannt.mapValues { Kennzahlen(trades: $0) }
@@ -45,7 +46,7 @@ public struct PlaybookAuswertung: Sendable, Equatable {
         var jeSetup: [JeSetup] = []
         var jeKriterium: [JeKriterium] = []
         for karte in playbook {
-            let eigene = mitSetup.filter { checklisten[$0.id]!.setup == karte.name }
+            let eigene = mitSetup.filter { Setup.schluessel(checklisten[$0.id]!.setup) == Setup.schluessel(karte.name) }
             let ids = Set(karte.kriterien.map(\.id))
             let voll = eigene.filter { ids.isSubset(of: checklisten[$0.id]!.erfuellt) }
             let rest = eigene.filter { !ids.isSubset(of: checklisten[$0.id]!.erfuellt) }

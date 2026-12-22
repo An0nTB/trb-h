@@ -238,3 +238,14 @@ private func pruefeV12(_ journal: Journal, vorher: [String: [Row]], migrationen:
         try journal.setzeTags(["x"], konto: fremd, ticket: "1")
     }
 }
+
+// ChatGPT-Review bd63baa, Befund 2: Das Standard-Risiko der Karte gilt auch, wenn das Setup im Journal anders
+// geschrieben ist („ausbruch “ statt „Ausbruch“), wie in Regelprüfung und Kill-Kriterium.
+@Test func setupRisikoUnabhaengigVonDerSchreibweise() {
+    let quellen = Risikoquellen(konto: 100, setups: ["Ausbruch": 10],
+                                setupJeTicket: ["a": "Ausbruch", "b": "ausbruch ", "c": "Range"])
+    #expect(quellen.wirksam(ticket: "a") == WirksamesRisiko(betrag: 10, herkunft: .setup))
+    #expect(quellen.wirksam(ticket: "b") == WirksamesRisiko(betrag: 10, herkunft: .setup))
+    #expect(quellen.wirksam(ticket: "c") == WirksamesRisiko(betrag: 100, herkunft: .konto))
+    #expect(quellen.standardRisiko(setup: " AUSBRUCH") == 10)
+}
