@@ -27,7 +27,7 @@ private func export(anzeige: String?) throws -> JournalExport {
 
 @Test func nettoInDerAnzeigewaehrungImKopf() throws {
     let anfrage = try Anfrage.lies(["monat": "2025-05"], export: try export(anzeige: "EUR"))
-    // 300 / 1,25 + 180 / 2 = 240 + 90; c am 30.05. findet in sieben Tagen keinen Kurs.
+    // 300 / 1,25 + 180 / 2 = 240 + 90; c am 30.05. findet in vier Tagen keinen Kurs.
     let summe = try #require(anfrage.anzeigesumme)
     #expect(summe == Anzeigesumme(waehrung: "EUR", netto: 330, trades: 2, ohneKurs: 1))
     let text = Ausgabe.auswertung(anfrage)
