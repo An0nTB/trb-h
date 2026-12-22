@@ -166,6 +166,16 @@
         }
       }
     },
+    "%@, Tief %@ von −%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, low %2$@ of −%3$@"
+          }
+        }
+      }
+    },
     "%lld Angaben ersetzt" : {
       "localizations" : {
         "en" : {
@@ -262,6 +272,26 @@
         }
       }
     },
+    "%lld Krypto-Lose ohne Euro-Wert (Kauf oder Verkauf in USD, USDT, USDC): fehlen in den Haltefrist-Summen (Entscheidung S2)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld crypto lots without a euro value (bought or sold in USD, USDT, USDC): missing from the holding-period totals (decision S2)."
+          }
+        }
+      }
+    },
+    "%lld Lose" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld lots"
+          }
+        }
+      }
+    },
     "%lld mit angenommenem R" : {
       "localizations" : {
         "en" : {
@@ -338,6 +368,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld trades without a time count towards the day result but are not on the timeline."
+          }
+        }
+      }
+    },
+    "%lld Trades ohne Wechselkurs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld trades without exchange rate"
           }
         }
       }
@@ -615,6 +655,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edit…"
+          }
+        }
+      }
+    },
+    "bei %lld Trades mit R, davon %lld angenommen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "for %1$lld trades with R, %2$lld of them assumed"
+          }
+        }
+      }
+    },
+    "bei %lld Trades mit Stop" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "for %lld trades with stop"
           }
         }
       }
@@ -902,6 +962,16 @@
         }
       }
     },
+    "diesen Monat %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "this month %@"
+          }
+        }
+      }
+    },
     "Diesen Trade löschen?" : {
       "localizations" : {
         "en" : {
@@ -1120,6 +1190,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "France"
+          }
+        }
+      }
+    },
+    "Fremdwährung" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreign currency"
+          }
+        }
+      }
+    },
+    "Fremdwährung zum EZB-Referenzkurs am Schlusstag umgerechnet (Näherung, USDT und USDC wie USD), Kurse bis %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreign currency converted at the ECB reference rate on the closing day (approximation, USDT and USDC as USD), rates until %@."
           }
         }
       }
@@ -1368,12 +1458,12 @@
         }
       }
     },
-    "Kalendermonat in deiner Zeitzone, realisiert netto. Danach keine neuen Trades in diesem Monat." : {
+    "Kalendermonat in deiner Zeitzone, realisiert netto, Prozent vom Kontostand zu Monatsbeginn. Danach keine neuen Trades in diesem Monat." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Calendar month in your time zone, realized net. After that, no new trades this month."
+            "value" : "Calendar month in your time zone, realized net, percent of the balance at the start of the month. After that, no new trades this month."
           }
         }
       }
@@ -1465,6 +1555,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enter account balance"
+          }
+        }
+      }
+    },
+    "Krypto: Summe der Lose von Seite 2, Kauf und Verkauf je zum Kurs des eigenen Tags." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crypto: sum of the lots on page 2, purchase and sale each at the rate of their own day."
+          }
+        }
+      }
+    },
+    "Krypto: Summen und Anzahl aus den Losen der Haltefrist, Kauf und Verkauf je zum Kurs des eigenen Tags." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crypto: totals and count from the holding-period lots, purchase and sale each at the rate of their own day."
           }
         }
       }
@@ -1666,6 +1776,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "not checked"
+          }
+        }
+      }
+    },
+    "nicht mitgerechnet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not included"
           }
         }
       }
@@ -2163,6 +2283,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "USA"
+          }
+        }
+      }
+    },
+    "USDT und USDC wie USD umgerechnet (Näherung)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USDT and USDC converted as USD (approximation)"
+          }
+        }
+      }
+    },
+    "Verkauf innerhalb eines Jahres nach Anschaffung ist steuerpflichtig, danach frei; Gewinne eines Jahres unter 1.000 € bleiben frei (Freigrenze, kein Freibetrag; § 23 EStG, Rechtsstand 2026). FIFO je Konto und Coin. Fristende: Tag nach dem Jahrestag in deutscher Zeit (Einschätzung). Lose in USD, USDT oder USDC ohne Tageskurs zählen nur als Lücke (Entscheidung S2)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A sale within one year after acquisition is taxable, after that tax-free; gains of a year below €1,000 stay tax-free (exemption limit, not an allowance; § 23 EStG, legal status 2026). FIFO per account and coin. End of period: day after the anniversary in German time (assessment). Lots in USD, USDT or USDC without a daily rate count only as a gap (decision S2)."
           }
         }
       }
@@ -6336,6 +6476,16 @@
         }
       }
     },
+    "über der Grenze von heute" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "above today's limit"
+          }
+        }
+      }
+    },
     "–" : {
       "localizations" : {
         "en" : {
@@ -6494,22 +6644,6 @@
         }
       }
     },
-    "%@ · bei %lld Trades mit Stop" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ · bei %2$lld Trades mit Stop"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · for %2$lld trades with stop"
-          }
-        }
-      }
-    },
     "%@ (in %@)" : {
       "localizations" : {
         "en" : {
@@ -6622,22 +6756,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ ended: %2$@"
-          }
-        }
-      }
-    },
-    "%@ bei %lld Trades mit Stop" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ bei %2$lld Trades mit Stop"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ for %2$lld trades with stop"
           }
         }
       }
@@ -7164,16 +7282,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "%lld Krypto-Lose ohne Euro-Wert (Kauf oder Verkauf in USD, USDT): fehlen in den Haltefrist-Summen (Entscheidung S2)." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld crypto lots without a euro value (bought or sold in USD, USDT): missing from the holding-period totals (decision S2)."
           }
         }
       }
@@ -12317,16 +12425,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "optional"
-          }
-        }
-      }
-    },
-    "Fremdwährung zum EZB-Referenzkurs am Schlusstag umgerechnet (Näherung, USDT wie USD), Kurse bis %@." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Foreign currency converted at the ECB reference rate on the closing day (approximation, USDT as USD), rates until %@."
           }
         }
       }
@@ -20834,16 +20932,6 @@
         }
       }
     },
-    "USDT wie USD umgerechnet (Näherung)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "USDT converted as USD (approximation)"
-          }
-        }
-      }
-    },
     "UTC laut Datei; die App zeigt deine Zeitzone" : {
       "localizations" : {
         "en" : {
@@ -21026,16 +21114,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sell"
-          }
-        }
-      }
-    },
-    "Verkauf innerhalb eines Jahres nach Anschaffung ist steuerpflichtig, danach frei; Gewinne eines Jahres unter 1.000 € bleiben frei (Freigrenze, kein Freibetrag; § 23 EStG, Rechtsstand 2026). FIFO je Konto und Coin. Fristende: Tag nach dem Jahrestag in deutscher Zeit (Einschätzung). Lose in USD oder USDT ohne Tageskurs zählen nur als Lücke (Entscheidung S2)." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A sale within one year after acquisition is taxable, after that tax-free; gains of a year below €1,000 stay tax-free (exemption limit, not an allowance; § 23 EStG, legal status 2026). FIFO per account and coin. End of period: day after the anniversary in German time (assessment). Lots in USD or USDT without a daily rate count only as a gap (decision S2)."
           }
         }
       }

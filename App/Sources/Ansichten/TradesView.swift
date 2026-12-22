@@ -14,6 +14,8 @@ struct TradeZeileDaten: Identifiable {
     var stopAusJournal = false
     /// Freie Tags des Trades (Doc 02 Nr. 65); leer ohne Tags.
     var tags: [String] = []
+    /// R für die Anzeige (`AppModell.r`): bei Fremdwährung ohne Stop aus dem geplanten Risiko nach dem Angleich.
+    var r: Decimal?
     var id: String { trade.id }
 }
 
@@ -45,7 +47,7 @@ struct TradesView: View {
             let zeile = TradeZeileDaten(trade: trade, setup: eintraege[trade.id]?.setup ?? "", muster: muster[trade.id] ?? [],
                                         termine: termine[trade.id] ?? [],
                                         stopAusJournal: eintraege[trade.id]?.stopEinstieg != nil,
-                                        tags: tags[trade.id] ?? [])
+                                        tags: tags[trade.id] ?? [], r: modell.r(trade))
             if nurMitMuster, zeile.muster.isEmpty { return nil }
             if nurUeberTermin, zeile.termine.isEmpty { return nil }
             if let musterFilter, !zeile.muster.contains(musterFilter) { return nil }
@@ -236,11 +238,11 @@ struct TradesView: View {
                 .customizationID("tp")
             }
             TableColumn("R") { zeile in
-                if zeile.trade.rMultiple == nil {
+                if zeile.r == nil {
                     Text("kein Stop")
                         .foregroundStyle(thema.textSchwach)
                 } else {
-                    Text(verbatim: Format.r(zeile.trade.rMultiple))
+                    Text(verbatim: Format.r(zeile.r))
                         .monospacedDigit()
                 }
             }
@@ -305,7 +307,7 @@ struct TradesView: View {
             NavigationLink(value: zeile.id) {
                 HStack {
                     TradeZeile(trade: zeile.trade, muster: zeile.muster, waehrung: zeile.trade.waehrung(kontowaehrung: modell.waehrung), setup: zeile.setup,
-                               ueberTermin: !zeile.termine.isEmpty)
+                               ueberTermin: !zeile.termine.isEmpty, r: zeile.r)
                     if modell.moeglicheDuplikate[zeile.id] != nil {
                         Image(systemName: "exclamationmark.triangle")
                             .foregroundStyle(thema.warnung)
@@ -369,7 +371,7 @@ struct TradeInspektor: View {
                     zeile("Kommission", Format.geld(trade.commission, waehrung))
                     zeile("Swap", Format.geld(trade.swap, waehrung))
                     zeile("Netto", Format.geld(trade.netProfit, waehrung), farbe: thema.vorzeichen(trade.netProfit), fett: true)
-                    zeile("R", Format.r(trade.rMultiple), farbe: trade.rMultiple.map(thema.vorzeichen))
+                    zeile("R", Format.r(modell.r(trade)), farbe: modell.r(trade).map(thema.vorzeichen))
                     zeile("Termine", terminText)
                 }
                 if let hebel = Hebelprodukt.erkenne(trade.symbol) {
@@ -766,6 +768,8 @@ struct TradeZeile: View {
     let waehrung: String
     var setup = ""
     var ueberTermin = false
+    /// R für die Anzeige; `nil` heißt „kein Stop“ (und kein geplantes Risiko).
+    var r: Decimal?
     @Environment(\.thema) private var thema
 
     var body: some View {
@@ -786,12 +790,12 @@ struct TradeZeile: View {
                 Text(verbatim: Format.geld(trade.netProfit, waehrung))
                     .font(Schrift.tabelle.weight(.semibold))
                     .foregroundStyle(thema.vorzeichen(trade.netProfit))
-                if trade.rMultiple == nil {
+                if r == nil {
                     Text("kein Stop")
                         .font(Schrift.beschriftung)
                         .foregroundStyle(thema.textSchwach)
                 } else {
-                    Text(verbatim: Format.r(trade.rMultiple))
+                    Text(verbatim: Format.r(r))
                         .font(Schrift.beschriftung)
                         .monospacedDigit()
                         .foregroundStyle(thema.textSchwach)

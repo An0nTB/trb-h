@@ -58,7 +58,7 @@ struct SteuerView: View {
         return konto.broker + " · " + modell.waehrung + " · " + String(localized: "Verkaufsjahr nach deutscher Zeit")
     }
 
-    /// Stand der EZB-Referenzkurse (Paket TradingRates, Doc 34): bis wann Kurse vorliegen, USDT als Näherung.
+    /// Stand der EZB-Referenzkurse (Paket TradingRates, Doc 34): bis wann Kurse vorliegen, USDT und USDC als Näherung.
     private var ezbHinweis: String {
         var teile: [String] = []
         if let tag = modell.ezb.letzterTag {
@@ -74,7 +74,7 @@ struct SteuerView: View {
                          : String(localized: "Trades in \(fremde) zum EZB-Kurs des Verkaufstags in Euro umgerechnet"))
         }
         if modell.hatKrypto, EZBKurse.istNaeherung("USDT") {
-            teile.append(String(localized: "USDT wie USD umgerechnet (Näherung)"))
+            teile.append(String(localized: "USDT und USDC wie USD umgerechnet (Näherung)"))
         }
         if let fehler = modell.ezb.fehler {
             teile.append(String(localized: "Abruf: \(fehler)"))
@@ -90,8 +90,9 @@ struct SteuerView: View {
         Text(verbatim: ezbHinweis)
             .font(Schrift.beschriftung)
             .foregroundStyle(thema.textSchwach)
-        let toepfe = modell.topfsummen(jahr: jahr)
         let krypto = modell.hatKrypto ? modell.kryptoJahr(jahr) : nil
+        // Die Krypto-Zeile der Töpfe ist die Summe der Lose der Haltefrist, wie im Steuer-PDF (Befund 18).
+        let toepfe = modell.topfsummen(jahr: jahr, krypto: krypto)
         let luecken = Steuerluecken(toepfe: toepfe, krypto: krypto)
         LazyVGrid(columns: Raster.kacheln, spacing: Abstand.kachelAbstand) {
             topfKachel("Aktien-Topf", .aktien, toepfe, hinweis: String(localized: "Verluste nur gegen Aktiengewinne"))
@@ -99,7 +100,7 @@ struct SteuerView: View {
             kryptoKachel(krypto)
             Kachel(titel: "Lücken", wert: String(luecken.anzahl), zusatz: luecken.kurz)
         }
-        ToepfeKarte(toepfe: toepfe, jahr: jahr)
+        ToepfeKarte(toepfe: toepfe, jahr: jahr, kryptoAusLosen: krypto != nil)
         if let krypto {
             KryptoKarte(jahr: krypto)
         }
@@ -188,7 +189,7 @@ struct Steuerluecken {
             z.append(String(localized: "\(tradesOhneEuro) Trades in einem Konto ohne Euro: fehlen in den Topf-Summen."))
         }
         if kryptoOhneEuro > 0 {
-            z.append(String(localized: "\(kryptoOhneEuro) Krypto-Lose ohne Euro-Wert (Kauf oder Verkauf in USD, USDT): fehlen in den Haltefrist-Summen (Entscheidung S2)."))
+            z.append(String(localized: "\(kryptoOhneEuro) Krypto-Lose ohne Euro-Wert (Kauf oder Verkauf in USD, USDT, USDC): fehlen in den Haltefrist-Summen (Entscheidung S2)."))
         }
         if !ohneAnschaffung.isEmpty {
             z.append(String(localized: "\(ohneAnschaffung.count) Verkäufe ohne Kauf in den Daten (\(coins)): Übertrag von einer anderen Börse? Anschaffung fehlt."))
@@ -209,6 +210,8 @@ struct Steuerluecken {
 struct ToepfeKarte: View {
     let toepfe: [Topfsumme]
     let jahr: Int
+    /// Die Krypto-Zeile stammt aus den Losen der Haltefrist (`AppModell.topfsummen(jahr:krypto:)`).
+    var kryptoAusLosen = false
     @Environment(\.thema) private var thema
 
     var body: some View {
@@ -219,6 +222,11 @@ struct ToepfeKarte: View {
                     .foregroundStyle(thema.textSchwach)
             } else {
                 tabelle
+            }
+            if kryptoAusLosen, toepfe.contains(where: { $0.topf == .krypto }) {
+                Text("Krypto: Summen und Anzahl aus den Losen der Haltefrist, Kauf und Verkauf je zum Kurs des eigenen Tags.")
+                    .font(Schrift.beschriftung)
+                    .foregroundStyle(thema.textSchwach)
             }
             Text("Ergebnis je Trade = Kursergebnis + Kommission + Swap, ohne abgeführte Steuern; Verkaufsjahr nach deutscher Zeit. Seit dem Jahressteuergesetz 2024 gibt es keinen eigenen Topf für Termingeschäfte (BMF-Schreiben 14.05.2025). Aktienverluste sind nur mit Aktiengewinnen verrechenbar (§ 20 Abs. 6 Satz 4 EStG, BVerfG 2 BvL 3/21 anhängig).")
                 .font(Schrift.beschriftung)
@@ -361,7 +369,7 @@ struct KryptoKarte: View {
             if !jahr.offen.isEmpty {
                 bestand
             }
-            Text("Verkauf innerhalb eines Jahres nach Anschaffung ist steuerpflichtig, danach frei; Gewinne eines Jahres unter 1.000 € bleiben frei (Freigrenze, kein Freibetrag; § 23 EStG, Rechtsstand 2026). FIFO je Konto und Coin. Fristende: Tag nach dem Jahrestag in deutscher Zeit (Einschätzung). Lose in USD oder USDT ohne Tageskurs zählen nur als Lücke (Entscheidung S2).")
+            Text("Verkauf innerhalb eines Jahres nach Anschaffung ist steuerpflichtig, danach frei; Gewinne eines Jahres unter 1.000 € bleiben frei (Freigrenze, kein Freibetrag; § 23 EStG, Rechtsstand 2026). FIFO je Konto und Coin. Fristende: Tag nach dem Jahrestag in deutscher Zeit (Einschätzung). Lose in USD, USDT oder USDC ohne Tageskurs zählen nur als Lücke (Entscheidung S2).")
                 .font(Schrift.beschriftung)
                 .foregroundStyle(thema.textSchwach)
         }

@@ -50,7 +50,9 @@ extension AppModell {
                                      zeitzone: zeitzone, jetzt: jetzt)
         // Die Töpfe lauten auf Euro, auch bei einem Konto in anderer Währung.
         kontext.waehrung = "EUR"
-        return SteuerAnlage(jahr: jahr, toepfe: topfsummen(jahr: jahr), krypto: hatKrypto ? kryptoJahr(jahr) : nil,
+        // Seite 1 und 2 aus derselben Haltefrist: Die Krypto-Zeile der Töpfe ist die Summe der Lose (Befund 18).
+        let krypto = hatKrypto ? kryptoJahr(jahr) : nil
+        return SteuerAnlage(jahr: jahr, toepfe: topfsummen(jahr: jahr, krypto: krypto), krypto: krypto,
                             kontext: kontext)
     }
 }
@@ -102,6 +104,9 @@ struct SteuerToepfeSeite: View {
                     BerichtHinweis(String(localized: "Diese Trades lauten auf eine fremde Währung, für deren Schlusstag kein EZB-Referenzkurs vorliegt. Nach dem nächsten Kursabruf in der App den Bericht neu erstellen."))
                 }
                 BerichtHinweis(ezbText)
+                if anlage.krypto != nil, anlage.toepfe.contains(where: { $0.topf == .krypto }) {
+                    BerichtHinweis(String(localized: "Krypto: Summe der Lose von Seite 2, Kauf und Verkauf je zum Kurs des eigenen Tags."))
+                }
                 if let abzug = abzugText {
                     BerichtHinweis(abzug)
                 }
@@ -115,7 +120,10 @@ struct SteuerToepfeSeite: View {
     }
 
     private func zusatz(_ summe: Topfsumme) -> String {
-        var teile = [String(localized: "\(summe.anzahl) Trades"),
+        // Die Krypto-Zeile zählt mit Haltefrist die Lose von Seite 2, nicht die Trades.
+        let ausLosen = summe.topf == .krypto && anlage.krypto != nil
+        let anzahl = ausLosen ? String(localized: "\(summe.anzahl) Lose") : String(localized: "\(summe.anzahl) Trades")
+        var teile = [anzahl,
                      String(localized: "Gewinne \(Format.geld(summe.gewinne, "EUR"))"),
                      String(localized: "Verluste \(Format.geld(summe.verluste, "EUR"))")]
         if summe.topf == .allgemein, summe.davonCFD != 0 {
@@ -132,7 +140,7 @@ struct SteuerToepfeSeite: View {
             return String(localized: "EZB-Referenzkurse noch nicht geladen; Trades in Fremdwährung fehlen in den Euro-Summen.")
         }
         let bis = BerichtKontext.datum(tag)
-        return String(localized: "Fremdwährung zum EZB-Referenzkurs am Schlusstag umgerechnet (Näherung, USDT wie USD), Kurse bis \(bis).")
+        return String(localized: "Fremdwährung zum EZB-Referenzkurs am Schlusstag umgerechnet (Näherung, USDT und USDC wie USD), Kurse bis \(bis).")
     }
 
     private var abzugText: String? {
