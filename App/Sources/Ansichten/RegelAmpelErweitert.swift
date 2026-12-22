@@ -8,17 +8,27 @@ struct Ampelbezug {
     var kontostand: Decimal?
     /// Realisiert netto im Kalendermonat des Handelstags bis zu dessen Ende.
     var monatsnetto: Decimal = 0
+    /// Tiefster Zwischenstand des Monats bis zum Handelstag, höchstens 0 (`Regelpruefung.tiefststand`). Daran misst
+    /// die Prüfung den Monatsverlust: Einmal erreicht, gilt die Grenze bis Monatsende.
+    var monatstief: Decimal = 0
     /// Kontostand zu Beginn dieses Monats.
     var monatsstand: Decimal?
-    /// Trades je Setup am Handelstag, nur Karten mit Grenze (E4).
+    /// Trades je Setup am Handelstag, nur Karten mit Grenze (E4), gezählt wie die Prüfung
+    /// (`Tagesstand.tradesJeSetup`).
     var setupTrades: [Setupzaehlung] = []
     /// Mindestens eine Karte hat eine Haltedauer (E5).
     var haltedauerAktiv = false
     /// Jetzt offene Positionen (E6) mit dem Kontostand von heute; sie gehören zu keinem Handelstag.
     var offene: [OffenerTrade] = []
     var standHeute: Decimal?
+    /// Offenes Risiko jetzt, gerechnet wie die Prüfung (`Regelpruefung.offenesRisiko`): nur die offenen Stücke, das
+    /// geplante Risiko einmal je Position. `nil`: Summe der Risiken in `offene`.
+    var offenesRisiko: Decimal?
     /// Verstöße der jetzt offenen Positionen (offene Positionen, offenes Risiko, Haltedauer bis jetzt).
     var offeneVerstoesse: [Regelverstoss] = []
+    /// Trades ohne Wechselkurs, die am Handelstag eröffnet oder im Monat bis zu ihm geschlossen wurden. Ihre Beträge
+    /// fehlen in Tages- und Monatsverlust; beim Risiko zählt nur ihr geplantes Risiko.
+    var ohneKurs = 0
 
     /// Trades eines Setups an einem Tag gegen die Grenze seiner Karte.
     struct Setupzaehlung: Equatable {
@@ -42,12 +52,15 @@ extension Ampellampe {
 
         if let grenze = Handelsregeln.grenze(betrag: regeln.maxMonatsverlust, prozent: regeln.maxMonatsverlustProzent,
                                              stand: bezug.monatsstand) {
-            let verlust = max(0, -bezug.monatsnetto)
+            // Gemessen am Tiefststand wie die Prüfung: Ein späterer Gewinn hebt die Grenze nicht auf (Befund 06).
+            let tief = min(bezug.monatstief, bezug.monatsnetto)
+            let verlust = max(0, -tief)
             let stufe: Ampelstufe = hat(.monatsverlust) || verlust >= grenze ? .rot : verlust >= grenze * 7 / 10 ? .gelb : .gruen
             let status = stufe == .rot ? (hat(.monatsverlust) ? verstoss : String(localized: "Grenze erreicht"))
                 : stufe == .gelb ? String(localized: "nah an der Grenze") : frei
             lampen.append(Ampellampe(id: "monatsverlust", titel: String(localized: "Monatsverlust"),
-                                     wert: String(localized: "\(Format.geld(bezug.monatsnetto, waehrung)) von −\(Format.betrag(grenze, waehrung))"),
+                                     wert: verlustwert(netto: bezug.monatsnetto, tief: tief, grenze: grenze,
+                                                       waehrung: waehrung),
                                      status: status, stufe: stufe))
         }
         for zaehlung in bezug.setupTrades {
@@ -73,7 +86,23 @@ extension Ampellampe {
                                      wert: String(localized: "kein Kontostand eingetragen"),
                                      status: String(localized: "nicht geprüft"), stufe: .gelb))
         }
+        let betragGesetzt = regeln.maxTagesverlust != nil || regeln.maxRisikoJeTrade != nil
+            || regeln.maxMonatsverlust != nil || regeln.maxOffenesRisiko != nil || prozentGesetzt
+        if bezug.ohneKurs > 0 && betragGesetzt {
+            lampen.append(Ampellampe(id: "ohneKurs", titel: String(localized: "Fremdwährung"),
+                                     wert: String(localized: "\(bezug.ohneKurs) Trades ohne Wechselkurs"),
+                                     status: String(localized: "nicht mitgerechnet"), stufe: .gelb))
+        }
         return lampen
+    }
+
+    /// Wert einer Verlustlampe: „−30 € von −100 €“. Lag der Zwischenstand tiefer als das Ergebnis, steht das Tief
+    /// dabei, denn daran misst die Lampe.
+    static func verlustwert(netto: Decimal, tief: Decimal, grenze: Decimal, waehrung: String) -> String {
+        let ergebnis = Format.geld(netto, waehrung)
+        let bis = Format.betrag(grenze, waehrung)
+        guard tief < netto else { return String(localized: "\(ergebnis) von −\(bis)") }
+        return String(localized: "\(ergebnis), Tief \(Format.geld(tief, waehrung)) von −\(bis)")
     }
 
     /// Offene Positionen und offenes Risiko jetzt (E6); die neue Position zählt mit, also ist die vierte bei
@@ -92,10 +121,15 @@ extension Ampellampe {
         }
         if let grenze = Handelsregeln.grenze(betrag: regeln.maxOffenesRisiko, prozent: regeln.maxOffenesRisikoProzent,
                                              stand: bezug.standHeute) {
-            let summe = bezug.offene.compactMap(\.risiko).reduce(0, +)
+            let summe = bezug.offenesRisiko ?? bezug.offene.compactMap(\.risiko).reduce(0, +)
             let ohneRisiko = bezug.offene.filter { $0.risiko == nil }.count
-            let stufe: Ampelstufe = summe > grenze || hat(.offenesRisiko) ? .rot : summe >= grenze * 8 / 10 ? .gelb : .gruen
-            let status = stufe == .rot ? verstoss : stufe == .gelb ? String(localized: "nah an der Grenze") : frei
+            // Rot nur, wenn ein Einstieg die Grenze gerissen hat. Liegt die Summe erst jetzt über der Grenze von
+            // heute (Kontostand gesunken, Grenze gesenkt), ist das eine Warnung und kein Verstoß (Befund 12,
+            // Tim 22.12.2026).
+            let verletzt = hat(.offenesRisiko)
+            let stufe: Ampelstufe = verletzt ? .rot : summe >= grenze * 8 / 10 ? .gelb : .gruen
+            let status = verletzt ? verstoss : summe > grenze ? String(localized: "über der Grenze von heute")
+                : stufe == .gelb ? String(localized: "nah an der Grenze") : frei
             var wert = String(localized: "\(Format.betrag(summe, waehrung)) von \(Format.betrag(grenze, waehrung))")
             if ohneRisiko > 0 { wert += " · " + String(localized: "\(ohneRisiko) ohne Stop und Risiko") }
             lampen.append(Ampellampe(id: "offenesRisiko", titel: String(localized: "Offenes Risiko"), wert: wert,

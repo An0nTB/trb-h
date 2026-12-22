@@ -103,7 +103,7 @@ struct UeberblickReiter: View {
                    hilfe: Kennzahlhilfe.profitfaktorUndVerhaeltnis)
             Kachel(titel: "Erwartung je Trade",
                    wert: Format.geld(kennzahlen.erwartungswert ?? 0, waehrung),
-                   zusatz: String(localized: "\(Format.r(kennzahlen.erwartungswertR)) · bei \(kennzahlen.anzahlMitR) Trades mit Stop"),
+                   zusatz: Format.r(kennzahlen.erwartungswertR) + " · " + kennzahlen.rGrundlage,
                    farbe: thema.vorzeichen(kennzahlen.erwartungswert ?? 0),
                    hilfe: Kennzahlhilfe.erwartung)
             Kachel(titel: "Max. Drawdown",
@@ -133,5 +133,16 @@ struct UeberblickReiter: View {
             return Format.prozent(prozent)
         }
         return String(localized: "vom Hoch der Kurve; ohne Startkapital kein Prozentwert")
+    }
+}
+
+extension Kennzahlen {
+    /// Worauf der Erwartungswert in R beruht: „bei 12 Trades mit Stop“. Stammt ein Teil der R-Werte aus dem
+    /// geplanten Risiko statt aus einem Stop, steht das dabei; vorher hieß alles „mit Stop“ (ChatGPT-Gegenprüfung
+    /// 22.12.2026, Befund 05). Für die Übersicht und den Monatsbericht.
+    var rGrundlage: String {
+        anzahlRAngenommen > 0
+            ? String(localized: "bei \(anzahlMitR) Trades mit R, davon \(anzahlRAngenommen) angenommen")
+            : String(localized: "bei \(anzahlMitR) Trades mit Stop")
     }
 }

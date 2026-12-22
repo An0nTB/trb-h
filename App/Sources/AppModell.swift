@@ -43,6 +43,9 @@ final class AppModell {
     private(set) var markterwartungen: [String: Side] = [:]
     /// Offen eingetragene Hand-Trades des Kontos (Trade eintragen, #294), für die Karte „Offene Positionen“.
     private(set) var offeneHandpositionen: [OffenerHandtrade] = []
+    /// Geschlossene Krypto-Trades von Hand je Ticket. Sie haben keine Ausführungen; für die Haltefrist werden sie
+    /// zu Kauf und Verkauf (`haltefristAusfuehrungen`; ChatGPT-Gegenprüfung 22.12.2026, Befund 19).
+    private(set) var kryptoHandtrades: [String: ManuellerTrade] = [:]
     /// Alle Tags des Kontos für Vorschläge, häufigste zuerst.
     private(set) var tagVorschlaege: [String] = []
     /// Auswertbare Trades des gewählten Kontos, vor Filtern; mögliche Doppelungen fehlen bis zur Klärung.
@@ -328,10 +331,22 @@ final class AppModell {
     /// Währung, in der Übersicht, Kennzahlen und Fehlermuster summieren.
     var summenwaehrung: String { (anzeigewaehrung ?? waehrung).uppercased() }
 
-    /// Wählbare Anzeigewährungen: die gängigen EZB-Währungen und die Währungen der eigenen Trades.
+    /// Wählbare Anzeigewährungen: die gängigen EZB-Währungen und die Währungen der eigenen Trades. USDT und USDC
+    /// fehlen: Sie zählen wie USD (`Referenzkurse.gleichgesetzt`) und sind keine eigene Anzeigewährung.
     var anzeigewaehrungen: [String] {
         Set(["EUR", "USD", "GBP", "CHF", "JPY"] + angleich.fremdwaehrungen + [waehrung.uppercased()])
-            .subtracting(["USDT"]).sorted()
+            .subtracting(Referenzkurse.gleichgesetzt.keys).sorted()
+    }
+
+    /// R je Trade nach dem Währungsangleich, für `r(_:)`.
+    private var rNachAngleich: [String: Decimal] = [:]
+
+    /// R eines Trades für Trade-Liste und Inspektor: aus dem Trade selbst, sonst nach dem Währungsangleich. Ein
+    /// Trade in Fremdwährung ohne Stop bekommt sein geplantes Risiko (Kontowährung) erst im Angleich; roh stand in
+    /// der Liste „kein Stop“, obwohl Kennzahlen und PDF sein R zählen (ChatGPT-Gegenprüfung 22.12.2026, Rest von
+    /// Befund 03).
+    func r(_ trade: Trade) -> Decimal? {
+        trade.rMultiple ?? rNachAngleich[trade.id]
     }
 
     /// Alle auswertbaren Trades mit geplantem Risiko, auch die in Fremdwährung: Eingabe für alles, was selbst
@@ -348,6 +363,11 @@ final class AppModell {
         // Fremdwährungs-Trades, deshalb hier auf alle Trades, in `alleTrades` nur auf die in Kontowährung.
         let basis = alleTradesMitRisiko
         angleich = Waehrungsangleich(basis, kontowaehrung: konto, kurse: ezb.kurse)
+        var rWerte: [String: Decimal] = [:]
+        for trade in angleich.trades where rWerte[trade.id] == nil {
+            if let wert = trade.rMultiple { rWerte[trade.id] = wert }
+        }
+        rNachAngleich = rWerte
         let ziel = summenwaehrung
         guard ziel != konto else { anzeige = angleich; return }
         // Trades ohne eigene Währung stehen in Kontowährung; ausdrücklich setzen, sonst gälten sie als Zielwährung.
@@ -480,6 +500,7 @@ final class AppModell {
                 tagVorschlaege = try journal.alleTags(konto: konto)
                 markterwartungen = try journal.markterwartungen(konto: konto)
                 offeneHandpositionen = try journal.offeneManuelleTrades(konto: konto)
+                kryptoHandtrades = try Self.liesKryptoHandtrades(journal, konto: konto, positionen: positionen)
                 let bestand = try journal.tradeBestand(konto: konto, zeitzone: zeitzone)
                 gespeicherteTrades = bestand.trades
                 moeglicheDuplikate = bestand.moeglicheDuplikate
@@ -499,6 +520,7 @@ final class AppModell {
                 tagVorschlaege = []
                 markterwartungen = [:]
                 offeneHandpositionen = []
+                kryptoHandtrades = [:]
             }
             playbook = try journal.playbook()
             positionsbildung = Positionsbildung.bilde(kontobewegungen.ausfuehrungen,
@@ -741,7 +763,7 @@ final class AppModell {
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = Steuerorientierung.deutscheZeit
         var jahre = Set(alleTrades.map { kalender.component(.year, from: $0.closeTime) })
-        for ausfuehrung in kontobewegungen.ausfuehrungen where ausfuehrung.produktart == .krypto {
+        for ausfuehrung in haltefristAusfuehrungen where ausfuehrung.produktart == .krypto {
             jahre.insert(kalender.component(.year, from: ausfuehrung.zeit))
         }
         return jahre.sorted(by: >)
@@ -749,7 +771,37 @@ final class AppModell {
 
     /// Summen je Verlusttopf im Jahr über alle Trades des Kontos, unabhängig vom Zeitraum-Filter.
     func topfsummen(jahr: Int) -> [Topfsumme] {
-        Steuerorientierung.toepfe(alleTrades, kontowaehrung: waehrung, jahr: jahr, kurse: ezb.kurse)
+        topfsummen(jahr: jahr, krypto: hatKrypto ? kryptoJahr(jahr) : nil)
+    }
+
+    /// Wie oben mit der schon gerechneten Haltefrist des Jahres. Mit ihr kommt die Krypto-Zeile aus den Losen:
+    /// Kauf und Verkauf je zum Kurs des eigenen Tags statt des Ergebnisses zum Kurs am Schlusstag. Vorher wiesen
+    /// Topf und Haltefrist für dasselbe Geschäft in Dollar verschiedene Gewinne aus, im Steuer-PDF auf Seite 1 und 2
+    /// (Tim 22.12.2026, Doc 02 Nr. 67; ChatGPT-Gegenprüfung Befund 18). Krypto-Trades ohne Kauf und Verkauf
+    /// dahinter (von Hand short eingetragen) zählen weiter mit ihrem Ergebnis.
+    func topfsummen(jahr: Int, krypto: KryptoHaltefrist.Jahr?) -> [Topfsumme] {
+        guard let krypto else {
+            return Steuerorientierung.toepfe(alleTrades, kontowaehrung: waehrung, jahr: jahr, kurse: ezb.kurse)
+        }
+        // In den Losen stecken die Trades aus Ausführungen (`lose` gesetzt) und die Hand-Trades der Haltefrist.
+        let handtickets = Set(kryptoHandAusfuehrungen.keys)
+        let uebrige = alleTrades.filter { trade in
+            guard trade.produktart == .krypto else { return true }
+            return trade.lose == nil && !handtickets.contains(trade.id)
+        }
+        var summen = Steuerorientierung.toepfe(uebrige, kontowaehrung: waehrung, jahr: jahr, kurse: ezb.kurse)
+        var topf = summen.first { $0.topf == .krypto } ?? Topfsumme(topf: .krypto, jahr: jahr)
+        for los in krypto.lose {
+            topf.anzahl += 1
+            if let gewinn = los.gewinn {
+                if gewinn > 0 { topf.gewinne += gewinn } else { topf.verluste += gewinn }
+            } else {
+                topf.ohneEuro += 1
+            }
+        }
+        summen.removeAll { $0.topf == .krypto }
+        if topf.anzahl > 0 { summen.append(topf) }
+        return Verlusttopf.allCases.compactMap { art in summen.first { $0.topf == art } }
     }
 
     /// Lädt die EZB-Kurse, wenn der Zwischenspeicher nicht aktuell ist; ohne Netz bleibt er gültig.
@@ -773,16 +825,49 @@ final class AppModell {
         exportiere()
     }
 
-    /// Ob das Konto Krypto-Ausführungen hat; dann zeigt die Steuerseite die Haltefrist.
-    var hatKrypto: Bool { kontobewegungen.ausfuehrungen.contains { $0.produktart == .krypto } }
+    /// Ob das Konto Krypto-Ausführungen hat, importiert oder von Hand; dann zeigt die Steuerseite die Haltefrist.
+    var hatKrypto: Bool { haltefristAusfuehrungen.contains { $0.produktart == .krypto } }
+
+    /// Ausführungen für die Krypto-Haltefrist: die importierten, dazu Kauf und Verkauf der geschlossenen
+    /// Krypto-Trades von Hand, die sonst fehlten (Befund 19). Ein Hand-Trade, der als mögliche Doppelung eines
+    /// importierten Trades ausgeblendet ist, zählt nicht: Derselbe Verkauf stünde sonst zweimal in der Haltefrist.
+    var haltefristAusfuehrungen: [Ausfuehrung] {
+        var alle = kontobewegungen.ausfuehrungen
+        let hand = kryptoHandAusfuehrungen
+        for ticket in hand.keys.sorted() { alle += hand[ticket] ?? [] }
+        return alle
+    }
+
+    /// Kauf und Verkauf je geschlossenem Krypto-Trade von Hand, nach Ticket; ohne ausgeblendete Doppelungen und
+    /// ohne Trades, die keinen Kauf mit Anschaffungsdatum haben (short).
+    private var kryptoHandAusfuehrungen: [String: [Ausfuehrung]] {
+        let waehrung = self.waehrung
+        var jeTicket: [String: [Ausfuehrung]] = [:]
+        for (ticket, trade) in kryptoHandtrades where moeglicheDuplikate[ticket] == nil {
+            let paar = trade.kryptoAusfuehrungen(ticket: ticket, waehrung: waehrung)
+            if !paar.isEmpty { jeTicket[ticket] = paar }
+        }
+        return jeTicket
+    }
+
+    /// Liest die geschlossenen Krypto-Trades von Hand; nur Tickets mit Produktart Krypto fragen die Speicherung.
+    private static func liesKryptoHandtrades(_ journal: Journal, konto: Konto,
+                                             positionen: [ClosedPosition]) throws -> [String: ManuellerTrade] {
+        let tickets = try journal.manuelleTickets(konto: konto)
+        var trades: [String: ManuellerTrade] = [:]
+        for position in positionen where position.produktart == .krypto && tickets.contains(position.ticket) {
+            trades[position.ticket] = try journal.manuellerTrade(konto: konto, ticket: position.ticket)
+        }
+        return trades
+    }
 
     /// Währungen der Trades, die von der Kontowährung abweichen (Kern 0.17.0 `Trade.waehrung`, Gegencheck A4),
     /// alphabetisch; leer bei MetaTrader und XTB, deren Trades in Kontowährung stehen.
     var fremdwaehrungen: [String] { angleich.fremdwaehrungen }
 
-    /// Krypto-Haltefrist im Jahr: FIFO je Coin über alle Ausführungen des Kontos.
+    /// Krypto-Haltefrist im Jahr: FIFO je Coin über alle Ausführungen des Kontos, auch die von Hand.
     func kryptoJahr(_ jahr: Int) -> KryptoHaltefrist.Jahr {
-        KryptoHaltefrist.jahr(jahr, ausfuehrungen: kontobewegungen.ausfuehrungen, importhinweise: importhinweiseDesKontos,
+        KryptoHaltefrist.jahr(jahr, ausfuehrungen: haltefristAusfuehrungen, importhinweise: importhinweiseDesKontos,
                              kurse: ezb.kurse)
     }
 
@@ -850,7 +935,9 @@ final class AppModell {
     }
 
     /// Bezug der Regel-Ampel für einen Handelstag (E2 bis E6): Kontostand zu Tages- und Monatsbeginn, Monatsergebnis
-    /// bis Tagesende, Trades je Setup an dem Tag und die jetzt offenen Positionen. Beträge in Kontowährung.
+    /// und Monatstief bis Tagesende, Trades je Setup an dem Tag und die jetzt offenen Positionen. Beträge in
+    /// Kontowährung. Tiefststand, Setup-Zählung und offenes Risiko kommen aus dem Kern, damit die Ampel an
+    /// derselben Zahl misst wie die Prüfung (ChatGPT-Gegenprüfung 22.12.2026).
     func ampelbezug(_ stand: Regelpruefung.Tagesstand) -> Ampelbezug {
         let kalender = self.kalender
         let mitBetrag = angleich.trades
@@ -858,24 +945,30 @@ final class AppModell {
         var bezug = Ampelbezug()
         bezug.kontostand = regeln.kontostand?.stand(bei: stand.tag, trades: mitBetrag, kalender: kalender)
         bezug.monatsstand = regeln.kontostand?.stand(bei: monatsbeginn, trades: mitBetrag, kalender: kalender)
-        bezug.monatsnetto = mitBetrag.filter { t in
+        let imMonat = mitBetrag.filter { t in
             let schluss = t.schlusstag(kalender)
             return schluss >= monatsbeginn && schluss <= stand.tag
-        }.map(\.netProfit).reduce(0, +)
-        let setups = setupsJeTicket
-        // Tag wie in der Prüfung: Buchungen nur mit Datum zählen mit ihrem eigenen Datum (Codex-Review 17.10.2026).
-        let amTag = (angleich.trades + angleich.ohneKurs).filter { $0.eroeffnungstag(kalender) == stand.tag }
+        }
+        bezug.monatsnetto = imMonat.map(\.netProfit).reduce(0, +)
+        bezug.monatstief = Regelpruefung.tiefststand(imMonat, zeitzone: zeitzone)
+        bezug.ohneKurs = angleich.ohneKurs.filter { t in
+            let schluss = t.schlusstag(kalender)
+            return (schluss >= monatsbeginn && schluss <= stand.tag) || t.eroeffnungstag(kalender) == stand.tag
+        }.count
+        // Gezählt hat der Kern: Teilverkäufe einer Position einmal, offene Positionen mit. Von zwei Karten, die
+        // sich nur in der Schreibweise unterscheiden, gilt die erste wie in der Prüfung.
+        var gezaehlt = Set<String>()
         for karte in playbook {
             guard let grenze = karte.maxTradesJeTag else { continue }
             let schluessel = Setup.schluessel(karte.name)
-            // Teilverkäufe sind eine Position wie im Kern (Symbol, Richtung, Eröffnung).
-            let positionen = Set(amTag.filter { setups[$0.id].map(Setup.schluessel) == schluessel }
-                .map { "\($0.symbol)|\($0.side)|\($0.openTime.timeIntervalSinceReferenceDate)" })
-            bezug.setupTrades.append(.init(setup: karte.name, anzahl: positionen.count, grenze: grenze))
+            guard gezaehlt.insert(schluessel).inserted else { continue }
+            bezug.setupTrades.append(.init(setup: karte.name, anzahl: stand.tradesJeSetup[schluessel] ?? 0,
+                                           grenze: grenze))
         }
         bezug.haltedauerAktiv = playbook.contains { $0.haltedauer != nil }
         let offene = offeneRegelpositionen
         bezug.offene = offene
+        bezug.offenesRisiko = Regelpruefung.offenesRisiko(angleich, offene: offene)
         bezug.standHeute = regeln.kontostand?.stand(bei: kalender.startOfDay(for: Date()), trades: mitBetrag,
                                                     kalender: kalender)
         let offenIDs = Set(offene.map(\.id))
@@ -980,6 +1073,9 @@ final class AppModell {
         if let konto {
             journaleintraege = try journal.journaleintraege(konto: konto)
             checklisten = try journal.checklisten(konto: konto)
+            // Das Standard-Risiko hängt am Kartennamen: nach dem Umbenennen neu lesen, sonst rechnen die Trades
+            // bis zum nächsten Laden mit den Vorgaben des alten Namens (ChatGPT-Gegenprüfung 22.12.2026, Befund 22).
+            risikoquellen = try journal.risikoquellen(konto: konto)
             aktualisiereTrades()
         }
         // Der Connector liest Setup-Namen aus dem Export (Gegencheck A6).

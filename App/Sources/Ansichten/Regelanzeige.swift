@@ -19,10 +19,39 @@ extension AppModell {
         bezug.haltedauerAktiv = playbook.contains { $0.haltedauer != nil }
         let offene = offeneRegelpositionen
         bezug.offene = offene
-        bezug.standHeute = regeln.kontostand?.stand(bei: kalender.startOfDay(for: Date()), trades: angleich.trades)
+        bezug.offenesRisiko = Regelpruefung.offenesRisiko(angleich, offene: offene)
+        bezug.standHeute = regeln.kontostand?.stand(bei: kalender.startOfDay(for: Date()), trades: angleich.trades,
+                                                    kalender: kalender)
         let offenIDs = Set(offene.map(\.id))
         bezug.offeneVerstoesse = verstoesse.filter { offenIDs.contains($0.trade) }
         return bezug
+    }
+}
+
+/// Kontostände, mit denen die Prüfung die Prozentgrenzen eines Tages rechnet.
+struct Bezugsstaende: Equatable {
+    /// Stand zum Zeitpunkt selbst: eingetragener Stand plus alle Ergebnisse bis dahin.
+    var jetzt: Decimal
+    /// Stand zu Beginn des Tages: Bezug von Tagesverlust, Risiko je Trade und offenem Risiko.
+    var tagesbeginn: Decimal
+    /// Stand zu Beginn des Kalendermonats: Bezug des Monatsverlusts.
+    var monatsbeginn: Decimal
+}
+
+extension AppModell {
+    /// Kontostände für die Vorschau der Prozentgrenzen in den Einstellungen, gerechnet wie die Prüfung
+    /// (`Regelpruefung.pruefe`): Tagesbeginn und Monatsbeginn in der Zeitzone des Nutzers. Vorher rechnete die
+    /// Vorschau alle Grenzen mit dem Stand von jetzt; nach einem Verlust am selben Tag stand dort ein kleinerer
+    /// Betrag als der, an dem die Prüfung misst (ChatGPT-Gegenprüfung 22.12.2026, Befund 13).
+    /// `kontostand` ist in den Einstellungen der noch nicht gespeicherte Entwurf.
+    func bezugsstaende(_ kontostand: Kontostandbezug, jetzt: Date = Date()) -> Bezugsstaende {
+        var kalender = Calendar(identifier: .gregorian)
+        kalender.timeZone = zeitzone
+        let tag = kalender.startOfDay(for: jetzt)
+        let monat = kalender.dateInterval(of: .month, for: jetzt)?.start ?? tag
+        let trades = angleich.trades
+        func stand(_ zeit: Date) -> Decimal { kontostand.stand(bei: zeit, trades: trades, kalender: kalender) }
+        return Bezugsstaende(jetzt: stand(jetzt), tagesbeginn: stand(tag), monatsbeginn: stand(monat))
     }
 }
 

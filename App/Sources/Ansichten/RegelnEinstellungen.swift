@@ -76,18 +76,32 @@ struct RegelnEinstellungen: View {
 
     // MARK: Prozent, Monat, offene Positionen (E2, E3, E6; Tim 17.10.2026)
 
-    /// Kontostand von heute aus dem eingetragenen Stand und den Ergebnissen danach, in Kontowährung.
-    private var standHeute: Decimal? {
-        entwurf.kontostand?.stand(bei: Date(), trades: modell.angleich.trades)
+    /// Kontostände für die Vorschau, in Kontowährung: jetzt, zu Tagesbeginn und zu Monatsbeginn. Die Prozentfelder
+    /// zeigen den Betrag, an dem die Prüfung heute misst (Befund 13), nicht den Zwischenstand von jetzt.
+    private var bezugsstaende: Bezugsstaende? {
+        entwurf.kontostand.map { modell.bezugsstaende($0) }
+    }
+
+    private var standHeute: Decimal? { bezugsstaende?.jetzt }
+
+    private func bezugTag(_ waehrung: String) -> Bezugsbetrag? {
+        bezugsstaende.map { Bezugsbetrag(stand: $0.tagesbeginn, waehrung: waehrung, monat: false) }
+    }
+
+    /// Betrag hinter einem Prozentfeld: Kontostand, Währung und ob die Grenze je Monat gilt.
+    private struct Bezugsbetrag {
+        var stand: Decimal
+        var waehrung: String
+        var monat: Bool
     }
 
     private func prozentAbschnitt(waehrung: String) -> some View {
         Section("Prozent vom Kontostand") {
             kontostandFeld(waehrung: waehrung)
             betragsgrenze("Höchster Tagesverlust in Prozent", $entwurf.maxTagesverlustProzent, standard: 1.5, einheit: "%",
-                          bezugsstand: standHeute.map { ($0, waehrung) })
+                          bezugsstand: bezugTag(waehrung))
             betragsgrenze("Höchstes Risiko je Trade in Prozent", $entwurf.maxRisikoJeTradeProzent, standard: 1, einheit: "%",
-                          bezugsstand: standHeute.map { ($0, waehrung) })
+                          bezugsstand: bezugTag(waehrung))
             hinweis("Prozent vom Kontostand zu Tagesbeginn. Sind Betrag und Prozent gesetzt, gilt die engere Grenze. Ohne Kontostand ruhen die Prozentgrenzen.")
         }
     }
@@ -132,12 +146,14 @@ struct RegelnEinstellungen: View {
         Section("Monat und offene Positionen") {
             betragsgrenze("Höchster Monatsverlust", $entwurf.maxMonatsverlust, standard: 300, einheit: waehrung)
             betragsgrenze("Höchster Monatsverlust in Prozent", $entwurf.maxMonatsverlustProzent, standard: 6, einheit: "%",
-                          bezugsstand: standHeute.map { ($0, waehrung) })
-            hinweis("Kalendermonat in deiner Zeitzone, realisiert netto. Danach keine neuen Trades in diesem Monat.")
+                          bezugsstand: bezugsstaende.map {
+                              Bezugsbetrag(stand: $0.monatsbeginn, waehrung: waehrung, monat: true)
+                          })
+            hinweis("Kalendermonat in deiner Zeitzone, realisiert netto, Prozent vom Kontostand zu Monatsbeginn. Danach keine neuen Trades in diesem Monat.")
             anzahlgrenze("Höchstens offene Positionen", $entwurf.maxOffenePositionen, standard: 3)
             betragsgrenze("Höchstes offenes Risiko", $entwurf.maxOffenesRisiko, standard: 150, einheit: waehrung)
             betragsgrenze("Höchstes offenes Risiko in Prozent", $entwurf.maxOffenesRisikoProzent, standard: 3, einheit: "%",
-                          bezugsstand: standHeute.map { ($0, waehrung) })
+                          bezugsstand: bezugTag(waehrung))
             hinweis("Gezählt beim Einstieg: alle Positionen, die dann offen waren, auch von Hand eingetragene, die neue mitgezählt. Risiko aus dem Stop, sonst das geplante Risiko.")
         }
     }
@@ -287,10 +303,11 @@ struct RegelnEinstellungen: View {
     // MARK: Felder
 
     /// Schalter plus Betragsfeld: aus heißt `nil` (Regel aus), an setzt den Vorschlag ein.
-    /// `bezugsstand`: Kontostand mit Währung; ein Prozentfeld zeigt dann den Betrag, den es heute bedeutet.
+    /// `bezugsstand`: Kontostand, mit dem die Prüfung rechnet; ein Prozentfeld zeigt dann den Betrag, den es heute
+    /// oder in diesem Monat bedeutet.
     private func betragsgrenze(_ titel: LocalizedStringKey, _ wert: Binding<Decimal?>, standard: Decimal,
                                einheit: String?, prozentVon: Decimal? = nil,
-                               bezugsstand: (Decimal, String)? = nil) -> some View {
+                               bezugsstand: Bezugsbetrag? = nil) -> some View {
         VStack(alignment: .leading, spacing: Abstand.raster) {
             Toggle(titel, isOn: an(wert, standard: standard))
             if let aktuell = wert.wrappedValue {
@@ -308,8 +325,10 @@ struct RegelnEinstellungen: View {
                             .font(Schrift.beschriftung)
                             .foregroundStyle(thema.textSchwach)
                     }
-                    if let bezug = bezugsstand, bezug.0 > 0 {
-                        Text("heute \(Format.betrag(bezug.0 * aktuell / 100, bezug.1))")
+                    if let bezug = bezugsstand, bezug.stand > 0 {
+                        let betrag = Format.betrag(bezug.stand * aktuell / 100, bezug.waehrung)
+                        Text(verbatim: bezug.monat ? String(localized: "diesen Monat \(betrag)")
+                            : String(localized: "heute \(betrag)"))
                             .font(Schrift.beschriftung)
                             .foregroundStyle(thema.textSchwach)
                     }

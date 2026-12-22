@@ -31,12 +31,15 @@ struct Ampellampe: Identifiable {
 
         if let grenze = Handelsregeln.grenze(betrag: regeln.maxTagesverlust, prozent: regeln.maxTagesverlustProzent,
                                              stand: bezug.kontostand) {
-            let verlust = max(0, -stand.netto)
+            // Gemessen am Tiefststand des Tages wie die Prüfung: Ein späterer Gewinn hebt die Grenze nicht auf
+            // (ChatGPT-Gegenprüfung 22.12.2026, Befund 06).
+            let tief = min(stand.tiefststand, stand.netto)
+            let verlust = max(0, -tief)
             let stufe: Ampelstufe = hat(.tagesverlust) || verlust >= grenze ? .rot : verlust >= grenze * 7 / 10 ? .gelb : .gruen
             let status = stufe == .rot ? (hat(.tagesverlust) ? verstoss : String(localized: "Grenze erreicht"))
                 : stufe == .gelb ? String(localized: "nah an der Grenze") : frei
             lampen.append(Ampellampe(id: "tagesverlust", titel: String(localized: "Tagesverlust"),
-                                     wert: String(localized: "\(Format.geld(stand.netto, waehrung)) von −\(Format.betrag(grenze, waehrung))"),
+                                     wert: verlustwert(netto: stand.netto, tief: tief, grenze: grenze, waehrung: waehrung),
                                      status: status, stufe: stufe))
         }
         if let grenze = regeln.maxTradesJeTag {

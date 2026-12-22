@@ -201,7 +201,7 @@ struct BerichtKennzahlen: View {
             }
             GridRow {
                 BerichtKachel(titel: "Erwartung je Trade", wert: k.erwartungswert.map { Format.geld($0, waehrung) } ?? "–",
-                              zusatz: String(localized: "\(Format.r(k.erwartungswertR)) bei \(k.anzahlMitR) Trades mit Stop"),
+                              zusatz: Format.r(k.erwartungswertR) + " " + k.rGrundlage,
                               farbe: thema.vorzeichen(k.erwartungswert ?? 0))
                 BerichtKachel(titel: "Kosten", wert: Format.betrag(k.kosten, waehrung),
                               zusatz: String(localized: "Kostenquote \(Format.prozent(k.kostenquote))"))

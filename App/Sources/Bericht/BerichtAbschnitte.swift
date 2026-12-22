@@ -281,7 +281,7 @@ struct BerichtSteuer: View {
             return String(localized: "EZB-Referenzkurse noch nicht geladen; Trades in Fremdwährung fehlen in den Euro-Summen.")
         }
         let bis = BerichtKontext.datum(tag)
-        return String(localized: "Fremdwährung zum EZB-Referenzkurs am Schlusstag umgerechnet (Näherung, USDT wie USD), Kurse bis \(bis).")
+        return String(localized: "Fremdwährung zum EZB-Referenzkurs am Schlusstag umgerechnet (Näherung, USDT und USDC wie USD), Kurse bis \(bis).")
     }
 
     private var abzugText: String? {
