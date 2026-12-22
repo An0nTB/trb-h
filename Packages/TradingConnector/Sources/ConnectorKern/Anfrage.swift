@@ -144,9 +144,10 @@ public struct Anfrage: Sendable {
             }
             gewaehlt = wunsch
         } else if let haeufigste = jeWaehrung.max(by: { ($0.value.count, $1.key) < ($1.value.count, $0.key) }),
-                  // Gleichgesetztes (USDT im USD-Konto) zählt wie die Kontowährung: Dann rechnet die Antwort in ihr
-                  // und behält Plan und Betragsgrenzen wie die App (ChatGPT-Gegenprüfung 22.12.2026, Befund 17).
-                  !jeWaehrung.keys.contains(where: { (Referenzkurse.gleichgesetzt[$0] ?? $0) == kontowaehrung }) {
+                  // Gleichgesetztes zählt wie die Kontowährung: Dann rechnet die Antwort in ihr und behält Plan und
+                  // Betragsgrenzen wie die App (ChatGPT-Gegenprüfung 22.12.2026, Befund 17). Das gilt in beide
+                  // Richtungen, auch für USD-Trades in einem Konto in USDT oder USDC.
+                  !jeWaehrung.keys.contains(where: { gleichgesetzt($0, kontowaehrung) }) {
             gewaehlt = haeufigste.key
         } else {
             gewaehlt = kontowaehrung
@@ -154,6 +155,16 @@ public struct Anfrage: Sendable {
         var andere = jeWaehrung
         andere[gewaehlt] = nil
         return (gewaehlt, andere)
+    }
+
+    /// Ob zwei Währungen ohne Kurs eins zu eins zählen: dieselbe oder gleichgesetzte (`Referenzkurse.gleichgesetzt`,
+    /// USDT und USDC wie USD). Verglichen wird wie in `Referenzkurse.umrechnen`, also in beide Richtungen.
+    static func gleichgesetzt(_ a: String, _ b: String) -> Bool {
+        func code(_ waehrung: String) -> String {
+            let gross = waehrung.uppercased()
+            return Referenzkurse.gleichgesetzt[gross] ?? gross
+        }
+        return code(a) == code(b)
     }
 
     var musterSchwellen: Fehlermuster.Schwellen {

@@ -164,9 +164,91 @@ private func konto(_ waehrung: String, _ trades: [Trade], regeln: Handelsregeln?
     let anfrage = try Anfrage.lies(["monat": "2026-05"], export: datei)
     #expect(anfrage.auswertung().kennzahlen.netto == 10)
     #expect(Ausgabe.kopf(anfrage).contains("Gespeichert insgesamt (alle Zeiträume): 2 Trades, geschlossen 05.05.2026 "
-        + "bis 06.05.2026, davon 1 in den Summen dieser Antwort."))
+        + "bis 06.05.2026, davon 1 in EUR auswertbar."))
     // Alles in einer Währung: der Satz wie bisher.
     let einfach = JournalExport(konten: [konto("EUR", [a])], zeitzone: utc, erstellt: erstellt)
     #expect(Ausgabe.kopf(try Anfrage.lies(["monat": "2026-05"], export: einfach))
         .hasSuffix("Gespeichert insgesamt (alle Zeiträume): 1 Trades, geschlossen 05.05.2026 bis 05.05.2026."))
+}
+
+// MARK: - Nachtrag aus der Durchsicht von #315: Konto selbst in USDT oder USDC
+
+/// Gleichgesetzt gilt in beide Richtungen: USD-Trades im USDT-Konto zählen wie USDT-Trades im USD-Konto, USDT und
+/// USDC untereinander ebenso. Vorher erkannte die Erweiterung nur die Richtung Trade → Konto in USD.
+@Test(arguments: [["USDT", "USD"], ["USDT", "USDC"], ["USDC", "USDT"], ["USDC", "USD"], ["USD", "USDC"]])
+func gleichgesetzteWaehrungGiltAuchWennDasKontoInUSDTOderUSDCSteht(paar: [String]) throws {
+    let (kontowaehrung, tradewaehrung) = (paar[0], paar[1])
+    let a = trade("TEST-A", auf: "2026-05-05T09:00:00", zu: "2026-05-05T10:00:00", netto: -20, waehrung: tradewaehrung)
+        .mitGeplantemRisiko(10)
+    let b = trade("TEST-B", auf: "2026-05-05T11:00:00", zu: "2026-05-05T12:00:00", netto: 10, waehrung: tradewaehrung)
+        .mitGeplantemRisiko(10)
+    var datei = JournalExport(konten: [konto(kontowaehrung, [a, b], regeln: Handelsregeln(maxTagesverlust: 20))],
+                              zeitzone: utc, erstellt: erstellt)
+    // Ohne Kurse in der Datei und mit Kursen: beide Male Kontowährung, Plan und Betragsgrenze bleiben.
+    for mitKursen in [false, true] {
+        if mitKursen {
+            datei.referenzkurse = [JournalExport.Tageskurse(tag: try #require(Journaltag("2026-05-05")),
+                                                            kurse: ["USD": try #require(Decimal(string: "1.25"))])]
+        }
+        let anfrage = try Anfrage.lies([:], export: datei)
+        #expect(anfrage.konto.waehrung == kontowaehrung && anfrage.konto.trades.map(\.id) == ["TEST-A", "TEST-B"])
+        #expect(anfrage.konto.regeln?.maxTagesverlust == 20)
+        #expect(anfrage.konto.trades.map(\.geplantesRisiko) == [10, 10])
+        #expect(anfrage.konto.trades.map(\.netProfit) == [-20, 10])
+        #expect(anfrage.verstoesse(anfrage.konto.trades).map { "\($0.trade) \($0.art)" } == ["TEST-B tagesverlust"])
+        #expect(anfrage.auswertung().kennzahlen.erwartungswertR == Decimal(string: "-0.5"))
+        // Der Hinweis nennt keine Umrechnung mit EZB-Kurs: Es wurde eins zu eins gezählt.
+        let hinweis = Ausgabe.waehrungshinweis(anfrage)
+        #expect(hinweis.contains("Wie \(kontowaehrung) gezählt (gleichgesetzt wie in der App, ohne Umrechnung): "
+            + "\(tradewaehrung) 2 Trades."))
+        #expect(!hinweis.contains("EZB"))
+    }
+}
+
+/// Ein Konto in USDT mit einem Euro-Trade: Der wird weiter mit dem EZB-Kurs umgerechnet und so benannt.
+@Test func usdtKontoRechnetEuroTradesWeiterMitEZBKurs() throws {
+    let usd = trade("TEST-A", auf: "2026-05-05T09:00:00", zu: "2026-05-05T10:00:00", netto: 10, waehrung: "USD")
+    let eur = trade("TEST-B", auf: "2026-05-05T11:00:00", zu: "2026-05-05T12:00:00", netto: 8, waehrung: "EUR")
+    var datei = JournalExport(konten: [konto("USDT", [usd, eur])], zeitzone: utc, erstellt: erstellt)
+    datei.referenzkurse = [JournalExport.Tageskurse(tag: try #require(Journaltag("2026-05-05")),
+                                                    kurse: ["USD": try #require(Decimal(string: "1.25"))])]
+    let anfrage = try Anfrage.lies([:], export: datei)
+    // 8 EUR × 1,25 = 10 USDT, dazu 10 aus dem USD-Trade.
+    #expect(anfrage.konto.waehrung == "USDT" && anfrage.auswertung().kennzahlen.netto == 20)
+    let hinweis = Ausgabe.waehrungshinweis(anfrage)
+    #expect(hinweis.contains("Umgerechnet in USDT mit dem EZB-Referenzkurs am Schlusstag (Näherung, wie in der "
+        + "App): EUR 1 Trades"))
+    #expect(hinweis.contains("Wie USDT gezählt (gleichgesetzt wie in der App, ohne Umrechnung): USD 1 Trades."))
+}
+
+// MARK: - Nachtrag: Vorzeichen des Rückgangs in der Tiefenanalyse, Wortlaut zu Befund 15, Datenstand
+
+@Test func rueckgangDerTiefenanalyseMitDemVorzeichenDerApp() throws {
+    // +10, dann −30: Rückgang 30 vom Hoch. Die App zeigt −30 („Rückgang und Serien“), die Erweiterung jetzt auch.
+    let a = trade("TEST-A", auf: "2026-05-05T09:00:00", zu: "2026-05-05T10:00:00", netto: 10)
+    let b = trade("TEST-B", auf: "2026-05-06T09:00:00", zu: "2026-05-06T10:00:00", netto: -30)
+    let zeilen = Ausgabe.drawdownAbschnitt([a, b], utc).joined(separator: "\n")
+    #expect(zeilen.contains("Größter Rückgang \(Format.zahl(Decimal(-30))) vom Hoch am 05.05.2026"))
+}
+
+@Test func gespeichertNenntAuswertbareTradesOhneDenZeitraumZuMeinen() throws {
+    // Drei Trades in zwei Monaten, einer in USD ohne Kurs. Die Antwort gilt dem Mai mit einem Trade; „davon 2“
+    // zählt den ganzen Bestand und darf deshalb nicht „in den Summen dieser Antwort“ heißen.
+    let a = trade("TEST-A", auf: "2026-04-07T09:00:00", zu: "2026-04-07T10:00:00", netto: 10)
+    let b = trade("TEST-B", auf: "2026-05-05T09:00:00", zu: "2026-05-05T10:00:00", netto: 10)
+    let c = trade("TEST-C", auf: "2026-05-06T11:00:00", zu: "2026-05-06T12:00:00", netto: -10, waehrung: "USD")
+    let datei = JournalExport(konten: [konto("EUR", [a, b, c])], zeitzone: utc, erstellt: erstellt)
+    let anfrage = try Anfrage.lies(["monat": "2026-05"], export: datei)
+    #expect(anfrage.auswertung().trades.map(\.id) == ["TEST-B"])
+    let kopf = Ausgabe.kopf(anfrage)
+    #expect(kopf.contains("Gespeichert insgesamt (alle Zeiträume): 3 Trades, geschlossen 07.04.2026 bis 06.05.2026, "
+        + "davon 2 in EUR auswertbar."))
+    #expect(!kopf.contains("in den Summen dieser Antwort"))
+}
+
+@Test func datenstandNenntDenBuchungstagAuchWestlichVonUTC() throws {
+    // Buchung nur mit Datum am 01.10.2026 (00:00 UTC); in UTC−4 wäre dieser Zeitpunkt der 30.09. um 20 Uhr.
+    let a = trade("TEST-A", auf: "2026-10-01T00:00:00", zu: "2026-10-01T00:00:00", netto: 10, nurDatum: true)
+    let datei = JournalExport(konten: [konto("EUR", [a])], zeitzone: atlantik, erstellt: erstellt)
+    #expect(Ausgabe.datenstand(datei).contains("1 Trades, geschlossen 01.10.2026 bis 01.10.2026"))
 }

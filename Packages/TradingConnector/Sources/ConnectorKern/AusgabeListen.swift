@@ -16,7 +16,9 @@ extension Ausgabe {
         if export.konten.isEmpty { t.append("Noch kein Konto importiert.") }
         for konto in export.konten {
             var zeile = "- \(export.bezeichnung(konto)), \(konto.waehrung): \(konto.trades.count) Trades"
-            let zeiten = konto.trades.map(\.closeTime)
+            // Buchungen nur mit Datum mit ihrem Buchungstag, wie in Kopf und Zeitraum (Befund 20).
+            let kalender = Anfrage.kalender(zone)
+            let zeiten = konto.trades.map { $0.schlussImKalender(kalender) }
             if let erster = zeiten.min(), let letzter = zeiten.max() {
                 zeile += ", geschlossen \(Format.datum(erster, zone, mitZeit: false)) bis "
                     + Format.datum(letzter, zone, mitZeit: false)

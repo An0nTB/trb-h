@@ -159,7 +159,8 @@ extension Ausgabe {
         let d = Tiefenanalyse.drawdown(trades)
         var t = ["\n## Rückgang und Serien"]
         if d.maxDrawdown > 0, let tief = d.tiefpunkt {
-            var zeile = "Größter Rückgang \(Format.zahl(d.maxDrawdown))"
+            // Mit dem Vorzeichen der App („Rückgang und Serien“ zeigt −30), wie der Max. Drawdown im Überblick.
+            var zeile = "Größter Rückgang \(Format.zahl(-d.maxDrawdown))"
             zeile += d.hochVorMaxDrawdown.map { " vom Hoch am \(Format.datum($0, zone, mitZeit: false))" }
                 ?? " vom Start des Zeitraums"
             zeile += " bis zum Tiefpunkt am \(Format.datum(tief, zone, mitZeit: false)); "
