@@ -20,7 +20,8 @@ extension Journal {
     ///
     /// Journaleinträge (Setup, Zeiteinheit, Regeltreue, Notiz als `grund`, Risiko als `risikoEinstieg`) nur für
     /// Tickets ohne Eintrag; was in Henry schon steht, bleibt. Setup-Namen ohne Karte bekommen eine neue Karte
-    /// (Status „test“). Trades ohne Exit zählen in `ohneAusstieg`, unlesbare Zeilen als Importhinweis.
+    /// (Status „test“), verglichen über `Setup.schluessel` (`JournalSicherung.neueSetups`). Trades ohne Exit
+    /// zählen in `ohneAusstieg`, unlesbare Zeilen als Importhinweis.
     /// - Parameters:
     ///   - kontonummer: Die Sicherung nennt kein Konto; die App fragt es ab. Das Konto muss in Euro geführt sein.
     ///   - zeitzone: Zeitzone, in der Datum und Uhrzeit im Journal stehen.
@@ -36,7 +37,6 @@ extension Journal {
         let nummer = kontonummer.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !nummer.isEmpty else { throw SpeicherFehler.ungueltigerWert("Kontonummer fehlt") }
         let sicherung = try JournalSicherung.lies(datei, zeitzone: zeitzone)
-        let setupnamen = Self.setupnamen(sicherung)
 
         return try schreibe { db in
             if let bekannt = try Importlauf.filter(Column("dateiHash") == hash).fetchOne(db) {
@@ -77,8 +77,10 @@ extension Journal {
                 }
                 if try Self.legeEintragAn(db, e, kontoId: kontoId, jetzt: jetzt) { ergebnis.journaleintraegeNeu += 1 }
             }
-            for name in setupnamen {
-                guard try SetupZeile.filter(Column("name") == name).fetchCount(db) == 0 else { continue }
+            // Neue Karten über denselben Schlüssel wie beim Speichern einer Karte: „Day“ neben vorhandenem „day“
+            // legte sonst eine Dublette an, die als erste Karte für die alten Trades gälte (dritte Prüfung, AÜ3).
+            let vorhanden = try SetupZeile.select(Column("name"), as: String.self).fetchAll(db)
+            for name in sicherung.neueSetups(vorhanden: vorhanden) {
                 var zeile = SetupZeile(Setup(name: name, statusSeit: jetzt))
                 try zeile.insert(db)
                 ergebnis.setupsNeu += 1
@@ -93,14 +95,6 @@ extension Journal {
             guard abweichend.isEmpty else { throw SpeicherFehler.abweichenderDatensatz(tickets: abweichend) }
             return ergebnis
         }
-    }
-
-    /// Setup-Namen aus der Liste der Sicherung und aus den Trades, jeder einmal, in dieser Reihenfolge.
-    static func setupnamen(_ sicherung: JournalSicherung) -> [String] {
-        var gesehen = Set<String>()
-        return (sicherung.setups + sicherung.eintraege.compactMap(\.setup))
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && gesehen.insert($0).inserted }
     }
 
     /// Legt den Journaleintrag aus der Sicherung an, wenn das Ticket noch keinen hat und die Sicherung etwas

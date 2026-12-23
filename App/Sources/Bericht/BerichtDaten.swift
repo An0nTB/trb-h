@@ -185,7 +185,7 @@ extension AppModell {
                               letzter: Journaltag(zeitraum.bis.addingTimeInterval(-1), zeitzone: zeitzone), titel: titel,
                               konto: kontoText ?? String(localized: "Ohne Konto"), waehrung: waehrung,
                               zeitzone: zeitzone, erstellt: jetzt,
-                              regelnHinterlegt: !regeln.leer || playbook.contains(where: \.hatRegelgrenze),
+                              regelnHinterlegt: regelnAktiv,
                               brokerFuehrtSteuerAb: brokerFuehrtSteuerAb, ezbBis: ezb.letzterTag,
                               anzeigewaehrung: summenwaehrung == waehrung.uppercased() ? nil : summenwaehrung)
     }

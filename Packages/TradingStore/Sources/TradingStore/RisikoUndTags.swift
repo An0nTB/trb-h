@@ -66,10 +66,16 @@ public struct Risikoquellen: Sendable, Equatable {
     /// ist. Hat sie kein Standard-Risiko, ist das Ergebnis `nil` und es gilt das des Kontos, nicht das der zweiten
     /// Karte (ChatGPT-Nachprüfung ab29cd3, N12).
     public func standardRisiko(setup: String) -> Decimal? {
-        let schluessel = Setup.schluessel(setup)
-        if let karte = karten.first(where: { Setup.schluessel($0) == schluessel }) { return setups[karte] }
+        if let karte = Setup.geltenderName(setup, karten: karten) { return setups[karte] }
         // Ohne Kartenliste: sortiert, damit bei zwei Karten mit gleichem Schlüssel immer dieselbe gilt.
-        return setups.sorted { $0.key < $1.key }.first { Setup.schluessel($0.key) == schluessel }?.value
+        return Setup.geltenderName(setup, karten: setups.keys.sorted()).flatMap { setups[$0] }
+    }
+
+    /// Standard-Risiko für einen Trade, den es noch nicht gibt: Setup vor Konto, dieselbe Auswahl wie
+    /// `wirksam(ticket:)` nach dem Speichern ohne eigene Angabe am Trade.
+    public func standard(setup: String) -> WirksamesRisiko? {
+        if let betrag = standardRisiko(setup: setup) { return WirksamesRisiko(betrag: betrag, herkunft: .setup) }
+        return konto.map { WirksamesRisiko(betrag: $0, herkunft: .konto) }
     }
 }
 
@@ -138,16 +144,34 @@ extension Journal {
 
     /// Alles, was für das wirksame Risiko der Trades eines Kontos nötig ist, in einem Lesevorgang.
     public func risikoquellen(konto: Konto) throws -> Risikoquellen {
-        let kontoRisiko = try standardRisiko(konto: konto)
+        var quellen = try risikovorgaben(konto: konto)
+        let eintraege = try journaleintraege(konto: konto)
+        quellen.setupJeTicket = eintraege.compactMapValues(\.setup)
+        quellen.tradeJeTicket = eintraege.compactMapValues(\.risikoEinstieg)
+        return quellen
+    }
+
+    /// Die Vorgaben ohne die Angaben einzelner Trades: Standard-Risiko des Kontos (ohne Konto keines) und der
+    /// Karten, dazu die Karten in der Reihenfolge des Playbooks.
+    func risikovorgaben(konto: Konto?) throws -> Risikoquellen {
+        let kontoRisiko = try konto.flatMap { try standardRisiko(konto: $0) }
         let setups = try standardRisikoJeSetup()
         // Dieselbe Reihenfolge wie `playbook()`.
         let karten = try lies { db in
             try SetupZeile.select(Column("name"), as: String.self).order(Column("name")).fetchAll(db)
         }
-        let eintraege = try journaleintraege(konto: konto)
-        return Risikoquellen(konto: kontoRisiko, setups: setups,
-                             setupJeTicket: eintraege.compactMapValues(\.setup),
-                             tradeJeTicket: eintraege.compactMapValues(\.risikoEinstieg), karten: karten)
+        return Risikoquellen(konto: kontoRisiko, setups: setups, karten: karten)
+    }
+
+    /// Standard-Risiko für einen Trade, der noch nicht gespeichert ist (Vorschau beim Eintragen von Hand): Setup
+    /// vor Konto, mit derselben Karte wie nach dem Speichern (`Risikoquellen.wirksam`). `nil` ohne Vorgabe.
+    ///
+    /// Vorher suchte die Vorschau den Setup-Namen genau. Von zwei Altkarten „Day“ (Plan 50) und „day“ (Plan 100)
+    /// nahm sie für die Wahl „day“ 100 und zeigte 1 R; gespeichert galt die erste Karte, und derselbe Trade stand
+    /// mit 2 R im Journal (dritte ChatGPT-Prüfung 23.12.2026, AÜ1).
+    /// - Parameter konto: das gewählte Konto; `nil`, solange es noch angelegt wird.
+    public func standardRisiko(setup: String, konto: Konto?) throws -> WirksamesRisiko? {
+        try risikovorgaben(konto: konto).standard(setup: setup)
     }
 
     // MARK: Tags

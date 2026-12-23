@@ -16,11 +16,12 @@ public enum Journalgruppe: String, Sendable, CaseIterable {
 
     /// Gruppenname eines Trades; `nil` ohne Angabe. Getrennt von „ohne Angabe“ als Text,
     /// damit ein Setup, das zufällig so heißt, nicht mit den leeren zusammenfällt.
-    func schluessel(_ angaben: Journalangaben?) -> String? {
+    /// - Parameter setups: ein Name je Setup, gleich wie es im Journal geschrieben ist (`Anfrage.setupnamen`).
+    ///   Vorher gruppierte die Antwort nach dem Text: „Ausbruch“ und „ausbruch“ standen als zwei Setups da
+    ///   (dritte ChatGPT-Prüfung 23.12.2026, AÜ2).
+    func schluessel(_ angaben: Journalangaben?, setups: Setupnamen) -> String? {
         switch self {
-        case .setup:
-            let setup = angaben?.setup?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return setup.isEmpty ? nil : setup
+        case .setup: return setups.name(angaben?.setup)
         case .regeltreue: return angaben?.regeltreue.map { $0 ? "nach Regeln" : "Regel gebrochen" }
         case .zustand: return angaben?.zustand.map { "\($0) von 5" }
         }
@@ -57,9 +58,16 @@ extension Anfrage {
     /// Journalangaben eines Trades dieses Kontos.
     public func journal(_ trade: Trade) -> Journalangaben? { konto.journal[trade.id] }
 
+    /// Ein Name je Setup für Gruppen, aus allen Journaleinträgen dieses Kontos und den Karten der Datei: der Name
+    /// der Karte, die gilt, sonst die erste Schreibweise im Journal. Dieselbe Rechnung wie in der App.
+    var setupnamen: Setupnamen {
+        Setupnamen(journal: konto.journal.values.compactMap(\.setup), karten: (export.playbook ?? []).map(\.name))
+    }
+
     /// Kennzahlen je Gruppe; „ohne Angabe“ zuletzt, sonst alphabetisch.
     func gruppen(_ trades: [Trade], nach gruppe: Journalgruppe) -> [(name: String, kennzahlen: Kennzahlen)] {
-        Dictionary(grouping: trades) { gruppe.schluessel(journal($0)) }
+        let setups = setupnamen
+        return Dictionary(grouping: trades) { gruppe.schluessel(journal($0), setups: setups) }
             .sorted { a, b in
                 switch (a.key, b.key) {
                 case let (x?, y?): return x < y

@@ -95,9 +95,11 @@ extension Ausgabe {
 
     /// Stärkste und schwächste Gruppen (`Tiefenanalyse.staerkenUndSchwaechen`), Setup aus dem Journal.
     static func staerkenAbschnitt(_ anfrage: Anfrage, _ trades: [Trade]) -> [String] {
+        // Ein Name je Setup wie in der App (`Setupnamen`): „Ausbruch“ und „ausbruch“ sind eine Gruppe.
+        let namen = anfrage.setupnamen
         var setups: [Trade.ID: String] = [:]
         for trade in trades {
-            if let setup = anfrage.journal(trade)?.setup, !setup.isEmpty { setups[trade.id] = setup }
+            if let setup = namen.name(anfrage.journal(trade)?.setup) { setups[trade.id] = setup }
         }
         let s = Tiefenanalyse.staerkenUndSchwaechen(trades, zeitzone: anfrage.zeitzone, setups: setups)
         var t = ["\n## Stärken und Schwächen (Gruppen ab \(s.mindestanzahl) Trades)"]
@@ -188,14 +190,17 @@ extension Ausgabe {
     /// sonst wäre jeder Trade „regeltreu“ und der Score zu gut. Regeln sind auch die Grenzen der Playbookkarten
     /// (`Setup.hatRegelgrenze`), wie im Regelabschnitt und in der App: Sonst meldete dieselbe Antwort Verstöße
     /// gegen eine Setup-Grenze und rechnete den Score, als gäbe es keine Regeln (ChatGPT-Nachprüfung ab29cd3, N3).
+    /// Ob es etwas zu messen gibt, entscheidet der Kern für App und Erweiterung gleich (`Leistungsscore.regeltreue`,
+    /// `Regelpruefung.regelnAktiv`): nur geltende Karten, Journalangaben an allen Trades der Disziplin-Kurve, auch
+    /// an denen ohne Wechselkurs (dritte ChatGPT-Prüfung 23.12.2026, D15 und D16).
     /// Gerechnet mit den Richtwerten der App: den geänderten aus dem Export, sonst der Vorgabe des Kerns; die
     /// Tabelle nennt sie je Teil (Doc 02 Nr. 78).
     static func scoreAbschnitt(_ anfrage: Anfrage, _ b: Zeitraumbericht) -> [String] {
         let trades = b.auswertung.trades
-        let mitRegeln = anfrage.konto.regeln.map { !$0.leer } ?? false
-            || anfrage.playbookRegeln.contains(where: \.hatRegelgrenze)
-        let mitJournal = trades.contains { anfrage.journal($0)?.regeltreue != nil }
-        let regeltreue = mitRegeln || mitJournal ? b.disziplin.quote : nil
+        let mitRegeln = Regelpruefung.regelnAktiv(anfrage.konto.regeln, playbook: anfrage.playbookRegeln)
+        let regeltreue = Leistungsscore.regeltreue(b.disziplin, regelnAktiv: mitRegeln) {
+            anfrage.konto.journal[$0]?.regeltreue != nil
+        }
         var t = ["\n## Leistungsscore (0 bis 100)"]
         guard let score = Leistungsscore(trades: trades, zeitzone: anfrage.zeitzone, regeltreue: regeltreue,
                                          richtwerte: anfrage.export.wirksameScoreRichtwerte) else {

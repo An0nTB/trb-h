@@ -89,15 +89,11 @@ enum Merkmalart: String, CaseIterable, Identifiable {
 /// Beträge immer aus `angeglicheneTrades` (Anzeigewährung), wie Übersicht und Kennzahlen (Doc 40 W3).
 @MainActor
 enum Auswertungsquelle {
-    /// Setup-Name je Trade-ID aus dem Journal; leere Namen fehlen.
+    /// Setup-Name je Trade-ID aus dem Journal; leere Namen fehlen. Ein Name je Setup, gleich wie es im Journal
+    /// geschrieben ist (`AppModell.setupnamen`): „Ausbruch“ und „ausbruch“ sind in Balken, Anteilen, Stärken und
+    /// im Drill-down eine Gruppe (dritte ChatGPT-Prüfung 23.12.2026, AÜ2).
     static func setups(_ modell: AppModell) -> [String: String] {
-        var ergebnis: [String: String] = [:]
-        for (ticket, eintrag) in modell.journaleintraege {
-            if let setup = eintrag.setup?.trimmingCharacters(in: .whitespacesAndNewlines), !setup.isEmpty {
-                ergebnis[ticket] = setup
-            }
-        }
-        return ergebnis
+        modell.setupnamen.jeTrade(modell.setupsJeTicket)
     }
 
     /// Merkmale je Trade-ID für die gewählte Art. Tags liest der beobachtbare Modellzustand, Zustand, Marktumfeld
@@ -134,11 +130,14 @@ enum Auswertungsquelle {
     /// Verstoß, und die App kam auf eine höhere Quote als die Erweiterung (ChatGPT-Nachprüfung 23.12.2026, N17).
     /// `nil` ohne Regeln und Journalbewertungen: Dann verteilt der Kern die Gewichte ohne Regeltreue neu. Als Regel
     /// zählt auch die Grenze einer Playbook-Karte (`regelnAktiv`); vorher galt ein Konto mit Grenzen nur an den
-    /// Karten als regellos, und der Score ließ ihre Verstöße aus (N3).
+    /// Karten als regellos, und der Score ließ ihre Verstöße aus (N3). Die Journalbewertung sucht der Kern an allen
+    /// Trades der Kurve (`Leistungsscore.regeltreue`), auch an denen ohne Wechselkurs: Vorher schaltete die einzige
+    /// Bewertung an einem Trade ohne Kurs die Regeltreue nicht ein (dritte ChatGPT-Prüfung 23.12.2026, D15).
     static func regeltreue(_ modell: AppModell) -> Decimal? {
-        let mitJournal = modell.kontoTrades.contains { modell.journaleintraege[$0.id]?.regeltreue != nil }
-        guard modell.regelnAktiv || mitJournal else { return nil }
-        return modell.disziplin.quote
+        let eintraege = modell.journaleintraege
+        return Leistungsscore.regeltreue(modell.disziplin, regelnAktiv: modell.regelnAktiv) {
+            eintraege[$0]?.regeltreue != nil
+        }
     }
 
     /// Kosten je Fehlermuster, teuerstes zuerst; Muster ohne Trades fehlen.

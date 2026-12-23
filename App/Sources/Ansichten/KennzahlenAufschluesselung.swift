@@ -132,7 +132,9 @@ struct AufschluesselungKarte: View {
             return Kennzahlen.aufschluesseln(modell.angeglicheneTrades, nach: aufteilung, zeitzone: .current)
                 .map { Gruppenzeile(id: $0.schluessel, name: Gruppenname.text($0.schluessel, wahl), kennzahlen: $0.kennzahlen) }
         }
-        let gruppen = Dictionary(grouping: modell.angeglicheneTrades) { modell.journaleintraege[$0.id]?.setup ?? Gruppenname.ohneSetup }
+        // Ein Name je Setup, gleich wie es im Journal geschrieben ist (dritte ChatGPT-Prüfung 23.12.2026, AÜ2).
+        let setups = Auswertungsquelle.setups(modell)
+        let gruppen = Dictionary(grouping: modell.angeglicheneTrades) { setups[$0.id] ?? Gruppenname.ohneSetup }
         return gruppen.keys.sorted().map { schluessel in
             Gruppenzeile(id: schluessel, name: Gruppenname.text(schluessel, wahl),
                          kennzahlen: Kennzahlen(trades: gruppen[schluessel] ?? []))

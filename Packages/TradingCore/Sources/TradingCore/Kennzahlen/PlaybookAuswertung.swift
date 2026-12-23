@@ -30,17 +30,21 @@ public struct PlaybookAuswertung: Sendable, Equatable {
     public var setups: [JeSetup]
     /// Je Kriterium, nach Betrag des Effekts absteigend; ohne Effekt am Ende.
     public var kriterien: [JeKriterium]
-    /// Trades mit einem Setup-Namen, der im Playbook fehlt (Tippfehler, gelöschte Karte).
+    /// Trades mit einem Setup-Namen, der im Playbook fehlt (Tippfehler, gelöschte Karte). Je `Setup.schluessel` ein
+    /// Eintrag unter dem Namen aus `Setupnamen`: „Scalp“ und „scalp“ sind ein Setup, mit Karte und ohne.
     public var unbekannteSetups: [String: Kennzahlen]
     public var ohneSetup: Kennzahlen
 
     public init(trades: [Trade], playbook: [Setup], checklisten: [String: Checkliste]) {
         // Vergleich über `Setup.schluessel` wie in Regelprüfung und Kill-Kriterium (ChatGPT-Review bd63baa, 2).
-        let karten = Dictionary(playbook.map { (Setup.schluessel($0.name), $0) }, uniquingKeysWith: { erste, _ in erste })
+        let karten = Set(playbook.map { Setup.schluessel($0.name) })
         let mitSetup = trades.filter { checklisten[$0.id] != nil }
         ohneSetup = Kennzahlen(trades: trades.filter { checklisten[$0.id] == nil })
-        let unbekannt = Dictionary(grouping: mitSetup.filter { karten[Setup.schluessel(checklisten[$0.id]!.setup)] == nil }) {
-            checklisten[$0.id]!.setup
+        // Ohne Karte heißt die Gruppe nach der ersten Schreibweise aller Einträge des Kontos, nicht nur dieser
+        // Trades: Der Name bleibt in jedem Zeitraum gleich (dritte ChatGPT-Prüfung 23.12.2026, AÜ2).
+        let namen = Setupnamen(journal: checklisten.values.map(\.setup))
+        let unbekannt = Dictionary(grouping: mitSetup.filter { !karten.contains(Setup.schluessel(checklisten[$0.id]!.setup)) }) {
+            namen.name(checklisten[$0.id]!.setup) ?? checklisten[$0.id]!.setup
         }
         unbekannteSetups = unbekannt.mapValues { Kennzahlen(trades: $0) }
 

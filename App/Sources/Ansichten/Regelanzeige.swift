@@ -5,10 +5,10 @@ import TradingCore
 /// der Playbook-Karten nicht, und ohne geschlossenen Trade gibt es keinen Tagesstand. Beides darf Warnungen zu
 /// Setups und offenen Positionen (E4 bis E6) nicht verstecken.
 extension AppModell {
-    /// Eigene Regeln oder eine Playbook-Karte mit Grenze je Tag oder Haltedauer.
-    var regelnAktiv: Bool {
-        !regeln.leer || playbook.contains { $0.maxTradesJeTag != nil || $0.haltedauer != nil }
-    }
+    /// Eigene Regeln oder eine geltende Playbook-Karte mit Grenze je Tag oder Haltedauer. Der Kern entscheidet für
+    /// App und Erweiterung gleich (`Regelpruefung.regelnAktiv`): Die Grenze einer zweiten Altkarte gleicher
+    /// Schreibweise wendet die Prüfung nie an und zählt deshalb nicht (dritte ChatGPT-Prüfung 23.12.2026, D16).
+    var regelnAktiv: Bool { Regelpruefung.regelnAktiv(regeln, playbook: playbook) }
 
     /// Bezug der Ampel nur für die jetzt offenen Positionen, ohne Handelstag (E5, E6): Kontostand von heute und
     /// die Verstöße dieser Positionen, wie in `ampelbezug(_:)`.
@@ -16,7 +16,7 @@ extension AppModell {
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = zeitzone
         var bezug = Ampelbezug()
-        bezug.haltedauerAktiv = playbook.contains { $0.haltedauer != nil }
+        bezug.haltedauerAktiv = Regelpruefung.haltedauerAktiv(playbook)
         let offene = offeneRegelpositionen
         bezug.offene = offene
         bezug.offenesRisiko = Regelpruefung.offenesRisiko(angleich, offene: offene)

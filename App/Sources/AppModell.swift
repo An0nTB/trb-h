@@ -974,7 +974,7 @@ final class AppModell {
             return (schluss >= monatsbeginn && schluss <= stand.tag) || t.eroeffnungstag(kalender) == stand.tag
         }.count
         bezug.setupTrades = Ampelbezug.setupzaehlung(playbook: playbook, stand: stand)
-        bezug.haltedauerAktiv = playbook.contains { $0.haltedauer != nil }
+        bezug.haltedauerAktiv = Regelpruefung.haltedauerAktiv(playbook)
         let offene = offeneRegelpositionen
         bezug.offene = offene
         bezug.offenesRisiko = Regelpruefung.offenesRisiko(angleich, offene: offene)
@@ -1056,8 +1056,17 @@ final class AppModell {
         exportiere() // Regeln stehen seit #100 im Export (Zweiter Gegencheck X4)
     }
 
-    /// Setups, die schon einmal eingetragen wurden, alphabetisch.
-    var bekannteSetups: [String] { Set(journaleintraege.values.compactMap(\.setup)).sorted() }
+    /// Ein Name je Setup für Gruppen und Auswertungen (`Setupnamen`): der Name der Karte, die gilt, sonst die erste
+    /// Schreibweise im Journal des gewählten Kontos. Die Erweiterung rechnet aus der Exportdatei dasselbe.
+    var setupnamen: Setupnamen {
+        Setupnamen(journal: journaleintraege.values.compactMap(\.setup), karten: playbook.map(\.name))
+    }
+
+    /// Setups, die schon einmal eingetragen wurden, alphabetisch; jedes einmal, unter seinem Namen aus `setupnamen`.
+    var bekannteSetups: [String] {
+        let namen = setupnamen
+        return Set(journaleintraege.values.compactMap { namen.name($0.setup) }).sorted()
+    }
 
     // MARK: Playbook (Doc 18 F3, Doc 23): Karten je Setup, Checkliste je Trade
 

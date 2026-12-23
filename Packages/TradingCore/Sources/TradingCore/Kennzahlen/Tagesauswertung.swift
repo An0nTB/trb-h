@@ -91,7 +91,8 @@ public struct VerpassteAuswertung: Sendable, Equatable {
     public var entgangenR: Decimal
     /// Nur Gründe, die vorkommen; nach Anzahl absteigend, bei Gleichstand in der Reihenfolge der Gründe.
     public var jeGrund: [JeGrund]
-    /// Anzahl je Setup-Name; verpasste Trades ohne Setup fehlen hier.
+    /// Anzahl je Setup; verpasste Trades ohne Setup fehlen hier. Je `Setup.schluessel` ein Eintrag unter der ersten
+    /// Schreibweise dieser Liste (`Setupnamen`): „Pullback“ und „pullback “ zählen zusammen.
     public var jeSetup: [String: Int]
 
     public init(_ verpasst: [VerpassterTrade]) {
@@ -110,9 +111,10 @@ public struct VerpassteAuswertung: Sendable, Equatable {
         jeGrund = gruppen.enumerated()
             .sorted { ($1.element.anzahl, $0.offset) < ($0.element.anzahl, $1.offset) }
             .map(\.element)
+        let namen = Setupnamen(journal: verpasst.compactMap(\.setup))
         var setups: [String: Int] = [:]
         for v in verpasst {
-            if let s = v.setup, !s.isEmpty { setups[s, default: 0] += 1 }
+            if let name = namen.name(v.setup) { setups[name, default: 0] += 1 }
         }
         jeSetup = setups
     }
