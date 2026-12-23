@@ -8,8 +8,40 @@ import Foundation
 /// ergäbe 10 EUR plus 10 USD sonst „20“. Ein Verkauf ohne Kauf in seiner Währung zählt als ohne Bestand.
 /// Eine Position ist die durchgehende Haltezeit eines Bestands: vom ersten Kauf, bis der Bestand wieder leer ist.
 /// Nachkäufe und Teilverkäufe dazwischen gehören zu ihr, gleich welcher Verkauf welchen Kauf aufbraucht
-/// (ChatGPT-Nachprüfung 23.12.2026, N2).
+/// (ChatGPT-Nachprüfung 23.12.2026, N2). Bleibt nach einem Verkauf nur ein Rest unter der Restschwelle, ist die
+/// Position ebenfalls zu (`Restregel`).
 public enum Positionsbildung {
+    /// Ab wann ein Rest nach einem Verkauf die Position nicht mehr offen hält (Tim 23.12.2026, Doc 02 Nr. 82;
+    /// Zahlen in der Recherche R8): Er ist weniger wert als `wert` Einheiten der Handelswährung, bewertet zum Kurs
+    /// dieses Verkaufs, und macht weniger als `anteil` am größten Bestand der Position aus. Der Anteil verhindert,
+    /// dass eine zur Hälfte verkaufte Kleinstposition als geschlossen gilt. Bewertet wird ohne Umrechnung: Die
+    /// Positionen hängen so nicht davon ab, ob Wechselkurse geladen sind. Ausführungen stehen immer in einer
+    /// Geldwährung (`KryptoWerte.geldwaehrungen`, Wertpapiere in ihrer Handelswährung).
+    public struct Restregel: Sendable, Equatable {
+        public var wert: Decimal
+        public var anteil: Decimal
+
+        public init(wert: Decimal, anteil: Decimal) {
+            self.wert = wert
+            self.anteil = anteil
+        }
+
+        /// Unter 5 Einheiten (Mindestorder bei Binance: 5 USDT) und unter 10 % des größten Bestands.
+        public static let standard = Restregel(wert: 5, anteil: Decimal(string: "0.1")!)
+        /// Ohne Schwelle: Eine Position endet erst mit leerem Bestand, wie bis Kern 0.37.0.
+        public static let keine = Restregel(wert: 0, anteil: 0)
+
+        /// Ist ein Bestand von `menge` Stück zum Kurs `kurs` weniger wert als die Schwelle? Ohne Kurs (Ausbuchung
+        /// zu 0) lässt sich das nicht sagen: Dann ist es kein Rest.
+        func unterWert(menge: Decimal, kurs: Decimal) -> Bool { kurs > 0 && menge * kurs < wert }
+
+        /// Ist `menge` nach einem Verkauf zum Kurs `kurs` nur noch ein Rest einer Position mit dem größten Bestand
+        /// `groesster`?
+        func istRest(menge: Decimal, kurs: Decimal, groesster: Decimal) -> Bool {
+            unterWert(menge: menge, kurs: kurs) && menge < anteil * groesster
+        }
+    }
+
     public struct Ergebnis: Sendable, Equatable {
         /// Ein Trade je Verkauf, nach Verkaufszeit.
         public var trades: [Trade]
@@ -18,6 +50,10 @@ public enum Positionsbildung {
         /// Verkaufte Stücke ohne Kauf in den Daten, meist weil der Kauf vor dem Exportzeitraum liegt.
         /// Ohne Einstand gibt es kein Ergebnis; die App bittet um einen längeren Export.
         public var ohneBestand: [Ausfuehrung]
+        /// Reste geschlossener Positionen unter der Restschwelle (`Restregel`), nach Kaufzeit. Sie liegen weiter im
+        /// Bestand und gehen mit ihrem Einstand in den Verkauf ein, der sie aufbraucht, zählen aber nicht als offene
+        /// Position: auch nach einem neuen Kauf nicht, sonst stünde der Rest wieder als eigener Kauf in der Liste.
+        public var reste: [Ausfuehrung] = []
 
         /// Noch offene Käufe mit ihrer Restmenge, nach Kaufzeit.
         public var offen: [Ausfuehrung] { offeneKaeufe.map(\.kauf) }
@@ -27,19 +63,25 @@ public enum Positionsbildung {
     public struct OffenerKauf: Sendable, Equatable {
         /// Der Kauf mit seiner Restmenge.
         public var kauf: Ausfuehrung
-        /// Beginn der Position: der erste Kauf, seit dem der Bestand nie leer war (`Trade.positionsbeginn`).
+        /// Beginn der Position: der erste Kauf, seit dem der Bestand nie leer und nie nur ein Rest unter der
+        /// Restschwelle war (`Trade.positionsbeginn`).
         public var positionsbeginn: Date
         /// Symbol der Position wie bei ihren verkauften Teilen (`Trade.symbol`).
         public var symbol: String
     }
 
-    /// Laufende Position eines Bestands: vom ersten Kauf, bis der Bestand wieder leer ist.
+    /// Laufende Position eines Bestands: vom ersten Kauf, bis der Bestand wieder leer ist oder nur noch ein Rest
+    /// unter der Restschwelle bleibt (`zu`).
     private struct Haltephase {
         var beginn: Date
         /// Name, sonst Kennung des ersten Kaufs: So heißen Trades ohne eigenen Namen und der offene Rest.
         var symbol: String
         /// Stellen der bisherigen Verkäufe in `trades`: Ein späterer Split gilt auch für ihre Stückzahl.
         var verkaeufe: [Int] = []
+        /// Größter Bestand der Position in Stück; ein Split rechnet ihn um.
+        var groesster: Decimal = 0
+        /// Unter der Restschwelle geschlossen: Der Rest liegt noch im Bestand, die Position ist zu.
+        var zu = false
     }
 
     private enum Ereignis {
@@ -82,13 +124,17 @@ public enum Positionsbildung {
         }
     }
 
-    public static func bilde(_ ausfuehrungen: [Ausfuehrung], kapitalmassnahmen: [Kapitalmassnahme] = []) -> Ergebnis {
+    /// - Parameter rest: Restschwelle; `.keine` lässt eine Position erst mit leerem Bestand enden.
+    public static func bilde(_ ausfuehrungen: [Ausfuehrung], kapitalmassnahmen: [Kapitalmassnahme] = [],
+                             rest regel: Restregel = .standard) -> Ergebnis {
         let splits = kapitalmassnahmen.filter { $0.art == .split }.map { Ereignis.split($0) }
         let handel = ausfuehrungen.map { $0.seite == .buy ? Ereignis.kauf($0) : Ereignis.verkauf($0) }
         let ereignisse = (splits + handel).enumerated()
             .sorted { ($0.element.zeit, $0.element.rang, $0.offset) < ($1.element.zeit, $1.element.rang, $1.offset) }
             .map { $0.element }
         var bestand: [Bestand: [Ausfuehrung]] = [:]
+        // Je Bestand: So viele der ältesten Käufe sind Rest einer unter der Schwelle geschlossenen Position.
+        var restlose: [Bestand: Int] = [:]
         var phasen: [Bestand: Haltephase] = [:]
         var trades: [Trade] = []
         var ohneBestand: [Ausfuehrung] = []
@@ -110,12 +156,10 @@ public enum Positionsbildung {
                 for i in schluessel.flatMap({ phasen[$0]?.verkaeufe ?? [] }) {
                     trades[i].splitfaktor = (trades[i].splitfaktor ?? 1) * faktor
                 }
+                for s in schluessel { phasen[s]?.groesster *= faktor }
             case .kauf(let a):
                 let s = Bestand(a)
-                if (bestand[s] ?? []).isEmpty {
-                    phasen[s] = Haltephase(beginn: a.zeit, symbol: a.name.isEmpty ? a.kennung : a.name)
-                }
-                bestand[s, default: []].append(a)
+                kaufe(a, in: &bestand[s, default: []], phase: &phasen[s], reste: &restlose[s, default: 0], regel: regel)
             case .verkauf(let a):
                 let s = Bestand(a)
                 var rest = a.menge
@@ -127,23 +171,74 @@ public enum Positionsbildung {
                     rest -= menge
                     if menge == kauf.menge { kaeufe.removeFirst() } else { kaeufe[0] = anteil(kauf, kauf.menge - menge) }
                 }
+                // Der Verkauf braucht die ältesten Käufe zuerst auf, also zuerst die Reste.
+                restlose[s] = max(0, (restlose[s] ?? 0) - ((bestand[s]?.count ?? 0) - kaeufe.count))
                 bestand[s] = kaeufe
                 if rest < a.menge {
                     trades.append(trade(verkauf: rest == 0 ? a : anteil(a, a.menge - rest), lose: lose, phase: phasen[s]))
                     phasen[s]?.verkaeufe.append(trades.count - 1)
                 }
                 // Bestand leer: Die Position ist zu, der nächste Kauf beginnt eine neue.
-                if kaeufe.isEmpty { phasen[s] = nil }
+                if kaeufe.isEmpty {
+                    phasen[s] = nil
+                } else if let phase = phasen[s], !phase.zu, a.menge > 0,
+                          regel.istRest(menge: kaeufe.map(\.menge).reduce(0, +), kurs: a.betrag / a.menge,
+                                        groesster: phase.groesster) {
+                    // Nur noch ein Rest unter der Schwelle: Die Position ist zu, der Rest bleibt im Bestand liegen.
+                    phasen[s]?.zu = true
+                    restlose[s] = kaeufe.count
+                }
                 if rest > 0 { ohneBestand.append(anteil(a, rest)) }
             }
         }
         let offen = bestand.flatMap { s, kaeufe in
-            kaeufe.map { kauf in
+            kaeufe.dropFirst(restlose[s] ?? 0).map { kauf in
                 OffenerKauf(kauf: kauf, positionsbeginn: phasen[s]?.beginn ?? kauf.zeit,
                             symbol: kauf.name.isEmpty ? phasen[s]?.symbol ?? kauf.kennung : kauf.name)
             }
         }.sorted { ($0.kauf.zeit, $0.kauf.id) < ($1.kauf.zeit, $1.kauf.id) }
-        return Ergebnis(trades: trades, offeneKaeufe: offen, ohneBestand: ohneBestand)
+        let reste = bestand.flatMap { s, kaeufe in kaeufe.prefix(restlose[s] ?? 0) }
+            .sorted { ($0.zeit, $0.id) < ($1.zeit, $1.id) }
+        return Ergebnis(trades: trades, offeneKaeufe: offen, ohneBestand: ohneBestand, reste: reste)
+    }
+
+    /// Bucht den Kauf `a` in seinen Bestand: Er beginnt eine Position, läuft in der offenen mit oder bleibt beim Rest
+    /// einer geschlossenen. `reste` zählt die ältesten Käufe, die Rest sind.
+    private static func kaufe(_ a: Ausfuehrung, in kaeufe: inout [Ausfuehrung], phase: inout Haltephase?,
+                              reste: inout Int, regel: Restregel) {
+        let neu = Haltephase(beginn: a.zeit, symbol: a.name.isEmpty ? a.kennung : a.name)
+        var kauf = a
+        if kaeufe.isEmpty {
+            phase = neu
+        } else if phase?.zu == true, let letzter = kaeufe.last, bleibtRest(kaeufe, mit: a, regel: regel) {
+            // Kleine Gutschrift auf den Rest: Die Position bleibt zu. Die Gutschrift gehört zum Rest und trägt seine
+            // Kaufzeit; sonst wäre sie beim Verkauf des Rests nachträglich ein Einstieg in die geschlossene Position.
+            reste = kaeufe.count + 1
+            kauf.zeit = letzter.zeit
+            kauf.nurDatum = letzter.nurDatum
+        } else if phase?.zu == true {
+            // Der Kauf hebt den Bestand wieder über die Schwelle: Hier beginnt eine neue Position. Der Rest bleibt
+            // Rest und trägt ab jetzt die Zeit dieses Kaufs; sein Einstand bleibt. Sonst trüge der Verkauf, der ihn
+            // aufbraucht, die Kaufzeit der alten Position und zählte als Teil von ihr.
+            phase = neu
+            kaeufe = kaeufe.map { alt in
+                var rest = alt
+                rest.zeit = a.zeit
+                rest.nurDatum = a.nurDatum
+                return rest
+            }
+        }
+        kaeufe.append(kauf)
+        let bisher = phase?.groesster ?? 0
+        phase?.groesster = max(bisher, kaeufe.map(\.menge).reduce(0, +))
+    }
+
+    /// Bleibt der Bestand einer unter der Restschwelle geschlossenen Position mit dem Kauf `a` ein Rest? Bewertet
+    /// zum Kurs dieses Kaufs. Kleine Gutschriften (Staking) öffnen die Position so nicht neu. Ein Kauf ohne Kurs
+    /// lässt sich nicht bewerten und beginnt eine neue Position.
+    private static func bleibtRest(_ bestand: [Ausfuehrung], mit a: Ausfuehrung, regel: Restregel) -> Bool {
+        let kurs = a.menge > 0 ? max(-a.betrag / a.menge, a.preis) : a.preis
+        return regel.unterWert(menge: bestand.map(\.menge).reduce(0, +) + a.menge, kurs: kurs)
     }
 
     /// Ausführung mit kleinerer Menge; Betrag, Gebühr und Steuer im gleichen Verhältnis.
