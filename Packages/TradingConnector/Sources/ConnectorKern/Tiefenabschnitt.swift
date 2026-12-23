@@ -185,11 +185,15 @@ extension Ausgabe {
     }
 
     /// Leistungsscore 0 bis 100 (`Leistungsscore`). Regeltreue nur, wenn es Regeln oder Journalangaben dazu gibt;
-    /// sonst wäre jeder Trade „regeltreu“ und der Score zu gut. Gerechnet mit den Richtwerten der App: den
-    /// geänderten aus dem Export, sonst der Vorgabe des Kerns; die Tabelle nennt sie je Teil (Doc 02 Nr. 78).
+    /// sonst wäre jeder Trade „regeltreu“ und der Score zu gut. Regeln sind auch die Grenzen der Playbookkarten
+    /// (`Setup.hatRegelgrenze`), wie im Regelabschnitt und in der App: Sonst meldete dieselbe Antwort Verstöße
+    /// gegen eine Setup-Grenze und rechnete den Score, als gäbe es keine Regeln (ChatGPT-Nachprüfung ab29cd3, N3).
+    /// Gerechnet mit den Richtwerten der App: den geänderten aus dem Export, sonst der Vorgabe des Kerns; die
+    /// Tabelle nennt sie je Teil (Doc 02 Nr. 78).
     static func scoreAbschnitt(_ anfrage: Anfrage, _ b: Zeitraumbericht) -> [String] {
         let trades = b.auswertung.trades
         let mitRegeln = anfrage.konto.regeln.map { !$0.leer } ?? false
+            || anfrage.playbookRegeln.contains(where: \.hatRegelgrenze)
         let mitJournal = trades.contains { anfrage.journal($0)?.regeltreue != nil }
         let regeltreue = mitRegeln || mitJournal ? b.disziplin.quote : nil
         var t = ["\n## Leistungsscore (0 bis 100)"]
