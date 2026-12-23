@@ -1,7 +1,8 @@
 #!/bin/bash
 # Verpackt Henry für Testerinnen und Tester: die App im Release-Modus als DMG und ZIP, dazu den
 # Connector als .mcpb für Claude Desktop, einzeln und als Kopie in der App (Contents/Resources). Läuft nur auf dem Mac (Xcode 27, XcodeGen, Swift).
-# Ergebnis in build/verteilung/. Dasselbe Skript nutzt .github/workflows/release.yml.
+# Ergebnis in build/verteilung/, dazu PAKETVERSIONEN.txt mit den Versionen der fremden Pakete in dieser Fassung.
+# Dasselbe Skript nutzt .github/workflows/release.yml.
 #
 # Signierung und Notarisierung steuern Umgebungsvariablen; Namen, Team-ID und Schlüssel stehen
 # nie im Repository (Doc 51):
@@ -43,23 +44,26 @@ if [ -n "$UNSAUBER" ]; then
 fi
 # Ignorierte Dateien zeigt die Prüfung oben nicht. project.yml legt aber ganz App/Resources ins Bundle, und
 # .gitignore ignoriert gerade Broker-Exporte (*.csv, *.pdf …): Ein Kontoauszug dort käme sonst mit in die App.
+# Dasselbe gilt für die Quellordner der Pakete: Was ein Paket mit `.copy(…)` als Ressource mitgibt (Termine,
+# Boersen), kopiert Xcode samt Inhalt ins Bundle.
 # Erlaubt sind nur Reste, die auf jedem Mac entstehen, und die eigene Config/Local.xcconfig; in App/Resources
-# nur .DS_Store (lässt XcodeGen weg), denn alles andere dort käme mit ins Bundle.
+# und in den Quellordnern der Pakete nur .DS_Store (lassen XcodeGen und Xcodes Kopierschritt weg), denn alles
+# andere dort käme mit ins Bundle.
 IGNORIERT=""
 while IFS= read -r -d '' zeile; do
     [[ "$zeile" == '!! '* ]] || continue
     pfad="${zeile#!! }"
     case "$pfad" in
         .DS_Store|*/.DS_Store) continue ;;
-        App/Resources/*) ;;
+        App/Resources/*|Packages/*/Sources/*) ;;
         *xcuserdata/*|*.xcuserstate|*.xcscmblueprint) continue ;;
         build/*|*/build/*|DerivedData/*|*/DerivedData/*|.build/*|*/.build/*|.swiftpm/*|*/.swiftpm/*) continue ;;
         Config/Local.xcconfig) continue ;;
     esac
     IGNORIERT+="$pfad"$'\n'
-done < <(git status --porcelain -z --ignored --untracked-files=all -- App Connector Config)
+done < <(git status --porcelain -z --ignored --untracked-files=all -- App Connector Config Packages/*/Sources)
 if [ -n "$IGNORIERT" ]; then
-    echo "In App, Connector oder Config liegen von Git ignorierte Dateien, die mitverpackt werden könnten:"
+    echo "In App, Connector, Config oder den Quellordnern der Pakete liegen von Git ignorierte Dateien, die mitverpackt werden könnten:"
     printf '%s' "$IGNORIERT"
     echo "Bitte verschieben, etwa nach ~/Henry-Privat, und erneut verpacken."
     exit 1
@@ -148,7 +152,7 @@ notarisieren() {
 if compgen -G "$ZIEL/*.dmg" > /dev/null || compgen -G "$ZIEL/*.mcpb" > /dev/null || [ -d "$ZIEL/alt" ]; then
     ALT="build/verteilung-alt/$(date +%Y-%m-%d_%H%M%S)"
     mkdir -p "$ALT"
-    for f in "$ZIEL"/*.dmg "$ZIEL"/*.zip "$ZIEL"/*.mcpb "$ZIEL"/SHA256SUMS.txt "$ZIEL"/alt; do if [ -e "$f" ]; then mv "$f" "$ALT/"; fi; done
+    for f in "$ZIEL"/*.dmg "$ZIEL"/*.zip "$ZIEL"/*.mcpb "$ZIEL"/SHA256SUMS.txt "$ZIEL"/PAKETVERSIONEN.txt "$ZIEL"/alt; do if [ -e "$f" ]; then mv "$f" "$ALT/"; fi; done
     echo "Vorige Pakete liegen in $ALT"
 fi
 rm -rf "$ZIEL" "$ABLEITUNG"
@@ -156,17 +160,27 @@ mkdir -p "$ZIEL"
 
 # Fremde Pakete frisch auflösen, wie die CI: Eine Package.resolved aus einem früheren Lauf (von Git ignoriert, nicht
 # eingecheckt) hielte sonst die Versionen von damals fest. Nur die Merkdatei direkt im Paketordner, nichts in .build;
-# eine eingecheckte bliebe stehen.
+# eine eingecheckte bliebe stehen. Für die Erweiterung reicht das allein nicht, siehe `swift package update` unten.
 for merkdatei in Packages/*/Package.resolved; do
     [ -f "$merkdatei" ] || continue
     git ls-files --error-unmatch -- "$merkdatei" > /dev/null 2>&1 && continue
     rm -f "$merkdatei"
     echo "Alte Merkdatei der Paketversionen entfernt: $merkdatei"
 done
+# Dasselbe im erzeugten Xcode-Projekt (von Git ignoriert): Bleibt dessen Merkdatei über `xcodegen generate` hinweg
+# liegen, hielte Xcode auf dem Mac die Versionen eines früheren Baus fest; in der CI gibt es den Ordner noch nicht.
+if [ -d TradingBuddy.xcodeproj ]; then
+    while IFS= read -r -d '' merkdatei; do
+        rm -f "$merkdatei"
+        echo "Alte Merkdatei der Paketversionen entfernt: $merkdatei"
+    done < <(find TradingBuddy.xcodeproj -name Package.resolved -print0)
+fi
 
-# 1. App bauen, ohne Signierung durch Xcode; signiert wird unten einheitlich.
+# 1. App bauen, ohne Signierung durch Xcode; signiert wird unten einheitlich. Nur für Apple-Chips (arm64): Henry
+# verlangt macOS 27, und macOS 27 läuft auf keinem Intel-Mac. Ein x86_64-Teil könnte nirgends starten, Xcode meldet
+# ihn für dieses Mindestsystem als veraltet.
 xcodegen generate
-BAU=(-project TradingBuddy.xcodeproj -scheme TradingBuddy -configuration Release -destination 'generic/platform=macOS' -derivedDataPath "$ABLEITUNG" CODE_SIGNING_ALLOWED=NO)
+BAU=(-project TradingBuddy.xcodeproj -scheme TradingBuddy -configuration Release -destination 'generic/platform=macOS' -derivedDataPath "$ABLEITUNG" CODE_SIGNING_ALLOWED=NO ARCHS=arm64)
 [ -n "$VORGABE" ] && BAU+=("MARKETING_VERSION=$VORGABE")
 BAU+=("CURRENT_PROJECT_VERSION=$BUILDNUMMER")
 xcodebuild "${BAU[@]}" build
@@ -179,21 +193,53 @@ ditto "$GEBAUT" "$APP"
 VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")
 BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")
 echo "Henry $VERSION ($BUILD)"
+APP_ARCHS=$(lipo -archs "$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")")
+if [ "$APP_ARCHS" != "arm64" ]; then echo "Die App ist nicht nur für Apple-Chips gebaut ($APP_ARCHS)."; exit 1; fi
+echo "App-Architektur: $APP_ARCHS"
 
 # 1b. Connector wie scripts/connector_bauen.sh, aber mit derselben Signierung wie die App. Vor dem Signieren der App,
 # weil eine Kopie in die App kommt (E9, Tim 17.10.2026): Henry kann die passende Erweiterung selbst anbieten, und
 # App und Erweiterung haben immer denselben Rechenkern.
 PAKET=Packages/TradingConnector
-# Universal (Apple Silicon und Intel) wie connector_bauen.sh, damit die Erweiterung auf jedem Tester-Mac startet.
-ARCH=(--arch arm64 --arch x86_64)
+# Nur für Apple-Chips wie die App und wie connector_bauen.sh: Ohne Henry hat die Erweiterung nichts zu lesen.
+ARCH=(--arch arm64)
+# Solange der Bauordner .build aus einem früheren Lauf steht, bleibt SwiftPM bei dessen Versionen und schreibt die
+# entfernte Merkdatei nur neu. `update` löst neu auf: die neueste Version, die Package.swift erlaubt, wie in der CI.
+swift package update --package-path "$PAKET"
 swift build -c release "${ARCH[@]}" --package-path "$PAKET"
 SERVER="$(swift build -c release "${ARCH[@]}" --package-path "$PAKET" --show-bin-path)/trading-buddy-mcp"
 ARCHS=$(lipo -archs "$SERVER")
-case "$ARCHS" in
-    *arm64*x86_64*|*x86_64*arm64*) echo "Connector-Architekturen: $ARCHS" ;;
-    *) echo "Connector ist nicht universal ($ARCHS)."; exit 1 ;;
-esac
+if [ "$ARCHS" != "arm64" ]; then echo "Connector ist nicht nur für Apple-Chips gebaut ($ARCHS)."; exit 1; fi
+echo "Connector-Architektur: $ARCHS"
 CVERSION=$(plutil -extract version raw -o - Connector/manifest.json)
+
+# 1c. Versionen der fremden Pakete festhalten (Doc 02 Nr. 75): Xcode und SwiftPM schreiben beim Auflösen je eine
+# Merkdatei (Package.resolved). Die Liste daraus liegt neben den Paketen, damit sich später sagen lässt, womit eine
+# Fassung gebaut wurde. Vor dem Signieren, damit ein Fehler hier keine Notarisierung kostet.
+paketliste() {
+    local datei="$1" i=0 name version stand
+    while name=$(plutil -extract "pins.$i.identity" raw -o - "$datei" 2>/dev/null); do
+        if ! version=$(plutil -extract "pins.$i.state.version" raw -o - "$datei" 2>/dev/null); then version="ohne Version"; fi
+        if ! stand=$(plutil -extract "pins.$i.state.revision" raw -o - "$datei" 2>/dev/null); then stand="ohne Commit"; fi
+        echo "$name $version $stand"
+        i=$((i + 1))
+    done
+    if [ "$i" -eq 0 ]; then echo "Keine Paketversionen in $datei gefunden." >&2; exit 1; fi
+}
+APP_MERKDATEI="$(find TradingBuddy.xcodeproj -name Package.resolved | head -1)"
+[ -n "$APP_MERKDATEI" ] || { echo "Xcode hat keine Merkdatei der Paketversionen geschrieben (TradingBuddy.xcodeproj)."; exit 1; }
+[ -f "$PAKET/Package.resolved" ] || { echo "SwiftPM hat keine Merkdatei der Paketversionen geschrieben ($PAKET/Package.resolved)."; exit 1; }
+{
+    echo "Henry $VERSION ($BUILD), Erweiterung $CVERSION"
+    echo "Fremde Pakete in dieser Fassung: Name, Version, Commit."
+    echo ""
+    echo "App:"
+    paketliste "$APP_MERKDATEI"
+    echo ""
+    echo "Erweiterung:"
+    paketliste "$PAKET/Package.resolved"
+} > "$ZIEL/PAKETVERSIONEN.txt"
+cat "$ZIEL/PAKETVERSIONEN.txt"
 MCPB="$ZIEL/mcpb"
 mkdir -p "$MCPB/server"
 cp "$SERVER" "$MCPB/server/"
