@@ -243,17 +243,26 @@ private func fall(_ nr: Int, risiko: Decimal = 3, punkte: Decimal,
 
 @Test func amRechenrestEinerDivisionHaengtKeinUrteil() {
     var probe = Ideenbilanz.Probe()
-    probe.zielAusgeloest = 3
+    probe.zielAusgeloest = 4
     probe.mindestAusgeloest = 1
     func stand(_ faelle: [(idee: Handelsidee, ausgang: Ideenaufloesung)]) -> Ideenbilanz.Probeurteil {
         Ideenbilanz.berechne(ideen: faelle.map(\.idee), aufloesungen: faelle.map(\.ausgang), heute: tag(20),
                              probe: probe).probe
     }
-    // 1 R = 3 Punkte. Plus 2 Punkte und zweimal minus 1 Punkt sind zwei Drittel minus zweimal ein Drittel, also
-    // genau null. Als Decimal bleibt davon ein Rest in der letzten Stelle; gekippt ist die Probe trotzdem.
-    let nullsumme = stand([fall(0, punkte: 2), fall(1, punkte: -1), fall(2, punkte: -1)])
-    #expect(nullsumme.stand == .gekippt)
-    #expect(nullsumme.ausgeloest == 3)
+    // 1 R = 3 Punkte, ein Punkt ist also ein Drittel R. Dreimal minus ein Drittel und einmal plus eins sind genau
+    // null. Als Decimal ist dreimal ein Drittel aber nicht eins: Es bleibt ein Rest in der letzten Stelle. Gekippt
+    // ist die Probe trotzdem, gleich in welcher Folge die vier stehen.
+    for reihe in [[-1, -1, -1, 3], [3, -1, -1, -1], [-1, 3, -1, -1]] {
+        let nullsumme = stand(reihe.enumerated().map { fall($0.offset, punkte: Decimal($0.element)) })
+        #expect(nullsumme.stand == .gekippt)
+        #expect(nullsumme.ausgeloest == 4)
+    }
+    // Ein Hundertstel Punkt mehr ist ein echter Gewinn.
+    let knapp = [fall(0, punkte: -1), fall(1, punkte: -1), fall(2, punkte: -1), fall(3, punkte: H.d("3.01"))]
+    #expect(stand(knapp).stand == .bestanden)
+    // Dasselbe mit drei Ideen: zwei Drittel minus zweimal ein Drittel.
+    probe.zielAusgeloest = 3
+    #expect(stand([fall(0, punkte: 2), fall(1, punkte: -1), fall(2, punkte: -1)]).stand == .gekippt)
     #expect(stand([fall(0, punkte: 2), fall(1, punkte: -1), fall(2, punkte: H.d("-0.99"))]).stand == .bestanden)
     // Verglichen wird auf zwölf Stellen: Ein Mittel von einem Billionstel R ist über null, ein Drittel davon nicht.
     let billionstel = H.d("0.000000001")

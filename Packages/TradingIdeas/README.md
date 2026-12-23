@@ -95,8 +95,8 @@ Es zählen die ersten 50 ausgelösten Ideen mit Handelstag bis 31.03.2027, über
 nach Kosten bei null oder darunter: `gekippt`, der Reiter zeigt keine Einstiege mehr. Unter 30 ausgelösten Ideen
 nach dem Stichtag: `nichtAuswertbar`. War „hoch“ nicht besser als „niedrig“, entfällt die Konfidenz
 (`widerlegt`); der Vergleich braucht je Stufe fünf ausgelöste Ideen. Beide Vergleiche rechnen auf zwölf
-Nachkommastellen, damit kein Urteil am Rest einer Division hängt (zwei Drittel minus zweimal ein Drittel ist als
-`Decimal` nicht genau null).
+Nachkommastellen, damit kein Urteil am Rest einer Division hängt (dreimal ein Drittel ist als `Decimal` nicht
+genau eins).
 
 Ein Urteil gibt es erst, wenn keine offene Idee die Stichprobe mehr ändern kann; bis dahin läuft die Probe weiter
 und nennt die Zahl dieser Ideen (`wartetAuf`). Ist die Stichprobe voll, sind das offene Ideen, die in der Folge

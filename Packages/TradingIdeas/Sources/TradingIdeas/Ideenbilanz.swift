@@ -201,8 +201,7 @@ public struct Ideenbilanz: Sendable, Equatable {
     }
 
     /// Ein Mittelwert für den Vergleich mit einer Grenze, auf zwölf Stellen: Eine Division lässt in der letzten
-    /// Stelle einen Rest (zwei Drittel minus zweimal ein Drittel ist als Decimal nicht null), und an ihm soll kein
-    /// Urteil hängen.
+    /// Stelle einen Rest (dreimal ein Drittel ist als Decimal nicht eins), und an ihm soll kein Urteil hängen.
     private static func ohneRechenrest(_ wert: Decimal) -> Decimal { wert.gerundet(12) }
 
     private static func mittel(_ werte: [Decimal]) -> Decimal? {
