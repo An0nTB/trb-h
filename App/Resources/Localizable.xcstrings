@@ -417,6 +417,7 @@
       }
     },
     "%@ bis %@ · %@" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1490,6 +1491,7 @@
       }
     },
     "%lld Trades · Gewinne %@ · Verluste %@" : {
+      "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2096,6 +2098,7 @@
       }
     },
     "%lld von 5" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3311,6 +3314,7 @@
       }
     },
     "Aus Fotos wählen" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4425,6 +4429,7 @@
       }
     },
     "Checkliste %@ · %lld von %lld erfüllt" : {
+      "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5086,6 +5091,7 @@
       }
     },
     "Der Claude-Connector und der Export-Ordner laufen am Mac." : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5116,6 +5122,7 @@
       }
     },
     "Der Import läuft am Mac. Hier siehst du, was dort schon eingelesen wurde." : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6237,6 +6244,7 @@
       }
     },
     "Ein Foto hat kein unterstütztes Format. Möglich sind PNG, JPEG und HEIC." : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8198,6 +8206,7 @@
       }
     },
     "Foto" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -9240,16 +9249,6 @@
         }
       }
     },
-    "Größe nach Serie" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Size after streak"
-          }
-        }
-      }
-    },
     "Großbritannien" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9287,6 +9286,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Size after winning streak"
+          }
+        }
+      }
+    },
+    "Größe nach Serie" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size after streak"
           }
         }
       }
@@ -9531,6 +9540,7 @@
       }
     },
     "Handelsregeln und Prop-Firm" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -9754,6 +9764,7 @@
       }
     },
     "Henry kopiert deine Frage. Füge sie am Mac in Claude Desktop ein, nur dort liest Claude dein Journal." : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -11479,6 +11490,7 @@
       }
     },
     "Keine Journalangaben, Stop fehlt. Eintragen geht am Mac." : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -11489,6 +11501,7 @@
       }
     },
     "Keine Journalangaben. Eintragen geht am Mac." : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -12776,6 +12789,7 @@
       }
     },
     "Kurse offener Trades" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -17674,6 +17688,7 @@
       }
     },
     "Setup-Karten und Kriterien" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -19202,6 +19217,7 @@
       }
     },
     "Teilen …" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
