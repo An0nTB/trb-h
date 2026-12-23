@@ -97,7 +97,7 @@ public struct Kontostandbezug: Codable, Sendable, Equatable {
         for t in trades where !ohneBetrag.contains(t.id) {
             var schluss = t.closeTime
             var beginn = seit
-            if let kalender, t.nurDatum {
+            if let kalender, t.schlussOhneUhrzeit {
                 schluss = t.schlusstag(kalender)
                 beginn = kalender.startOfDay(for: seit)
             }

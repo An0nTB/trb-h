@@ -87,21 +87,26 @@ public enum Positionsbildung {
     private enum Ereignis {
         case split(Kapitalmassnahme), kauf(Ausfuehrung), verkauf(Ausfuehrung)
 
-        var zeit: Date {
+        /// Stelle in der Reihenfolge; bei gleichem Zeitpunkt erst Split, dann Kauf, dann Verkauf.
+        var stelle: (zeit: Date, stufe: Int) {
             switch self {
-            case .split(let m): m.zeit
-            case .kauf(let a), .verkauf(let a): a.zeit
+            case .split(let m): (m.zeit, 0)
+            case .kauf(let a), .verkauf(let a): a.stelle
             }
         }
+    }
 
-        /// Bei gleicher Zeit (Buchungen nur mit Datum): erst Split, dann Kauf, dann Verkauf.
-        var rang: Int {
-            switch self {
-            case .split: 0
-            case .kauf: 1
-            case .verkauf: 2
-            }
+    /// Ende des Buchungstags einer Buchung nur mit Datum: die nächste Mitternacht in der Zone, in der das Datum
+    /// gespeichert ist. Die Importer schreiben es als 00:00 UTC (Trade Republic) oder als Mitternacht deutscher Zeit
+    /// (Scalable mit „00:00:00“). `nil` bei jeder anderen Zeit: Das ist eine Uhrzeit.
+    /// Der Tag hängt nicht von der Zeitzone des Nutzers ab: Wer verreist, behält dieselben Trades.
+    static func tagesende(_ zeit: Date) -> Date? {
+        if zeit.timeIntervalSince1970.truncatingRemainder(dividingBy: 86_400) == 0 {
+            return zeit.addingTimeInterval(86_400)
         }
+        let deutsch = Steuerorientierung.kalender(in: Steuerorientierung.deutscheZeit)
+        guard deutsch.startOfDay(for: zeit) == zeit else { return nil }
+        return deutsch.date(byAdding: .day, value: 1, to: zeit)
     }
 
     /// Ein Bestand je Kennung und Währung. Gleichgesetzte Währungen (`Referenzkurse.gleichgesetzt`, USDT wie USD)
@@ -130,8 +135,9 @@ public enum Positionsbildung {
         let splits = kapitalmassnahmen.filter { $0.art == .split }.map { Ereignis.split($0) }
         let handel = ausfuehrungen.map { $0.seite == .buy ? Ereignis.kauf($0) : Ereignis.verkauf($0) }
         let ereignisse = (splits + handel).enumerated()
-            .sorted { ($0.element.zeit, $0.element.rang, $0.offset) < ($1.element.zeit, $1.element.rang, $1.offset) }
-            .map { $0.element }
+            .map { (stelle: $0.element.stelle, offset: $0.offset, ereignis: $0.element) }
+            .sorted { ($0.stelle.zeit, $0.stelle.stufe, $0.offset) < ($1.stelle.zeit, $1.stelle.stufe, $1.offset) }
+            .map(\.ereignis)
         var bestand: [Bestand: [Ausfuehrung]] = [:]
         // Je Bestand: So viele der ältesten Käufe sind Rest einer unter der Schwelle geschlossenen Position.
         var restlose: [Bestand: Int] = [:]
@@ -289,20 +295,51 @@ public enum Positionsbildung {
                           produktart: art == .unbekannt && hebel != nil ? .derivat : art,
                           nurDatum: v.nurDatum || anteile.contains(where: \.nurDatum), waehrung: v.waehrung,
                           basiswert: hebel?.basiswert, markterwartung: hebel?.markterwartung)
+        // Der Trade gilt als „nur Datum“, sobald eine Buchung dahinter keine Uhrzeit hat. Für die Regelprüfung
+        // bleibt ein Verkauf mit Uhrzeit zeitgenau, ebenso jeder Kauf mit Uhrzeit (D7).
+        if trade.nurDatum, !v.nurDatum { trade.schlussNurDatum = false }
         // Ein Stück bewegt das Ergebnis um einen Kurspunkt: Das Risiko aus dem Stop ist damit auch dann bekannt,
         // wenn der Verkauf genau auf dem Einstand liegt (ChatGPT-Gegenprüfung 22.12.2026, Befund 04).
         trade.wertJePunkt = v.menge
         // Nur wenn die Position vor dem ersten Kauf dieses Verkaufs begann (Nachkauf, späterer Teilverkauf).
         if let phase, phase.beginn != trade.openTime { trade.positionsbeginn = phase.beginn }
-        // Je Kaufzeit die Stückzahl und der Einstand je Stück, den der Verkauf daraus nahm.
-        var jeZeit: [Date: (menge: Decimal, einstand: Decimal)] = [:]
+        // Je Kauf (Zeit und Genauigkeit) die Stückzahl und der Einstand je Stück, den der Verkauf daraus nahm. Ein
+        // Kauf nur mit Datum und einer mit Uhrzeit zur selben Zeit bleiben zwei Käufe.
+        var jeKauf: [Kaufstelle: (menge: Decimal, einstand: Decimal)] = [:]
         for teil in anteile {
-            let bisher = jeZeit[teil.zeit] ?? (menge: 0, einstand: 0)
-            jeZeit[teil.zeit] = (menge: bisher.menge + teil.menge, einstand: bisher.einstand - teil.betrag)
+            let stelle = Kaufstelle(zeit: teil.zeit, nurDatum: teil.nurDatum)
+            let bisher = jeKauf[stelle] ?? (menge: 0, einstand: 0)
+            jeKauf[stelle] = (menge: bisher.menge + teil.menge, einstand: bisher.einstand - teil.betrag)
         }
-        trade.lose = jeZeit.sorted { $0.key < $1.key }.map { zeit, kauf in
-            Einstiegslos(zeit: zeit, menge: kauf.menge, preis: kauf.menge > 0 ? kauf.einstand / kauf.menge : nil)
+        let nachZeit = jeKauf.sorted { ($0.key.zeit, $0.key.nurDatum ? 0 : 1) < ($1.key.zeit, $1.key.nurDatum ? 0 : 1) }
+        trade.lose = nachZeit.map { stelle, kauf in
+            // Die Genauigkeit steht nur dabei, wo die Regel ohne Angabe (`Trade.ohneUhrzeit`) nicht stimmt.
+            let nachRegel = Trade.ohneUhrzeit(stelle.zeit, imTrade: trade.nurDatum)
+            return Einstiegslos(zeit: stelle.zeit, menge: kauf.menge,
+                                preis: kauf.menge > 0 ? kauf.einstand / kauf.menge : nil,
+                                nurDatum: stelle.nurDatum == nachRegel ? nil : stelle.nurDatum)
         }
         return trade
+    }
+
+    /// Ein Kauf hinter einem Trade: seine Zeit und ob sie nur ein Datum ist.
+    private struct Kaufstelle: Hashable {
+        var zeit: Date
+        var nurDatum: Bool
+    }
+}
+
+extension Ausfuehrung {
+    /// Stelle in der Reihenfolge für den Bestandsabgleich (FIFO): Zeitpunkt und Stufe bei gleichem Zeitpunkt (Kauf
+    /// vor Verkauf). Ein Verkauf nur mit Datum zählt am Ende seines Buchungstags (`Positionsbildung.tagesende`): Am
+    /// selben Tag zählt so der Kauf vor dem Verkauf, auch ein Kauf mit Uhrzeit. Vorher stand der Verkauf auf 00:00
+    /// UTC vor dem Kauf um 09:00, fand keinen Bestand und ergab keinen Trade (ChatGPT-Prüfung 23.12.2026, D3). Er
+    /// bleibt vor allem, was am Folgetag beginnt (Stufe −1): Sonst nähme er sich die Käufe des nächsten Tags.
+    /// Käufe bleiben an ihrer Zeit; ein Kauf nur mit Datum steht damit am Beginn seines Buchungstags.
+    var stelle: (zeit: Date, stufe: Int) {
+        guard nurDatum, seite == .sell, let ende = Positionsbildung.tagesende(zeit) else {
+            return (zeit, seite == .buy ? 1 : 2)
+        }
+        return (ende, -1)
     }
 }

@@ -39,8 +39,10 @@ enum Format {
         return wert.formatted(.number.precision(.fractionLength(stellen)))
     }
 
+    /// Ohne Wert und bei negativer Dauer „–“: Ein Verkauf nur mit Datum steht auf 00:00 UTC und damit vor einem
+    /// Kauf mit Uhrzeit vom selben Tag; die Haltedauer ist dann nicht bekannt.
     static func dauer(_ sekunden: TimeInterval?) -> String {
-        guard let sekunden else { return "–" }
+        guard let sekunden, sekunden >= 0 else { return "–" }
         return Duration.seconds(sekunden)
             .formatted(.units(allowed: [.days, .hours, .minutes], width: .abbreviated, maximumUnitCount: 2))
     }

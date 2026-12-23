@@ -58,6 +58,10 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// Faktor der Splits nach diesem Verkauf, solange die Position noch gehalten wurde: `lots` mal diesem Faktor
     /// sind die Stücke des Trades in der Zählung des offenen Rests (N6). `nil` heißt 1. Kein init-Parameter.
     public var splitfaktor: Decimal?
+    /// Trägt der Schluss nur ein Datum? `nil` heißt wie `nurDatum`. `false` bei einem Verkauf mit Uhrzeit, dessen
+    /// Trade nur wegen eines Kaufs ohne Uhrzeit `nurDatum` trägt: Für die Regelprüfung ist sein Schluss dann
+    /// zeitgenau (ChatGPT-Prüfung 23.12.2026, D7). Kein init-Parameter.
+    public var schlussNurDatum: Bool?
 
     public init(id: String, symbol: String, side: Side, lots: Decimal, openTime: Date, closeTime: Date,
                 openPrice: Decimal, closePrice: Decimal, stopLoss: Decimal? = nil, takeProfit: Decimal? = nil,
@@ -126,7 +130,24 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// Schlüssel, ein Nachkauf, der für sich verkauft wird, einen eigenen. Danach zählen „Trade-Nummer am Tag“ und
     /// „Trades je Tag gegen Ergebnis“ wie vor 0.36.0: je Eröffnung, nicht je durchgehend gehaltener Position.
     /// „Überhandeln“ zählt seit 0.37.0 jeden Kauf (`Fehlermuster.tradesJeTag`, Doc 02 Nr. 83).
-    var einstiegsschluessel: String { Regelpruefung.Einstieg.schluessel(positionsschluessel, openTime) }
+    /// Der Schlüssel nimmt den Kauf zur Eröffnung (`openTime`): Rückt die Erweiterung westlich von UTC einen Kauf
+    /// nur mit Datum, bleibt es derselbe Kauf wie in der App, auch wenn dann ein anderer Kauf früher liegt.
+    var einstiegsschluessel: String {
+        let kaeufe = kaufzeiten
+        let erster = kaeufe.first { $0.zeit == openTime } ?? kaeufe[0]
+        return Regelpruefung.Einstieg.schluessel(positionsschluessel, erster.zeit, nurDatum: erster.nurDatum)
+    }
+
+    /// Einstiege hinter dem Trade nach Zeit: je Kauf einer, ohne bekannte Käufe (Ticket, Hand-Trade) die Eröffnung;
+    /// mindestens einer. Ein Kauf nur mit Datum und einer mit Uhrzeit zur selben Zeit sind zwei Käufe, das Datum
+    /// zuerst (ChatGPT-Prüfung 23.12.2026, D10).
+    public var kaufzeiten: [(zeit: Date, nurDatum: Bool)] {
+        var gesehen: Set<String> = []
+        let kaeufe = (lose ?? []).map { (zeit: $0.zeit, nurDatum: ohneUhrzeit($0)) }
+            .filter { gesehen.insert("\($0.zeit.timeIntervalSinceReferenceDate)|\($0.nurDatum)").inserted }
+            .sorted { ($0.zeit, $0.nurDatum ? 0 : 1) < ($1.zeit, $1.nurDatum ? 0 : 1) }
+        return kaeufe.isEmpty ? [(zeit: openTime, nurDatum: nurDatum)] : kaeufe
+    }
 
     static func positionsschluessel(symbol: String, side: Side, openTime: Date,
                                     einstiegskurs: Decimal? = nil) -> String {
@@ -143,13 +164,18 @@ public struct Trade: Sendable, Equatable, Identifiable {
     public var stopRisiko: Decimal? {
         guard let stop = stopLoss else { return nil }
         let abstand = side == .buy ? openPrice - stop : stop - openPrice
-        guard abstand > 0 else { return nil }
-        if let wertJePunkt, wertJePunkt > 0 { return abstand * wertJePunkt }
+        guard abstand > 0, let punktwert else { return nil }
+        return abstand * punktwert
+    }
+
+    /// Geldwert eines Kurspunkts für den ganzen Trade: der bekannte Wert, sonst Kursergebnis ÷ Kursbewegung.
+    /// `nil` ohne bestimmbaren Wert (Schluss auf dem Einstand, Ergebnis gegen die Kursbewegung).
+    var punktwert: Decimal? {
+        if let wertJePunkt, wertJePunkt > 0 { return wertJePunkt }
         let bewegung = side == .buy ? closePrice - openPrice : openPrice - closePrice
         guard bewegung != 0 else { return nil }
-        let wertJePunkt = profit / bewegung
-        guard wertJePunkt > 0 else { return nil }
-        return abstand * wertJePunkt
+        let wert = profit / bewegung
+        return wert > 0 ? wert : nil
     }
 
     /// Ergebnis nach Kosten in Vielfachen des Risikos. `nil`, wenn das Risiko unbekannt ist.
@@ -166,20 +192,44 @@ public struct Trade: Sendable, Equatable, Identifiable {
 
     /// Wie oben für einen Einstieg, der kein geschlossener Trade ist (offene Position, Nachkauf). Schluss und
     /// Einstieg zur selben Sekunde sind nicht sicher nacheinander: Die Reihenfolge innerhalb der Sekunde ist
-    /// unbekannt (ChatGPT-Nachprüfung 23.12.2026, N8).
+    /// unbekannt (ChatGPT-Nachprüfung 23.12.2026, N8). Verglichen werden deshalb ganze Sekunden: Ein Schluss um
+    /// 10:00:00,0 liegt nicht sicher vor einem Einstieg um 10:00:00,5 (ChatGPT-Prüfung 23.12.2026, D8).
+    /// Ob der Schluss eine Uhrzeit trägt, sagt `schlussOhneUhrzeit`, nicht `nurDatum`: Ein Verkauf mit Uhrzeit
+    /// bleibt zeitgenau, auch wenn ein Kauf dahinter nur ein Datum hat (D7).
     func sicherGeschlossen(vor zeit: Date, nurDatum einstiegNurDatum: Bool, id einstieg: String,
                            kalender: Calendar) -> Bool {
         guard id != einstieg else { return false }
-        guard nurDatum || einstiegNurDatum else { return closeTime < zeit }
+        guard schlussOhneUhrzeit || einstiegNurDatum else {
+            return closeTime.timeIntervalSinceReferenceDate.rounded(.down)
+                < zeit.timeIntervalSinceReferenceDate.rounded(.down)
+        }
         // Nur die Tage vergleichen: Eine Buchung nur mit Datum steht auf 00:00 UTC und läge westlich von UTC nach
         // der Uhrzeit vor einem Schluss am Vorabend.
         return schlusstag(kalender) < Self.tagesbeginn(zeit, nurDatum: einstiegNurDatum, kalender: kalender)
     }
 
+    /// Trägt der Schluss nur ein Datum (`schlussNurDatum`, sonst `nurDatum`)?
+    public var schlussOhneUhrzeit: Bool { schlussNurDatum ?? nurDatum }
+
+    /// Trägt dieser Kauf hinter dem Trade nur ein Datum? Ohne eigene Angabe (`Einstiegslos.nurDatum`) gilt das
+    /// Merkmal des Trades, aber nur für einen Kauf auf Mitternacht (`Positionsbildung.tagesende`): So speichern
+    /// die Importer ein Datum. Ein Kauf um 11:00 hinter einem Trade mit `nurDatum` hat eine Uhrzeit, auch in
+    /// Dateien einer App vor 0.40.0.
+    public func ohneUhrzeit(_ kauf: Einstiegslos) -> Bool {
+        kauf.nurDatum ?? Self.ohneUhrzeit(kauf.zeit, imTrade: nurDatum)
+    }
+
+    /// Regel ohne eigene Angabe am Kauf; `Positionsbildung` schreibt die Angabe nur, wo sie davon abweicht.
+    static func ohneUhrzeit(_ kaufzeit: Date, imTrade nurDatum: Bool) -> Bool {
+        nurDatum && Positionsbildung.tagesende(kaufzeit) != nil
+    }
+
     /// Zeitpunkt, mit dem der Trade in einen Zeitraum fällt: die Schlusszeit, bei Buchungen nur mit Datum ihr
     /// Buchungstag im Kalender des Nutzers. Mitternacht UTC läge westlich von UTC am Vorabend und damit im
     /// falschen Tag oder Monat (ChatGPT-Gegenprüfung 22.12.2026, Befund 20).
-    public func schlussImKalender(_ kalender: Calendar) -> Date { nurDatum ? schlusstag(kalender) : closeTime }
+    public func schlussImKalender(_ kalender: Calendar) -> Date {
+        schlussOhneUhrzeit ? schlusstag(kalender) : closeTime
+    }
 
     /// Beginn des Eröffnungstags im Kalender des Nutzers; siehe `tagesbeginn`.
     public func eroeffnungstag(_ kalender: Calendar) -> Date {
@@ -188,7 +238,7 @@ public struct Trade: Sendable, Equatable, Identifiable {
 
     /// Beginn des Schlusstags im Kalender des Nutzers; siehe `tagesbeginn`.
     public func schlusstag(_ kalender: Calendar) -> Date {
-        Self.tagesbeginn(closeTime, nurDatum: nurDatum, kalender: kalender)
+        Self.tagesbeginn(closeTime, nurDatum: schlussOhneUhrzeit, kalender: kalender)
     }
 
     /// Tagesbeginn eines Zeitpunkts. Buchungen nur mit Datum (Trade Republic, Scalable) stehen auf 00:00 UTC;
@@ -203,6 +253,28 @@ public struct Trade: Sendable, Equatable, Identifiable {
         let mittag = kalender.date(from: DateComponents(year: tag.jahr, month: tag.monat, day: tag.tag, hour: 12))!
         return kalender.startOfDay(for: mittag)
     }
+
+    /// Ende des Buchungstags eines Datums ohne Uhrzeit, wie beim Bilden der Positionen
+    /// (`Positionsbildung.tagesende`); `nil`, wenn `zeit` eine Uhrzeit ist. Das Merkmal allein sagt es nicht: Ein
+    /// Hand-Trade ohne Ausstiegszeit trägt es auch und kennt seine Einstiegszeit. Ein Datum steht auf Mitternacht:
+    /// in UTC oder deutscher Zeit (so speichern es die Importer) oder westlich von UTC im Kalender des Nutzers.
+    /// Dorthin rückt die Erweiterung ein Datum von 00:00 UTC; sein Tag endet weiter um 00:00 UTC des Folgetags.
+    static func tagesende(_ zeit: Date, nurDatum: Bool, kalender: Calendar) -> Date? {
+        guard nurDatum else { return nil }
+        if let ende = Positionsbildung.tagesende(zeit) { return ende }
+        let versatz = kalender.timeZone.secondsFromGMT(for: zeit)
+        guard versatz < 0, kalender.startOfDay(for: zeit) == zeit else { return nil }
+        return zeit.addingTimeInterval(TimeInterval(versatz) + 86_400)
+    }
+
+    /// Zeitpunkt einer Buchung für Vergleiche über Tagesgrenzen: mit Uhrzeit sie selbst. Ein Datum zählt, sobald
+    /// sein Buchungstag begonnen hat, in UTC und im Kalender des Nutzers: östlich von UTC also ab 00:00 UTC wie
+    /// gespeichert, westlich davon ab dem Tagesbeginn des Nutzers. Dort läge 00:00 UTC am Vorabend des Buchungstags
+    /// und überlappte mit einer Position, die dann schon geschlossen war (ChatGPT-Prüfung 23.12.2026, D9).
+    static func imKalender(_ zeit: Date, nurDatum: Bool, kalender: Calendar) -> Date {
+        guard tagesende(zeit, nurDatum: nurDatum, kalender: kalender) != nil else { return zeit }
+        return max(zeit, tagesbeginn(zeit, nurDatum: true, kalender: kalender))
+    }
 }
 
 /// Ein Kauf hinter einem Trade aus Ausführungen: Kaufzeit und Stückzahl, die der Verkauf daraus nahm.
@@ -213,11 +285,18 @@ public struct Einstiegslos: Sendable, Equatable {
     /// seinen eigenen Abstand (ChatGPT-Nachprüfung 23.12.2026, N5). `nil` in Dateien einer App vor 0.36.0; dann
     /// verteilt sich das Risiko nach Stückzahl.
     public var preis: Decimal?
+    /// Trägt dieser Kauf nur ein Datum? `nil` heißt: nach der Regel in `Trade.ohneUhrzeit(_:)` (wie der Trade, wenn
+    /// der Kauf auf Mitternacht steht), so auch in Dateien einer App vor 0.40.0. Gesetzt nur, wo die Regel nicht
+    /// stimmt: ein Kauf mit Uhrzeit genau um Mitternacht hinter einem Trade mit `nurDatum`, und in der Erweiterung
+    /// ein Kauf nur mit Datum, den sie auf den Tagesbeginn des Nutzers gerückt hat. Ein Kauf mit Uhrzeit wird so
+    /// zeitgenau geprüft, auch wenn ein anderer Kauf des Trades nur ein Datum hat (ChatGPT-Prüfung 23.12.2026, D7).
+    public var nurDatum: Bool?
 
-    public init(zeit: Date, menge: Decimal, preis: Decimal? = nil) {
+    public init(zeit: Date, menge: Decimal, preis: Decimal? = nil, nurDatum: Bool? = nil) {
         self.zeit = zeit
         self.menge = menge
         self.preis = preis
+        self.nurDatum = nurDatum
     }
 }
 

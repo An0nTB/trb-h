@@ -42,6 +42,9 @@ import TradingCore
         #expect(Format.zahl(nil) == "–")
         #expect(Format.r(nil) == "–")
         #expect(Format.dauer(nil) == "–")
+        // Verkauf nur mit Datum (00:00 UTC) nach einem Kauf um 09:00 desselben Tags: Die Dauer ist nicht bekannt.
+        #expect(Format.dauer(-32_400) == "–")
+        #expect(Format.dauer(0) != "–")
     }
 
     /// Mengen unter 1 (Krypto) zeigen ihre Stellen bis zur achten; Forex-Lots bleiben bei ein bis zwei.
