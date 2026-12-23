@@ -26,8 +26,10 @@ extension Anfrage {
             .filter { ids.contains($0.trade) }
     }
 
-    /// Setup-Grenzen der Playbookkarten für `Regelpruefung.pruefe`.
-    var playbookRegeln: [Setup] { (export.playbook ?? []).map(\.setupRegeln) }
+    /// Setup-Grenzen der Playbookkarten für `Regelpruefung.pruefe`, nur die Karten, die gelten (`Setup.geltend`).
+    /// Eine zweite Altkarte gleicher Schreibweise wendet die Prüfung nie an; vorher stand ihre Grenze trotzdem in
+    /// der Beschreibung der Regeln und schaltete die Regeltreue im Score ein (dritte ChatGPT-Prüfung 23.12.2026, D16).
+    var playbookRegeln: [Setup] { Setup.geltend((export.playbook ?? []).map(\.setupRegeln)) }
 
     /// Jetzt offene Positionen des Kontos aus der Datei; leer in älteren Dateien.
     var offen: [OffenerTrade] { konto.offen ?? [] }

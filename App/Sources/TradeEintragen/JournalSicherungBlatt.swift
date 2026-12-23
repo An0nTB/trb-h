@@ -37,18 +37,9 @@ struct JournalSicherungVorschau: Equatable {
     var mitRisiko: Int { sicherung.eintraege.filter { $0.risiko != nil }.count }
     var scheine: Int { sicherung.eintraege.filter(\.schein).count }
 
-    /// Setups der Datei, die im Playbook noch fehlen (Groß- und Kleinschreibung zählt nicht).
-    func neueSetups(playbook: [String]) -> [String] {
-        let bekannt = Set(playbook.map { $0.lowercased() })
-        let ausTrades = sicherung.eintraege.compactMap(\.setup)
-        var gesehen = Set<String>()
-        return (sicherung.setups + ausTrades).filter { name in
-            let schluessel = name.lowercased()
-            guard !bekannt.contains(schluessel), !gesehen.contains(schluessel) else { return false }
-            gesehen.insert(schluessel)
-            return true
-        }
-    }
+    /// Setups der Datei, die im Playbook noch fehlen (Groß- und Kleinschreibung und Leerraum am Rand zählen
+    /// nicht): dieselbe Liste, nach der der Import die Karten anlegt (`JournalSicherung.neueSetups`).
+    func neueSetups(playbook: [String]) -> [String] { sicherung.neueSetups(vorhanden: playbook) }
 
     /// Erster und letzter Handelstag, `nil` ohne Trades.
     var zeitraum: (von: Date, bis: Date)? {

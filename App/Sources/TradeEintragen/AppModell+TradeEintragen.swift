@@ -108,17 +108,17 @@ extension AppModell {
         return ergebnis
     }
 
-    /// Standard-Risiko für einen neuen Trade (Nr. 64): Setup vor Konto; `nil` ohne Angabe oder bei neuem Konto.
+    /// Standard-Risiko für einen neuen Trade (Nr. 64): Setup vor Konto; `nil` ohne Angabe oder bei neuem Konto
+    /// ohne Setup-Vorgabe. Die Auswahl trifft der Speicher wie nach dem Speichern des Trades
+    /// (`Journal.standardRisiko(setup:konto:)`): Von zwei Altkarten gleicher Schreibweise gilt die erste. Vorher
+    /// suchte die Vorschau den Namen genau und zeigte ein anderes R als das Journal danach (dritte ChatGPT-Prüfung
+    /// 23.12.2026, AÜ1).
     func standardRisiko(setup: String, kontowahl: TradeEntwurf.Kontowahl) -> (betrag: Decimal, herkunft: Risikoherkunft)? {
         guard let journal else { return nil }
-        let name = setup.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !name.isEmpty, let betrag = (try? journal.standardRisikoJeSetup())?[name] {
-            return (betrag, .setup)
-        }
-        guard case .bestehend(let id) = kontowahl, let konto = konten.first(where: { $0.id == id }),
-              let betrag = try? journal.standardRisiko(konto: konto)
-        else { return nil }
-        return (betrag, .konto)
+        var konto: Konto?
+        if case .bestehend(let id) = kontowahl { konto = konten.first { $0.id == id } }
+        guard let risiko = try? journal.standardRisiko(setup: setup, konto: konto) else { return nil }
+        return (risiko.betrag, risiko.herkunft)
     }
 
     /// Symbole bisheriger Trades des gewählten Kontos, für die Vorschläge im Feld „Asset“.

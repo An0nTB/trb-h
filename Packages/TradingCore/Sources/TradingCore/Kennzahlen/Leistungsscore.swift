@@ -185,12 +185,14 @@ public struct Leistungsscore: Sendable, Equatable {
         neu(.trefferquote, treffer, Self.skaliert(treffer, anker: anker.trefferquote))
         // Ohne Verlierer sind Payoff und Profitfaktor unendlich. Mit Gewinnern liegt der Rohwert dann über jedem
         // Anker und zählt wie außerhalb gekappt: die Punkte des letzten Ankers, bei der Vorgabe 100 (ChatGPT-
-        // Nachprüfung 23.12.2026). Ohne Gewinner keine Punkte.
-        func ohneWert(_ kurve: [Anker]) -> Decimal { k.gewinner > 0 && k.verlierer == 0 ? kurve.last?.punkte ?? 0 : 0 }
-        let payoffPunkte = k.payoff.map { Self.skaliert($0, anker: anker.payoff) } ?? ohneWert(anker.payoff)
-        neu(.payoff, k.payoff, payoffPunkte)
-        let faktorPunkte = k.profitfaktor.map { Self.skaliert($0, anker: anker.profitfaktor) } ?? ohneWert(anker.profitfaktor)
-        neu(.profitfaktor, k.profitfaktor, faktorPunkte)
+        // Nachprüfung 23.12.2026). Ohne Gewinner keine Punkte, auch wenn der Profitfaktor dann als Zahl 0 vorliegt:
+        // Eine eigene Kurve, die schon am ersten Anker Punkte gibt, belohnte sonst 30 Verlierer (dritte Prüfung, D18).
+        func punkte(_ rohwert: Decimal?, _ kurve: [Anker]) -> Decimal {
+            guard k.gewinner > 0 else { return 0 }
+            return rohwert.map { Self.skaliert($0, anker: kurve) } ?? kurve.last?.punkte ?? 0
+        }
+        neu(.payoff, k.payoff, punkte(k.payoff, anker.payoff))
+        neu(.profitfaktor, k.profitfaktor, punkte(k.profitfaktor, anker.profitfaktor))
         let tage = Self.anteilProfitableTage(trades, zeitzone: zeitzone)
         neu(.bestaendigkeit, tage, Self.skaliert(tage, anker: anker.bestaendigkeit))
         if summeGewinne > 0 {
@@ -222,6 +224,21 @@ public struct Leistungsscore: Sendable, Equatable {
     public static func skaliert(_ x: Decimal, _ komponente: Komponente,
                                 richtwerte: Richtwerte = .standard) -> Decimal {
         skaliert(x, anker: (richtwerte.gueltig ? richtwerte : .standard)[komponente])
+    }
+
+    /// Regeltreue für den Score: die Quote der Disziplin-Kurve, wenn es etwas zu messen gibt, also Regeln
+    /// (`Regelpruefung.regelnAktiv`) oder eine Journalbewertung an einem Trade der Kurve. Sonst `nil`: Jeder Trade
+    /// wäre „regeltreu“, der Score zu gut, und die übrigen Gewichte werden neu normiert.
+    ///
+    /// Gefragt werden alle Trades der Kurve, auch die ohne Wechselkurs. Vorher suchten App und Erweiterung die
+    /// Bewertung nur unter den Trades mit Kurs: Stand die einzige Bewertung „nicht regeltreu“ an einem Trade ohne
+    /// Kurs, zählte die Quote seinen Verstoß (30 von 31), der Score aber ließ die Regeltreue weg und kam auf 100
+    /// statt 99 (dritte ChatGPT-Prüfung 23.12.2026, D15).
+    /// - Parameter bewertet: Hat der Trade mit dieser ID im Journal eine Angabe zur Regeltreue, gleich welche?
+    public static func regeltreue(_ disziplin: Disziplin, regelnAktiv: Bool,
+                                  bewertet: (String) -> Bool) -> Decimal? {
+        guard regelnAktiv || disziplin.punkte.contains(where: { bewertet($0.trade) }) else { return nil }
+        return disziplin.quote
     }
 
     static func skaliert(_ x: Decimal, anker: [Anker]) -> Decimal {

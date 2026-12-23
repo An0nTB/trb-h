@@ -59,9 +59,10 @@ extension JournalExport {
         }
     }
 
-    /// Karte zum Setup-Namen aus dem Journal, ohne Rücksicht auf Groß- und Kleinschreibung und Leerzeichen am Rand.
+    /// Karte zum Setup-Namen aus dem Journal, verglichen über `Setup.schluessel`; von zwei Karten gleicher
+    /// Schreibweise die erste der Datei, die die App nach Namen sortiert schreibt (`Setup.geltend`).
     public func playbookkarte(_ setup: String?) -> Playbookkarte? {
-        guard let name = setup?.trimmingCharacters(in: .whitespaces).lowercased(), !name.isEmpty else { return nil }
-        return playbook?.first { $0.name.trimmingCharacters(in: .whitespaces).lowercased() == name }
+        guard let schluessel = setup.map(Setup.schluessel), !schluessel.isEmpty else { return nil }
+        return playbook?.first { Setup.schluessel($0.name) == schluessel }
     }
 }

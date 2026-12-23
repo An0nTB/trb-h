@@ -275,6 +275,24 @@ public struct JournalSicherung: Sendable, Equatable {
     }
 }
 
+extension JournalSicherung {
+    /// Setup-Namen der Sicherung, für die es noch keine Karte gibt: erst die der Liste `setups`, dann die der
+    /// Trades, jeder einmal, ohne Leerraum am Rand. Verglichen über `Setup.schluessel` wie beim Speichern einer
+    /// Karte: „Day“ neben einer Karte „day“ ist keine neue Karte, und „Day“ und „day“ in derselben Datei sind eine.
+    ///
+    /// Vorher verglich der Import die Namen genau und legte „Day“ als zweite Karte an. Sie stand im Playbook vor
+    /// der alten, galt damit auch für deren Trades und nahm ihnen das Standard-Risiko: Ein alter Trade rechnete
+    /// nach dem Import mit dem Plan des Kontos und zeigte 5 R statt 2 R (dritte ChatGPT-Prüfung 23.12.2026, AÜ3).
+    /// Vorschau und Import nehmen dieselbe Liste.
+    /// - Parameter karten: Namen der Karten, die es schon gibt.
+    public func neueSetups(vorhanden karten: [String]) -> [String] {
+        var gesehen = Set(karten.map(Setup.schluessel))
+        return (setups + eintraege.compactMap(\.setup))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && gesehen.insert(Setup.schluessel($0)).inserted }
+    }
+}
+
 public enum JournalSicherungFehler: Error, Equatable, Sendable {
     /// Kein Text oder kein gültiges JSON.
     case keinJSON
