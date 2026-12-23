@@ -9,6 +9,7 @@ extension Trade: Codable {
         case id, symbol, side, lots, openTime, closeTime, openPrice, closePrice
         case stopLoss, takeProfit, commission, swap, profit, taxes, produktart, nurDatum, waehrung
         case geplantesRisiko, basiswert, markterwartung, wertJePunkt, lose, positionsbeginn, splitfaktor
+        case schlussNurDatum
     }
 
     public init(from decoder: any Decoder) throws {
@@ -40,6 +41,8 @@ extension Trade: Codable {
         // Ab Rechenkern 0.36.0; fehlen sie, zählt die Position ab `openTime` und die Stückzahl ohne Split.
         positionsbeginn = try? c.decodeIfPresent(Date.self, forKey: .positionsbeginn)
         splitfaktor = try? c.optionalerBetrag(.splitfaktor)
+        // Ab Rechenkern 0.40.0; fehlt es, gilt der Schluss als so genau wie der Trade (`nurDatum`).
+        schlussNurDatum = try? c.decodeIfPresent(Bool.self, forKey: .schlussNurDatum)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -70,20 +73,24 @@ extension Trade: Codable {
         try c.encodeIfPresent(lose, forKey: .lose)
         try c.encodeIfPresent(positionsbeginn, forKey: .positionsbeginn)
         try c.encodeIfPresent(splitfaktor?.description, forKey: .splitfaktor)
+        try c.encodeIfPresent(schlussNurDatum, forKey: .schlussNurDatum)
     }
 }
 
 /// Stückzahl und Einstand je Stück als Text wie die Beträge des Trades.
 extension Einstiegslos: Codable {
     private enum CodingKeys: String, CodingKey {
-        case zeit, menge, preis
+        case zeit, menge, preis, nurDatum
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         // Der Einstand fehlt in Dateien vor 0.36.0; unlesbar kostet er nur das Feld, nicht den Kauf.
+        // Die Genauigkeit je Kauf steht nur dabei, wo die Regel ohne Angabe nicht stimmt (`Trade.ohneUhrzeit`,
+        // ab 0.40.0).
         self.init(zeit: try c.decode(Date.self, forKey: .zeit), menge: try c.betrag(.menge),
-                  preis: try? c.optionalerBetrag(.preis))
+                  preis: try? c.optionalerBetrag(.preis),
+                  nurDatum: try? c.decodeIfPresent(Bool.self, forKey: .nurDatum))
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -91,6 +98,7 @@ extension Einstiegslos: Codable {
         try c.encode(zeit, forKey: .zeit)
         try c.encode(menge.description, forKey: .menge)
         try c.encodeIfPresent(preis?.description, forKey: .preis)
+        try c.encodeIfPresent(nurDatum, forKey: .nurDatum)
     }
 }
 

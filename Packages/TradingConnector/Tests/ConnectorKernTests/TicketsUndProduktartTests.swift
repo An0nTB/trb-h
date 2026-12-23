@@ -112,7 +112,8 @@ private func export(_ trades: [Trade] = alle, zone: TimeZone = berlin) -> Journa
 
     let westen = export([nurDatum, ortszeit, mitUhrzeit], zone: newYork).mitTageslage()
     let trades = westen.konten[0].trades
-    #expect(trades[0].closeTime == zeit("2025-05-05T12:00:00") && trades[0].openTime == zeit("2025-05-02T12:00:00"))
+    // Beginn des Buchungstags in New York (Sommerzeit, UTC−4); bis Erweiterung 0.33.0 war es 12:00 UTC.
+    #expect(trades[0].closeTime == zeit("2025-05-05T04:00:00") && trades[0].openTime == zeit("2025-05-02T04:00:00"))
     #expect(trades[0].holdingTime == nurDatum.holdingTime)
     #expect(trades[1] == ortszeit && trades[2] == mitUhrzeit)
     // Östlich von UTC bleibt alles wie in der App.
@@ -138,7 +139,7 @@ private func export(_ trades: [Trade] = alle, zone: TimeZone = berlin) -> Journa
         Issue.record("erwartet .geladen")
         return
     }
-    #expect(gelesen.konten.first?.trades.first?.closeTime == zeit("2025-05-05T12:00:00"))
+    #expect(gelesen.konten.first?.trades.first?.closeTime == zeit("2025-05-05T04:00:00"))
 }
 
 @Test func prozessFeedbackErlaubtEmpfehlungenZuWertenNicht() throws {

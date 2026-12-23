@@ -47,12 +47,15 @@ extension Anfrage {
 
 extension JournalExport {
     /// Trades nur mit Datum (Trade Republic, XTB) tragen 00:00 UTC. Westlich von UTC fiele das in der Zeitzone
-    /// des Nutzers auf den Vortag (Befund Doc 36, Doc 40). Dort setzt der Connector sie auf 12:00 UTC desselben
-    /// Datums; das liegt von UTC−11 bis UTC+11 am selben Kalendertag. Östlich von UTC und für Zeiten zur
-    /// Mitternacht in Ortszeit (Scalable) bleibt alles, wie die App es rechnet.
+    /// des Nutzers auf den Vortag (Befund Doc 36, Doc 40). Dort setzt der Connector sie auf den Beginn ihres
+    /// Buchungstags im Kalender des Nutzers: An dieser Stelle rechnet auch der Rechenkern eine solche Buchung
+    /// (`Regelposition`), und sie steht am Tag vor den Trades mit Uhrzeit wie in der App. Bis 0.33.0 war es 12:00
+    /// UTC; die Buchung stand damit mitten im Tag, anders als in der App (ChatGPT-Prüfung 23.12.2026, D9).
+    /// Östlich von UTC und für Zeiten zur Mitternacht in Ortszeit (Scalable) bleibt alles, wie die App es rechnet.
     /// Die Käufe hinter einem Trade und die offenen Positionen nur mit Datum rücken mit: Verkaufter Teil und
-    /// offener Rest einer Position liegen sonst zwölf Stunden auseinander und zählten als zwei Positionen und
-    /// zwei Trades des Tages (ChatGPT-Nachprüfung 23.12.2026, N10).
+    /// offener Rest einer Position liegen sonst Stunden auseinander und zählten als zwei Positionen und zwei
+    /// Trades des Tages (ChatGPT-Nachprüfung 23.12.2026, N10). Gerückt wird nur, was selbst nur ein Datum trägt:
+    /// ein Kauf oder Verkauf mit Uhrzeit bleibt, auch hinter einem Trade mit `nurDatum`.
     func mitTageslage() -> JournalExport {
         let zone = nutzerZeitzone
         var export = self
@@ -66,13 +69,18 @@ extension JournalExport {
     static func tageslage(_ trade: Trade, _ zone: TimeZone) -> Trade {
         guard trade.nurDatum else { return trade }
         var t = trade
-        t.openTime = mittag(trade.openTime, zone)
-        t.closeTime = mittag(trade.closeTime, zone)
+        if trade.schlussOhneUhrzeit { t.closeTime = tagesanfang(trade.closeTime, zone) }
         t.lose = trade.lose?.map { kauf in
+            guard trade.ohneUhrzeit(kauf) else { return kauf }
             var k = kauf
-            k.zeit = mittag(kauf.zeit, zone)
+            k.zeit = tagesanfang(kauf.zeit, zone)
+            // Gerückt steht der Kauf nicht mehr auf Mitternacht UTC: Dass er nur ein Datum trägt, steht jetzt dabei.
+            // Ein echter Kauf zur selben Zeit bleibt so ein zweiter Einstieg (ChatGPT-Prüfung 23.12.2026, D10).
+            if k.zeit != kauf.zeit { k.nurDatum = true }
             return k
         }
+        // Die Eröffnung rückt mit ihrem Kauf: dem ersten in der Reihenfolge der App.
+        if trade.kaufzeiten[0].nurDatum { t.openTime = tagesanfang(trade.openTime, zone) }
         // Der Schlüssel der Position bleibt bei der Zeit aus der App: Der offene Rest trägt ihn fertig gerechnet.
         // Nur wenn die Eröffnung gerückt ist; sonst bleibt der Trade, wie er in der Datei steht.
         if t.openTime != trade.openTime { t.positionsbeginn = trade.positionsbeginn ?? trade.openTime }
@@ -84,13 +92,17 @@ extension JournalExport {
     static func tageslage(_ offen: OffenerTrade, _ zone: TimeZone) -> OffenerTrade {
         guard offen.nurDatum else { return offen }
         var o = offen
-        o.openTime = mittag(offen.openTime, zone)
+        o.openTime = tagesanfang(offen.openTime, zone)
         return o
     }
 
-    private static func mittag(_ zeit: Date, _ zone: TimeZone) -> Date {
+    /// Beginn des Buchungstags im Kalender des Nutzers für eine Buchung auf 00:00 UTC westlich von UTC; sonst die
+    /// Zeit selbst.
+    private static func tagesanfang(_ zeit: Date, _ zone: TimeZone) -> Date {
         let mitternachtUTC = zeit.timeIntervalSince1970.truncatingRemainder(dividingBy: 86_400) == 0
         guard mitternachtUTC, zone.secondsFromGMT(for: zeit) < 0 else { return zeit }
-        return zeit.addingTimeInterval(12 * 3_600)
+        var kalender = Calendar(identifier: .gregorian)
+        kalender.timeZone = zone
+        return Trade.tagesbeginn(zeit, nurDatum: true, kalender: kalender)
     }
 }
