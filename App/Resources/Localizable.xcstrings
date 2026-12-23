@@ -1287,6 +1287,16 @@
         }
       }
     },
+    "%lld ohne Euro-Wert nicht enthalten" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld without a euro value not included"
+          }
+        }
+      }
+    },
     "%lld ohne Kauf" : {
       "localizations" : {
         "en" : {
@@ -4970,6 +4980,46 @@
         }
       }
     },
+    "Dazu %lld Krypto-Trades ohne Los (kein Kauf mit Anschaffungsdatum, etwa ein Short von Hand) mit ihrem Ergebnis." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dazu %lld Krypto-Trade ohne Los (kein Kauf mit Anschaffungsdatum, etwa ein Short von Hand) mit seinem Ergebnis."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dazu %lld Krypto-Trades ohne Los (kein Kauf mit Anschaffungsdatum, etwa ein Short von Hand) mit ihrem Ergebnis."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Plus %lld crypto trade without a lot (no purchase with an acquisition date, such as a manually entered short), counted with its result."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Plus %lld crypto trades without a lot (no purchase with an acquisition date, such as a manually entered short), counted with their result."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Dazu %lld weitere auf der Seite Review-Ziele." : {
       "localizations" : {
         "en" : {
@@ -5249,6 +5299,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The score needs at least %lld trades in the selected period."
+          }
+        }
+      }
+    },
+    "Der Score rechnet in Kontowährung %@, nicht in der Anzeigewährung %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The score is calculated in account currency %1$@, not in the display currency %2$@."
           }
         }
       }
@@ -13338,6 +13398,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lots without euro value, not in the totals"
+          }
+        }
+      }
+    },
+    "Lose: %lld, Trades ohne Los: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lots: %1$lld, trades without a lot: %2$lld"
           }
         }
       }

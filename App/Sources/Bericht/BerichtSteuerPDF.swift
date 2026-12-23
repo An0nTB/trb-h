@@ -17,6 +17,9 @@ struct SteuerAnlage {
     /// und als Los auf Seite 2 unter „Lücken“, zusammengezählt wäre er doppelt.
     var ohneKurs: Int { toepfe.reduce(0) { $0 + $1.ohneEuro } }
 
+    /// Lose und Trades ohne Los hinter der Krypto-Zeile von Seite 1; `nil` ohne Krypto-Zeile aus der Haltefrist.
+    var kryptoherkunft: Kryptoherkunft? { Kryptoherkunft(toepfe: toepfe, lose: krypto?.lose.count) }
+
     static var fusshinweis: String {
         String(localized: "Orientierung, keine Steuerberatung und kein Steuerbescheid.")
     }
@@ -104,8 +107,11 @@ struct SteuerToepfeSeite: View {
                     BerichtHinweis(String(localized: "Diese Trades lauten auf eine fremde Währung, für deren Schlusstag kein EZB-Referenzkurs vorliegt. Nach dem nächsten Kursabruf in der App den Bericht neu erstellen."))
                 }
                 BerichtHinweis(ezbText)
-                if anlage.krypto != nil, anlage.toepfe.contains(where: { $0.topf == .krypto }) {
+                if let herkunft = anlage.kryptoherkunft {
                     BerichtHinweis(String(localized: "Krypto: Summe der Lose von Seite 2, Kauf und Verkauf je zum Kurs des eigenen Tags."))
+                    if let ohneLos = herkunft.ohneLosText {
+                        BerichtHinweis(ohneLos)
+                    }
                 }
                 if let abzug = abzugText {
                     BerichtHinweis(abzug)
@@ -120,19 +126,8 @@ struct SteuerToepfeSeite: View {
     }
 
     private func zusatz(_ summe: Topfsumme) -> String {
-        // Die Krypto-Zeile zählt mit Haltefrist die Lose von Seite 2, nicht die Trades.
-        let ausLosen = summe.topf == .krypto && anlage.krypto != nil
-        let anzahl = ausLosen ? String(localized: "\(summe.anzahl) Lose") : String(localized: "\(summe.anzahl) Trades")
-        var teile = [anzahl,
-                     String(localized: "Gewinne \(Format.geld(summe.gewinne, "EUR"))"),
-                     String(localized: "Verluste \(Format.geld(summe.verluste, "EUR"))")]
-        if summe.topf == .allgemein, summe.davonCFD != 0 {
-            teile.append(String(localized: "davon CFDs \(Format.geld(summe.davonCFD, "EUR"))"))
-        }
-        if summe.ohneEuro > 0 {
-            teile.append(String(localized: "\(summe.ohneEuro) Trades ohne Euro-Wert nicht enthalten"))
-        }
-        return teile.joined(separator: " · ")
+        // Die Krypto-Zeile zählt mit Haltefrist die Lose von Seite 2, dazu die Trades ohne Los.
+        summe.berichtZusatz(krypto: summe.topf == .krypto ? anlage.kryptoherkunft : nil)
     }
 
     private var ezbText: String {

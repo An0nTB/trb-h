@@ -36,6 +36,24 @@ struct Ampelbezug {
         var anzahl: Int
         var grenze: Int
     }
+
+    /// Zählung je Karte mit Grenze, in der Reihenfolge des Playbooks. Gezählt hat der Kern
+    /// (`Tagesstand.tradesJeSetup`): Teilverkäufe einer Position einmal, offene Positionen mit.
+    ///
+    /// Von zwei Altkarten, die sich nur in der Schreibweise unterscheiden, gilt die erste wie in der Prüfung, auch
+    /// wenn sie keine Grenze hat. Vorher fiel eine erste Karte ohne Grenze vor dem Vergleich heraus, und die Lampe
+    /// maß an der Grenze der zweiten, die die Prüfung nie anwendet (ChatGPT-Nachprüfung 23.12.2026, N12).
+    static func setupzaehlung(playbook: [Setup], stand: Regelpruefung.Tagesstand) -> [Setupzaehlung] {
+        var gesehen = Set<String>()
+        var zaehlung: [Setupzaehlung] = []
+        for karte in playbook {
+            let schluessel = Setup.schluessel(karte.name)
+            guard gesehen.insert(schluessel).inserted, let grenze = karte.maxTradesJeTag else { continue }
+            zaehlung.append(Setupzaehlung(setup: karte.name, anzahl: stand.tradesJeSetup[schluessel] ?? 0,
+                                          grenze: grenze))
+        }
+        return zaehlung
+    }
 }
 
 extension Ampellampe {

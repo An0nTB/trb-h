@@ -100,7 +100,8 @@ struct SteuerView: View {
             kryptoKachel(krypto)
             Kachel(titel: "Lücken", wert: String(luecken.anzahl), zusatz: luecken.kurz)
         }
-        ToepfeKarte(toepfe: toepfe, jahr: jahr, kryptoAusLosen: krypto != nil)
+        ToepfeKarte(toepfe: toepfe, jahr: jahr,
+                    kryptoherkunft: Kryptoherkunft(toepfe: toepfe, lose: krypto?.lose.count))
         if let krypto {
             KryptoKarte(jahr: krypto)
         }
@@ -160,6 +161,10 @@ struct Steuerluecken {
         tradesOhneEuro = toepfe.reduce(0) { $0 + $1.ohneEuro }
         if let krypto {
             kryptoOhneEuro = krypto.ohneEuro
+            // Mit der Haltefrist stammt die Krypto-Zeile der Töpfe aus denselben Losen
+            // (`AppModell.topfsummen(jahr:krypto:)`): Ein Los ohne Euro-Wert steht dort schon in `ohneEuro`. Ohne
+            // den Abzug zählte die Kachel eine Kurslücke zweimal (ChatGPT-Nachprüfung 23.12.2026, N16).
+            tradesOhneEuro = max(0, tradesOhneEuro - krypto.ohneEuro)
             ohneAnschaffung = krypto.ohneAnschaffung
             importhinweise = krypto.importhinweise
         }
@@ -210,8 +215,9 @@ struct Steuerluecken {
 struct ToepfeKarte: View {
     let toepfe: [Topfsumme]
     let jahr: Int
-    /// Die Krypto-Zeile stammt aus den Losen der Haltefrist (`AppModell.topfsummen(jahr:krypto:)`).
-    var kryptoAusLosen = false
+    /// Lose und Trades ohne Los hinter der Krypto-Zeile, wenn sie aus der Haltefrist stammt
+    /// (`AppModell.topfsummen(jahr:krypto:)`); sonst `nil`.
+    var kryptoherkunft: Kryptoherkunft?
     @Environment(\.thema) private var thema
 
     var body: some View {
@@ -223,10 +229,15 @@ struct ToepfeKarte: View {
             } else {
                 tabelle
             }
-            if kryptoAusLosen, toepfe.contains(where: { $0.topf == .krypto }) {
+            if let kryptoherkunft {
                 Text("Krypto: Summen und Anzahl aus den Losen der Haltefrist, Kauf und Verkauf je zum Kurs des eigenen Tags.")
                     .font(Schrift.beschriftung)
                     .foregroundStyle(thema.textSchwach)
+                if let ohneLos = kryptoherkunft.ohneLosText {
+                    Text(verbatim: ohneLos)
+                        .font(Schrift.beschriftung)
+                        .foregroundStyle(thema.textSchwach)
+                }
             }
             Text("Ergebnis je Trade = Kursergebnis + Kommission + Swap, ohne abgeführte Steuern; Verkaufsjahr nach deutscher Zeit. Seit dem Jahressteuergesetz 2024 gibt es keinen eigenen Topf für Termingeschäfte (BMF-Schreiben 14.05.2025). Aktienverluste sind nur mit Aktiengewinnen verrechenbar (§ 20 Abs. 6 Satz 4 EStG, BVerfG 2 BvL 3/21 anhängig).")
                 .font(Schrift.beschriftung)

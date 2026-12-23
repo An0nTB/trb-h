@@ -40,9 +40,7 @@ struct ScoreNetzKarte: View {
     @State private var richtwerteZeigen = false
 
     var body: some View {
-        let score = Leistungsscore(trades: modell.angeglicheneTrades, zeitzone: modell.zeitzone,
-                                   regeltreue: Auswertungsquelle.regeltreue(modell),
-                                   richtwerte: modell.scoreRichtwerte)
+        let score = modell.leistungsscore
         Karte("Score") {
             if let score {
                 ViewThatFits(in: .horizontal) {
@@ -61,6 +59,11 @@ struct ScoreNetzKarte: View {
                     .foregroundStyle(thema.textSchwach)
             }
             Erklaerung(String(localized: "0 bis 100 aus Trefferquote, Gewinn-Verlust-Verhältnis, Profitfaktor, Beständigkeit (Anteil Tage im Plus), Drawdown im Verhältnis zu den Gewinnen und Regeltreue. Der Score beschreibt die Vergangenheit."))
+            if let hinweis = modell.scoreWaehrungshinweis {
+                Text(verbatim: hinweis)
+                    .font(Schrift.beschriftung)
+                    .foregroundStyle(thema.textSchwach)
+            }
             richtwerteZeile
         }
         .sheet(isPresented: $richtwerteZeigen) { ScoreRichtwerteBlatt() }

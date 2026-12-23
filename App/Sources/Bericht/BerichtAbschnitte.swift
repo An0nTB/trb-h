@@ -246,6 +246,12 @@ struct BerichtSteuer: View {
                 BerichtHinweis(zusatz(summe))
             }
             BerichtHinweis(ezbText)
+            if kryptoherkunft != nil {
+                BerichtHinweis(String(localized: "Krypto: Summen und Anzahl aus den Losen der Haltefrist, Kauf und Verkauf je zum Kurs des eigenen Tags."))
+            }
+            if let ohneLos = kryptoherkunft?.ohneLosText {
+                BerichtHinweis(ohneLos)
+            }
             if let abzug = abzugText {
                 BerichtHinweis(abzug)
             }
@@ -262,17 +268,13 @@ struct BerichtSteuer: View {
         summe.unbewertet ? "–" : String(localized: "Saldo \(Format.geld(summe.saldo, "EUR"))")
     }
 
+    /// Lose hinter der Krypto-Zeile, wenn sie wie auf der Steuerseite aus der Haltefrist stammt (`AppModell.bericht`).
+    private var kryptoherkunft: Kryptoherkunft? {
+        Kryptoherkunft(toepfe: bericht.steuerBisEnde, lose: kontext.kryptoLose)
+    }
+
     private func zusatz(_ summe: Topfsumme) -> String {
-        var teile = [String(localized: "\(summe.anzahl) Trades"),
-                     String(localized: "Gewinne \(Format.geld(summe.gewinne, "EUR"))"),
-                     String(localized: "Verluste \(Format.geld(summe.verluste, "EUR"))")]
-        if summe.topf == .allgemein, summe.davonCFD != 0 {
-            teile.append(String(localized: "davon CFDs \(Format.geld(summe.davonCFD, "EUR"))"))
-        }
-        if summe.ohneEuro > 0 {
-            teile.append(String(localized: "\(summe.ohneEuro) Trades ohne Euro-Wert nicht enthalten"))
-        }
-        return teile.joined(separator: " · ")
+        summe.berichtZusatz(krypto: summe.topf == .krypto ? kryptoherkunft : nil)
     }
 
     /// Fremdwährung zum EZB-Referenzkurs am Schlusstag (Näherung, Doc 32); ohne Kurse bleiben solche Trades Lücke.
