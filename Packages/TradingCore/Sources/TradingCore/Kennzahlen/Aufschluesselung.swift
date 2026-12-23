@@ -83,7 +83,7 @@ extension Kennzahlen {
                 guard !trades[i].nurDatum else { ergebnis[i] = Gruppe.ohneUhrzeit; continue }
                 // Teilverkäufe einer Position tragen dieselbe Nummer.
                 let tag = kalender.startOfDay(for: trades[i].openTime)
-                let schluessel = trades[i].positionsschluessel
+                let schluessel = trades[i].einstiegsschluessel
                 if !eroeffnungen[tag, default: []].contains(schluessel) { eroeffnungen[tag, default: []].append(schluessel) }
                 ergebnis[i] = String(eroeffnungen[tag]!.firstIndex(of: schluessel)! + 1)
             }

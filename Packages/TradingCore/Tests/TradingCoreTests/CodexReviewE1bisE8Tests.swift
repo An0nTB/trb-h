@@ -31,7 +31,7 @@ private func verkauf(_ id: String, _ iso: String, menge: Decimal, preis: Decimal
     // 10 SAP gekauft, 4 am Folgetag verkauft: Der verkaufte Teil und der offene Rest sind eine Position.
     let bildung = Positionsbildung.bilde([kauf("K1", "2026-10-15T08:00:00Z", menge: 10, preis: 100),
                                           verkauf("S1", "2026-10-16T08:00:00Z", menge: 4, preis: 105)])
-    let offen = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offen, hand: [], geschlossen: [], geplant: { _ in nil })
+    let offen = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offeneKaeufe, hand: [], geschlossen: [], geplant: { _ in nil })
     #expect(offen.count == 1)
     let regeln = Handelsregeln(maxOffenePositionen: 1)
     #expect(Regelpruefung.pruefe(bildung.trades, regeln: regeln, zeitzone: berlin, offene: offen,
@@ -45,7 +45,7 @@ private func verkauf(_ id: String, _ iso: String, menge: Decimal, preis: Decimal
 @Test func offenesRisikoEinerTeilsVerkauftenPositionZaehltEinmal() {
     let bildung = Positionsbildung.bilde([kauf("K1", "2026-10-15T08:00:00Z", menge: 10, preis: 100),
                                           verkauf("S1", "2026-10-16T08:00:00Z", menge: 4, preis: 105)])
-    let offen = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offen, hand: [], geschlossen: [],
+    let offen = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offeneKaeufe, hand: [], geschlossen: [],
                                     geplant: { _ in 30 })
     // Ohne Zusammenführen zählten verkaufter Teil und Rest einander: 30 + 30 über der Grenze von 40.
     // Seit 0.31.0 gilt das geplante Risiko je Position, nicht je Ticket (ChatGPT-Gegenprüfung 22.12.2026,
@@ -57,7 +57,7 @@ private func verkauf(_ id: String, _ iso: String, menge: Decimal, preis: Decimal
                                  jetzt: zeit("2026-10-17T08:00:00Z")).isEmpty)
     #expect(Regelpruefung.pruefe(trades, regeln: Handelsregeln(maxOffenesRisiko: 25), zeitzone: berlin, offene: offen,
                                  jetzt: zeit("2026-10-17T08:00:00Z")).filter { $0.art == .offenesRisiko }.count == 2)
-    let ohneGeplant = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offen, hand: [], geschlossen: [],
+    let ohneGeplant = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offeneKaeufe, hand: [], geschlossen: [],
                                           geplant: { _ in nil })
     #expect(Regelpruefung.pruefe(bildung.trades, regeln: regeln, zeitzone: berlin, offene: ohneGeplant,
                                  jetzt: zeit("2026-10-17T08:00:00Z")).isEmpty)

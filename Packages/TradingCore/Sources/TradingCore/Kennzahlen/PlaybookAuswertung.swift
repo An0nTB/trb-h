@@ -25,7 +25,8 @@ public struct PlaybookAuswertung: Sendable, Equatable {
         public var genugDaten: Bool { erfuellt.genugDaten && nichtErfuellt.genugDaten }
     }
 
-    /// Je Setup aus dem Playbook, in der Reihenfolge des Playbooks. Setups ohne Trades erscheinen mit 0.
+    /// Je Setup aus dem Playbook, in der Reihenfolge des Playbooks. Setups ohne Trades erscheinen mit 0, ebenso
+    /// eine zweite Karte gleicher Schreibweise (Altbestand): Ihre Trades gehören der ersten wie in der Regelprüfung.
     public var setups: [JeSetup]
     /// Je Kriterium, nach Betrag des Effekts absteigend; ohne Effekt am Ende.
     public var kriterien: [JeKriterium]
@@ -45,8 +46,13 @@ public struct PlaybookAuswertung: Sendable, Equatable {
 
         var jeSetup: [JeSetup] = []
         var jeKriterium: [JeKriterium] = []
+        var vergeben: Set<String> = []
         for karte in playbook {
-            let eigene = mitSetup.filter { Setup.schluessel(checklisten[$0.id]!.setup) == Setup.schluessel(karte.name) }
+            // Zwei Altkarten, die sich nur in Groß- und Kleinschreibung unterscheiden: Die Trades zählen einmal, bei
+            // der ersten Karte des Playbooks (ChatGPT-Nachprüfung 23.12.2026, N12).
+            let schluessel = Setup.schluessel(karte.name)
+            let erste = vergeben.insert(schluessel).inserted
+            let eigene = erste ? mitSetup.filter { Setup.schluessel(checklisten[$0.id]!.setup) == schluessel } : []
             let ids = Set(karte.kriterien.map(\.id))
             let voll = eigene.filter { ids.isSubset(of: checklisten[$0.id]!.erfuellt) }
             let rest = eigene.filter { !ids.isSubset(of: checklisten[$0.id]!.erfuellt) }

@@ -183,12 +183,13 @@ public struct Leistungsscore: Sendable, Equatable {
         }
         let treffer = k.trefferquote ?? 0
         neu(.trefferquote, treffer, Self.skaliert(treffer, anker: anker.trefferquote))
-        // Ohne Verlierer sind Payoff und Profitfaktor unendlich: volle Punkte, wenn es Gewinner gibt; ohne
-        // Gewinner keine Punkte.
-        let ohneWert: Decimal = k.gewinner > 0 && k.verlierer == 0 ? 100 : 0
-        let payoffPunkte = k.payoff.map { Self.skaliert($0, anker: anker.payoff) } ?? ohneWert
+        // Ohne Verlierer sind Payoff und Profitfaktor unendlich. Mit Gewinnern liegt der Rohwert dann über jedem
+        // Anker und zählt wie außerhalb gekappt: die Punkte des letzten Ankers, bei der Vorgabe 100 (ChatGPT-
+        // Nachprüfung 23.12.2026). Ohne Gewinner keine Punkte.
+        func ohneWert(_ kurve: [Anker]) -> Decimal { k.gewinner > 0 && k.verlierer == 0 ? kurve.last?.punkte ?? 0 : 0 }
+        let payoffPunkte = k.payoff.map { Self.skaliert($0, anker: anker.payoff) } ?? ohneWert(anker.payoff)
         neu(.payoff, k.payoff, payoffPunkte)
-        let faktorPunkte = k.profitfaktor.map { Self.skaliert($0, anker: anker.profitfaktor) } ?? ohneWert
+        let faktorPunkte = k.profitfaktor.map { Self.skaliert($0, anker: anker.profitfaktor) } ?? ohneWert(anker.profitfaktor)
         neu(.profitfaktor, k.profitfaktor, faktorPunkte)
         let tage = Self.anteilProfitableTage(trades, zeitzone: zeitzone)
         neu(.bestaendigkeit, tage, Self.skaliert(tage, anker: anker.bestaendigkeit))
@@ -216,10 +217,11 @@ public struct Leistungsscore: Sendable, Equatable {
         self.richtwerte = anker
     }
 
-    /// Stückweise linear zwischen den Ankern der Komponente, außerhalb gekappt.
+    /// Stückweise linear zwischen den Ankern der Komponente, außerhalb gekappt. Wie der Score selbst: Sind die
+    /// Richtwerte nicht als Ganzes `gueltig`, gilt für jede Komponente die Vorgabe (ChatGPT-Nachprüfung 23.12.2026, N23).
     public static func skaliert(_ x: Decimal, _ komponente: Komponente,
                                 richtwerte: Richtwerte = .standard) -> Decimal {
-        skaliert(x, anker: richtwerte[komponente])
+        skaliert(x, anker: (richtwerte.gueltig ? richtwerte : .standard)[komponente])
     }
 
     static func skaliert(_ x: Decimal, anker: [Anker]) -> Decimal {

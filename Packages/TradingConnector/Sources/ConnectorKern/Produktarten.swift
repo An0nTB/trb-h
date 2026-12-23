@@ -50,11 +50,15 @@ extension JournalExport {
     /// des Nutzers auf den Vortag (Befund Doc 36, Doc 40). Dort setzt der Connector sie auf 12:00 UTC desselben
     /// Datums; das liegt von UTC−11 bis UTC+11 am selben Kalendertag. Östlich von UTC und für Zeiten zur
     /// Mitternacht in Ortszeit (Scalable) bleibt alles, wie die App es rechnet.
+    /// Die Käufe hinter einem Trade und die offenen Positionen nur mit Datum rücken mit: Verkaufter Teil und
+    /// offener Rest einer Position liegen sonst zwölf Stunden auseinander und zählten als zwei Positionen und
+    /// zwei Trades des Tages (ChatGPT-Nachprüfung 23.12.2026, N10).
     func mitTageslage() -> JournalExport {
         let zone = nutzerZeitzone
         var export = self
         for i in export.konten.indices {
             export.konten[i].trades = export.konten[i].trades.map { Self.tageslage($0, zone) }
+            export.konten[i].offen = export.konten[i].offen?.map { Self.tageslage($0, zone) }
         }
         return export
     }
@@ -64,7 +68,24 @@ extension JournalExport {
         var t = trade
         t.openTime = mittag(trade.openTime, zone)
         t.closeTime = mittag(trade.closeTime, zone)
+        t.lose = trade.lose?.map { kauf in
+            var k = kauf
+            k.zeit = mittag(kauf.zeit, zone)
+            return k
+        }
+        // Der Schlüssel der Position bleibt bei der Zeit aus der App: Der offene Rest trägt ihn fertig gerechnet.
+        // Nur wenn die Eröffnung gerückt ist; sonst bleibt der Trade, wie er in der Datei steht.
+        if t.openTime != trade.openTime { t.positionsbeginn = trade.positionsbeginn ?? trade.openTime }
         return t
+    }
+
+    /// Offene Position nur mit Datum: Eröffnung wie bei den Trades; ihr Positionsschlüssel bleibt, wie die App ihn
+    /// schrieb.
+    static func tageslage(_ offen: OffenerTrade, _ zone: TimeZone) -> OffenerTrade {
+        guard offen.nurDatum else { return offen }
+        var o = offen
+        o.openTime = mittag(offen.openTime, zone)
+        return o
     }
 
     private static func mittag(_ zeit: Date, _ zone: TimeZone) -> Date {

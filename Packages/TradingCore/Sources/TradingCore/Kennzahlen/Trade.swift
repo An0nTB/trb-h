@@ -44,10 +44,19 @@ public struct Trade: Sendable, Equatable, Identifiable {
     public var richtung: Side { markterwartung ?? side }
     /// Käufe hinter diesem Trade nach Kaufzeit, wenn er aus Ausführungen gebildet wurde (`Positionsbildung`);
     /// `nil` bei Tickets eines Brokers und bei Hand-Trades. `openTime` ist der früheste Kauf; ein Nachkauf zählt
-    /// beim offenen Risiko erst ab seinem Kauf (ChatGPT-Gegenprüfung 22.12.2026, Befund 09). Kein init-Parameter.
+    /// beim offenen Risiko erst ab seinem Kauf (ChatGPT-Gegenprüfung 22.12.2026, Befund 09) und ist für die
+    /// Regelprüfung ein eigener Einstieg (ChatGPT-Nachprüfung 23.12.2026, N7; Doc 02 Nr. 80). Kein init-Parameter.
     /// Leer heißt: Die Käufe sind nicht bekannt (im Export unlesbar, oder die Datei stammt von einer App vor
     /// 0.31.0 und nennt die Herkunft nicht). Die Position zählt dann ohne Einstiegskurs wie vor 0.31.0.
     public var lose: [Einstiegslos]?
+    /// Beginn der Position, zu der der Trade gehört, wenn er nicht `openTime` ist: bei Trades aus Ausführungen der
+    /// erste Kauf, seit dem der Bestand nie leer war. Nachkäufe und alle Verkäufe bis zum leeren Bestand gehören so
+    /// zu einer Position (ChatGPT-Nachprüfung 23.12.2026, N2). `nil` heißt `openTime`: Tickets, Hand-Trades,
+    /// Positionen ohne Nachkauf und Dateien einer App vor 0.36.0. Nur für `positionsschluessel`; kein init-Parameter.
+    public var positionsbeginn: Date?
+    /// Faktor der Splits nach diesem Verkauf, solange die Position noch gehalten wurde: `lots` mal diesem Faktor
+    /// sind die Stücke des Trades in der Zählung des offenen Rests (N6). `nil` heißt 1. Kein init-Parameter.
+    public var splitfaktor: Decimal?
 
     public init(id: String, symbol: String, side: Side, lots: Decimal, openTime: Date, closeTime: Date,
                 openPrice: Decimal, closePrice: Decimal, stopLoss: Decimal? = nil, takeProfit: Decimal? = nil,
@@ -100,16 +109,23 @@ public struct Trade: Sendable, Equatable, Identifiable {
         netProfit > 0 ? .win : (netProfit < 0 ? .loss : .breakeven)
     }
 
-    /// Gleiche Eröffnung (Symbol, Richtung, Eröffnungszeit): Teilverkäufe einer Position ergeben mehrere
-    /// Trades mit diesem Schlüssel und zählen für „Trades je Tag“ als einer. Ohne Uhrzeit fallen zwei
-    /// getrennte Käufe desselben Werts am selben Tag zusammen (Näherung).
+    /// Gleiche Position (Symbol, Richtung, Beginn): Teilverkäufe einer Position ergeben mehrere Trades mit diesem
+    /// Schlüssel. Bei Trades aus Ausführungen ist der Beginn der erste Kauf der durchgehend gehaltenen Position
+    /// (`positionsbeginn`), sonst die Eröffnung. Ohne Uhrzeit fallen zwei getrennte Positionen desselben Werts am
+    /// selben Tag zusammen (Näherung).
     /// Tickets eines Brokers und Hand-Trades tragen dazu den Einstiegskurs: Eine Teilschließung behält ihn, zwei
     /// eigene Tickets zur selben Sekunde mit anderem Kurs sind zwei Positionen (ChatGPT-Gegenprüfung 22.12.2026,
     /// Befund 10). Trades aus Ausführungen (`lose`) nicht, ihr Einstiegskurs ist ein Durchschnitt je Verkauf.
     var positionsschluessel: String {
-        Self.positionsschluessel(symbol: symbol, side: side, openTime: openTime,
+        Self.positionsschluessel(symbol: symbol, side: side, openTime: positionsbeginn ?? openTime,
                                  einstiegskurs: lose == nil ? openPrice : nil)
     }
+
+    /// Erster Einstieg des Trades: seine Position und seine Eröffnung. Teilverkäufe desselben Kaufs tragen denselben
+    /// Schlüssel, ein Nachkauf, der für sich verkauft wird, einen eigenen. Danach zählen die Auswertungen der Trades
+    /// je Tag (Überhandeln, Trade-Nummer am Tag) wie vor 0.36.0: je Eröffnung, nicht je durchgehend gehaltener
+    /// Position.
+    var einstiegsschluessel: String { Regelpruefung.Einstieg.schluessel(positionsschluessel, openTime) }
 
     static func positionsschluessel(symbol: String, side: Side, openTime: Date,
                                     einstiegskurs: Decimal? = nil) -> String {
@@ -147,11 +163,13 @@ public struct Trade: Sendable, Equatable, Identifiable {
         sicherGeschlossen(vor: t.openTime, nurDatum: t.nurDatum, id: t.id, kalender: kalender)
     }
 
-    /// Wie oben für einen Einstieg, der kein geschlossener Trade ist (offene Position).
+    /// Wie oben für einen Einstieg, der kein geschlossener Trade ist (offene Position, Nachkauf). Schluss und
+    /// Einstieg zur selben Sekunde sind nicht sicher nacheinander: Die Reihenfolge innerhalb der Sekunde ist
+    /// unbekannt (ChatGPT-Nachprüfung 23.12.2026, N8).
     func sicherGeschlossen(vor zeit: Date, nurDatum einstiegNurDatum: Bool, id einstieg: String,
                            kalender: Calendar) -> Bool {
         guard id != einstieg else { return false }
-        guard nurDatum || einstiegNurDatum else { return closeTime <= zeit }
+        guard nurDatum || einstiegNurDatum else { return closeTime < zeit }
         // Nur die Tage vergleichen: Eine Buchung nur mit Datum steht auf 00:00 UTC und läge westlich von UTC nach
         // der Uhrzeit vor einem Schluss am Vorabend.
         return schlusstag(kalender) < Self.tagesbeginn(zeit, nurDatum: einstiegNurDatum, kalender: kalender)
@@ -190,10 +208,15 @@ public struct Trade: Sendable, Equatable, Identifiable {
 public struct Einstiegslos: Sendable, Equatable {
     public var zeit: Date
     public var menge: Decimal
+    /// Einstand je Stück dieses Kaufs in der Währung des Trades. Damit trägt jeder Kauf beim Risiko aus dem Stop
+    /// seinen eigenen Abstand (ChatGPT-Nachprüfung 23.12.2026, N5). `nil` in Dateien einer App vor 0.36.0; dann
+    /// verteilt sich das Risiko nach Stückzahl.
+    public var preis: Decimal?
 
-    public init(zeit: Date, menge: Decimal) {
+    public init(zeit: Date, menge: Decimal, preis: Decimal? = nil) {
         self.zeit = zeit
         self.menge = menge
+        self.preis = preis
     }
 }
 

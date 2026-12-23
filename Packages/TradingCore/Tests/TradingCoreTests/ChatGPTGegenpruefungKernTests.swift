@@ -101,7 +101,7 @@ private func mitStop(_ trades: [Trade], _ stop: Decimal) -> [Trade] {
 @Test func offenerRestEinesTeilverkaufsIstKeinZweiterTradeDesTages() {
     let bildung = Positionsbildung.bilde([kauf("K1", "2026-10-15T08:00:00Z", menge: 10, preis: 100),
                                           verkauf("S1", "2026-10-15T09:00:00Z", menge: 4, preis: 105)])
-    let offen = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offen, hand: [], geschlossen: [], geplant: { _ in nil })
+    let offen = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offeneKaeufe, hand: [], geschlossen: [], geplant: { _ in nil })
     let regeln = Handelsregeln(maxTradesJeTag: 1)
     let jetzt = zeit("2026-10-15T12:00:00Z")
     #expect(Regelpruefung.pruefe(bildung.trades, regeln: regeln, zeitzone: berlin, offene: offen, jetzt: jetzt).isEmpty)
@@ -133,7 +133,7 @@ private func mitStop(_ trades: [Trade], _ stop: Decimal) -> [Trade] {
                                           verkauf("S1", "2026-10-16T08:00:00Z", menge: 3, preis: 105),
                                           verkauf("S2", "2026-10-19T08:00:00Z", menge: 3, preis: 106)])
     let trades = bildung.trades.map { $0.mitGeplantemRisiko(10) }
-    let offen = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offen, hand: [], geschlossen: [], geplant: { _ in 10 })
+    let offen = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offeneKaeufe, hand: [], geschlossen: [], geplant: { _ in 10 })
     let regeln = Handelsregeln(maxOffenesRisiko: 15)
     let jetzt = zeit("2026-10-20T08:00:00Z")
     #expect(Regelpruefung.pruefe(trades, regeln: regeln, zeitzone: berlin, offene: offen, jetzt: jetzt).isEmpty)
@@ -254,13 +254,14 @@ private func mitStop(_ trades: [Trade], _ stop: Decimal) -> [Trade] {
                                           kauf("K2", "2026-10-15T09:00:00Z", menge: 2, preis: 100),
                                           verkauf("S1", "2026-10-15T10:00:00Z", menge: 2, preis: 110)])
     let trade = try #require(bildung.trades.first)
-    #expect(trade.lose == [Einstiegslos(zeit: zeit("2026-10-15T07:00:00Z"), menge: 1),
-                           Einstiegslos(zeit: zeit("2026-10-15T09:00:00Z"), menge: 1)])
+    // Seit 0.36.0 mit dem Einstand je Stück des Kaufs (ChatGPT-Nachprüfung 23.12.2026, N5).
+    #expect(trade.lose == [Einstiegslos(zeit: zeit("2026-10-15T07:00:00Z"), menge: 1, preis: 100),
+                           Einstiegslos(zeit: zeit("2026-10-15T09:00:00Z"), menge: 1, preis: 100)])
     #expect(trade.wertJePunkt == 2)
     let gelesen = try JSONDecoder().decode(Trade.self, from: try JSONEncoder().encode(trade))
     #expect(gelesen == trade)
 
-    let offen = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offen, hand: [], geschlossen: [], geplant: { _ in 10 })
+    let offen = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offeneKaeufe, hand: [], geschlossen: [], geplant: { _ in 10 })
     #expect(offen.map(\.menge) == [1] && offen.map(\.risikoAngenommen) == [true])
     #expect(try JSONDecoder().decode([OffenerTrade].self, from: try JSONEncoder().encode(offen)) == offen)
     // Export vor 0.31.0: ohne Stückzahl und ohne Kennzeichen; ein Ticket ohne `lose` ist kein Trade aus Ausführungen.

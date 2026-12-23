@@ -244,7 +244,7 @@ extension Tiefenanalyse {
         var punkte: [Tagespunkt] = []
         for tag in jeTag.keys.sorted() {
             let teil = jeTag[tag] ?? []
-            let positionen = Set(teil.map(\.positionsschluessel)).count
+            let positionen = Set(teil.map(\.einstiegsschluessel)).count
             let netto: Decimal = teil.map(\.netProfit).reduce(0, +)
             punkte.append(Tagespunkt(tag: tag, trades: positionen, netto: netto, tradeIDs: teil.map(\.id)))
         }
