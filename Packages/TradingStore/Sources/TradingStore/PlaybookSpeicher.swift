@@ -79,9 +79,10 @@ extension Journal {
     /// Legt eine Karte an (`id` ist `nil`) oder ersetzt die gespeicherte mit dieser `id` samt Kriterien.
     /// Gibt die Karte so zurück, wie sie gespeichert ist.
     ///
-    /// Ein neuer Name wird auch in die Journaleinträge mit dem alten Namen übernommen, damit Trades
-    /// beim Umbenennen nicht ihre Karte verlieren. Abgelehnt werden: leerer oder schon vergebener Name,
-    /// leere oder doppelte Kriterien-Kennung, leerer Kriterientext, eine `id`, die es nicht gibt.
+    /// Ein neuer Name wird auch in die Journaleinträge und verpassten Trades der Karte übernommen
+    /// (`uebernimmNamen`), damit Trades beim Umbenennen nicht ihre Karte verlieren. Abgelehnt werden: leerer
+    /// oder schon vergebener Name, leere oder doppelte Kriterien-Kennung, leerer Kriterientext, eine `id`, die
+    /// es nicht gibt.
     @discardableResult
     public func speichereSetup(_ setup: Setup) throws -> Setup {
         let name = setup.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -106,26 +107,31 @@ extension Journal {
             throw SpeicherFehler.ungueltigerWert("Prüfung nach Trades in „\(name)“ muss größer als 0 sein")
         }
         return try schreibe { db in
-            if let andere = try SetupZeile.filter(Column("name") == name).fetchOne(db), andere.id != setup.id {
+            // In der Reihenfolge des Playbooks (`playbook()`), Stand vor dem Speichern.
+            let alle = try SetupZeile.order(Column("name")).fetchAll(db)
+            let andere = alle.filter { $0.id != setup.id }
+            if andere.contains(where: { $0.name == name }) {
                 throw SpeicherFehler.ungueltigerWert("Setup „\(name)“ gibt es schon")
             }
             // Regelprüfung und Kill-Kriterium vergleichen Setup-Namen ohne Groß- und Kleinschreibung
             // (`Setup.schluessel`); „Day“ und „day“ wären dort dieselbe Karte (ChatGPT-Gegenprüfung, Befund 23).
+            // Zwei solche Karten aus der Zeit davor bleiben änderbar, solange der Name bei seinem Schlüssel
+            // bleibt: Die Dublette gab es schon, sie entsteht nicht neu (ChatGPT-Nachprüfung ab29cd3, N21).
             let schluessel = Setup.schluessel(name)
-            if let gleich = try SetupZeile.fetchAll(db)
-                .first(where: { $0.id != setup.id && Setup.schluessel($0.name) == schluessel }) {
+            let bisher = setup.id.flatMap { id in alle.first { $0.id == id } }
+            let schluesselBleibt = bisher.map { Setup.schluessel($0.name) == schluessel } ?? false
+            if !schluesselBleibt, let gleich = andere.first(where: { Setup.schluessel($0.name) == schluessel }) {
                 throw SpeicherFehler.ungueltigerWert(
                     "Setup „\(gleich.name)“ gibt es schon (Groß- und Kleinschreibung zählt nicht)")
             }
             var zeile = SetupZeile(setup)
             if let id = setup.id {
-                guard let alt = try SetupZeile.fetchOne(db, key: id) else {
+                guard let alt = bisher else {
                     throw SpeicherFehler.ungueltigerWert("Setup \(id) gibt es nicht")
                 }
                 try zeile.update(db)
                 if alt.name != name {
-                    try Journaleintrag.filter(Column("setup") == alt.name)
-                        .updateAll(db, Column("setup").set(to: name))
+                    try Self.uebernimmNamen(db, von: alt, nach: name, alle: alle)
                 }
                 try KriteriumZeile.filter(Column("setupId") == id).deleteAll(db)
             } else {
@@ -140,6 +146,28 @@ extension Journal {
                 throw SpeicherFehler.ungueltigerWert("Setup wurde nicht gespeichert")
             }
             return try gespeichert.modell(setup.kriterien)
+        }
+    }
+
+    /// Schreibt den neuen Namen einer Karte in die Journaleinträge und verpassten Trades, die zu ihr gehören.
+    /// Genau wie der alte Name geschrieben: immer. Anders geschrieben („day“ oder „day “ zur Karte „Day“,
+    /// verglichen über `Setup.schluessel`): wenn die Karte für diese Schreibweise gilt, also keine andere Karte
+    /// genau so heißt und sie unter Karten gleicher Schreibweise (Altbestand) die erste des Playbooks ist. Ohne
+    /// das behielte der Trade den alten Namen und verlöre mit der Karte ihr Standard-Risiko und ihre Grenzen
+    /// (ChatGPT-Nachprüfung ab29cd3, N13). `alle`: die Karten vor dem Umbenennen in Playbook-Reihenfolge.
+    private static func uebernimmNamen(_ db: Database, von alt: SetupZeile, nach neu: String,
+                                       alle: [SetupZeile]) throws {
+        let schluessel = Setup.schluessel(alt.name)
+        let gleiche = alle.filter { Setup.schluessel($0.name) == schluessel }
+        let istErste = gleiche.first?.id == alt.id
+        let andereNamen = Set(gleiche.filter { $0.id != alt.id }.map(\.name))
+        for tabelle in [Journaleintrag.databaseTableName, VerpasstZeile.databaseTableName] {
+            let schreibweisen = try String.fetchAll(
+                db, sql: "SELECT DISTINCT setup FROM \(tabelle) WHERE setup IS NOT NULL")
+            for geschrieben in schreibweisen where Setup.schluessel(geschrieben) == schluessel {
+                guard geschrieben == alt.name || (istErste && !andereNamen.contains(geschrieben)) else { continue }
+                try db.execute(sql: "UPDATE \(tabelle) SET setup = ? WHERE setup = ?", arguments: [neu, geschrieben])
+            }
         }
     }
 

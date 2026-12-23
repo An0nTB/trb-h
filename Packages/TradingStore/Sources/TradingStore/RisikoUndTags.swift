@@ -35,13 +35,17 @@ public struct Risikoquellen: Sendable, Equatable {
     public var setupJeTicket: [String: String]
     /// Risiko-Angabe je Ticket aus dem Journal.
     public var tradeJeTicket: [String: Decimal]
+    /// Namen aller Setup-Karten in der Reihenfolge des Playbooks (nach Namen), auch der Karten ohne Standard-Risiko.
+    /// Danach richtet sich, welche Karte bei gleicher Schreibweise gilt; leer, wenn von Hand gebaut.
+    public var karten: [String]
 
     public init(konto: Decimal? = nil, setups: [String: Decimal] = [:], setupJeTicket: [String: String] = [:],
-                tradeJeTicket: [String: Decimal] = [:]) {
+                tradeJeTicket: [String: Decimal] = [:], karten: [String] = []) {
         self.konto = konto
         self.setups = setups
         self.setupJeTicket = setupJeTicket
         self.tradeJeTicket = tradeJeTicket
+        self.karten = karten
     }
 
     /// Wirksames Risiko des Trades: Angabe am Trade, sonst Standard seines Setups, sonst des Kontos.
@@ -56,10 +60,15 @@ public struct Risikoquellen: Sendable, Equatable {
 
     /// Standard-Risiko der Karte zum Setup-Namen aus dem Journal. Verglichen über `Setup.schluessel` wie in
     /// Regelprüfung und Kill-Kriterium, damit „ausbruch “ zur Karte „Ausbruch“ gehört (ChatGPT-Review bd63baa, 2).
+    ///
+    /// Zwei Karten gleicher Schreibweise (Altbestand von vor 0.34.0, „Day“ und „day“): Es gilt die erste des
+    /// Playbooks, dieselbe wie in der Regelprüfung, auch für einen Eintrag, der genau wie die zweite geschrieben
+    /// ist. Hat sie kein Standard-Risiko, ist das Ergebnis `nil` und es gilt das des Kontos, nicht das der zweiten
+    /// Karte (ChatGPT-Nachprüfung ab29cd3, N12).
     public func standardRisiko(setup: String) -> Decimal? {
-        if let betrag = setups[setup] { return betrag }
         let schluessel = Setup.schluessel(setup)
-        // Sortiert, damit bei zwei Karten mit gleichem Schlüssel immer dieselbe gilt.
+        if let karte = karten.first(where: { Setup.schluessel($0) == schluessel }) { return setups[karte] }
+        // Ohne Kartenliste: sortiert, damit bei zwei Karten mit gleichem Schlüssel immer dieselbe gilt.
         return setups.sorted { $0.key < $1.key }.first { Setup.schluessel($0.key) == schluessel }?.value
     }
 }
@@ -131,10 +140,14 @@ extension Journal {
     public func risikoquellen(konto: Konto) throws -> Risikoquellen {
         let kontoRisiko = try standardRisiko(konto: konto)
         let setups = try standardRisikoJeSetup()
+        // Dieselbe Reihenfolge wie `playbook()`.
+        let karten = try lies { db in
+            try SetupZeile.select(Column("name"), as: String.self).order(Column("name")).fetchAll(db)
+        }
         let eintraege = try journaleintraege(konto: konto)
         return Risikoquellen(konto: kontoRisiko, setups: setups,
                              setupJeTicket: eintraege.compactMapValues(\.setup),
-                             tradeJeTicket: eintraege.compactMapValues(\.risikoEinstieg))
+                             tradeJeTicket: eintraege.compactMapValues(\.risikoEinstieg), karten: karten)
     }
 
     // MARK: Tags

@@ -44,7 +44,16 @@ extension Journal {
         teil.wholeMatch(of: /(v[0-9]+-)?[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}/) != nil
     }
 
+    /// Eine Kopie ist eine gewöhnliche Datei. Ein Ordner oder eine Verknüpfung mit dem Namen einer Kopie ist keine:
+    /// Das Aufräumen löschte sonst einen fremden Ordner samt Inhalt (ChatGPT-Nachprüfung ab29cd3, N1).
+    /// `attributesOfItem` folgt einer Verknüpfung nicht, sie zählt also als Verknüpfung.
+    private static func istGewoehnlicheDatei(_ url: URL) -> Bool {
+        guard let attribute = try? FileManager.default.attributesOfItem(atPath: url.path) else { return false }
+        return attribute[.type] as? FileAttributeType == .typeRegular
+    }
+
     /// Kopien vor einer Migration neben `pfad`, neueste zuerst (nach dem Zeitstempel am Ende des Namens).
+    /// Nur gewöhnliche Dateien mit dem Namen einer Kopie.
     public static func kopienVorMigration(pfad: String) -> [URL] {
         let ordner = URL(fileURLWithPath: pfad).deletingLastPathComponent()
         let basis = kopiebasis(pfad)
@@ -52,7 +61,10 @@ extension Journal {
         return namen
             .filter { name in
                 guard name.hasPrefix(basis), name.hasSuffix(sicherungsEndung) else { return false }
-                return eigenerMittelteil(name.dropFirst(basis.count).dropLast(sicherungsEndung.count))
+                guard eigenerMittelteil(name.dropFirst(basis.count).dropLast(sicherungsEndung.count)) else {
+                    return false
+                }
+                return istGewoehnlicheDatei(ordner.appendingPathComponent(name))
             }
             .sorted { stempel($0) > stempel($1) }
             .map { ordner.appendingPathComponent($0) }
