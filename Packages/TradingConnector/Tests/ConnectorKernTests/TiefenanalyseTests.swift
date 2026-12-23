@@ -167,9 +167,9 @@ private func ohneStop(_ id: String, _ tag: String, netto: Decimal) -> Trade {
                                zeitzone: berlin, erstellt: zeit("2026-10-01T20:00:00"))
     let text = Ausgabe.auswertung(try Anfrage.lies(["monat": "2026-03"], export: export))
     #expect(text.contains("- Überhandeln: 1 Trades, netto -1,00"))
-    #expect(text.contains("betroffen ab Position 4 eines Tages"))
-    #expect(text.contains("Regel: Positionen eines Tages über dem üblichen Maß (Median der Positionen je Tag plus 2), "
-        + "geprüft erst ab 10 Tagen mit Trades."))
+    #expect(text.contains("betroffen ab Einstieg 4 eines Tages"))
+    #expect(text.contains("Regel: Einstiege eines Tages über dem üblichen Maß (Median der Einstiege je Tag plus 2; "
+        + "ein Nachkauf zählt als eigener Einstieg), geprüft erst ab 10 Tagen mit Trades."))
     #expect(!text.contains("Nicht geprüft: Überhandeln"))
 }
 

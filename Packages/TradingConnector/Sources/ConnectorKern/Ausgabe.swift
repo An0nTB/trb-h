@@ -245,9 +245,10 @@ public enum Ausgabe {
             zeile += "Wert \(Format.zahl(b.wert))"
         } else {
             zeile += "\(b.trades.count) Trades, netto \(Format.zahl(b.netto)), Summe \(Format.r(b.summeR))"
-            // Bei Überhandeln ist der Wert die Grenze: betroffen sind die Positionen mit höherer Nummer am Tag.
+            // Bei Überhandeln ist der Wert die Grenze: betroffen sind die Einstiege mit höherer Nummer am Tag. Ein
+            // Nachkauf zählt als eigener Einstieg, wie bei der Regel „Trades je Tag“ (Doc 02 Nr. 83).
             if let w = b.wert {
-                zeile += b.muster == .ueberhandeln ? ", betroffen ab Position \(Format.zahl(w + 1, stellen: 0)) eines Tages"
+                zeile += b.muster == .ueberhandeln ? ", betroffen ab Einstieg \(Format.zahl(w + 1, stellen: 0)) eines Tages"
                                                    : ", Wert \(Format.zahl(w))"
             }
         }
