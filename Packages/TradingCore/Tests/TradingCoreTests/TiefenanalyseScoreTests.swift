@@ -38,8 +38,10 @@ private func scoreZehnTage() -> [Trade] {
 }
 
 @Test func tiefeScoreKomponentenUndGesamt() throws {
-    let score = try #require(Leistungsscore(trades: scoreZehnTage(), zeitzone: scoreZone))
+    // 20 Trades reichen für die Handrechnung; die Mindestanzahl (30, Doc 02 Nr. 78) ist hier ausdrücklich gesenkt.
+    let score = try #require(Leistungsscore(trades: scoreZehnTage(), zeitzone: scoreZone, mindestanzahl: 20))
     #expect(score.anzahl == 20)
+    #expect(score.richtwerte == .standard && !score.eigeneRichtwerte)
     #expect(score.komponenten.map(\.schluessel) == ["trefferquote", "payoff", "profitfaktor", "bestaendigkeit",
                                                     "drawdown"])
     // Trefferquote 0,5 zwischen 0,4 → 50 und 0,6 → 100: 75. Payoff 1,5: 75. Profitfaktor 1,5: genau 50.
@@ -55,22 +57,33 @@ private func scoreZehnTage() -> [Trade] {
 
     // Mit Regeltreue 0,9 (zwischen 0,75 → 50 und 1 → 100: 80): (5645 + 15 × 80) ÷ 100 = 68,45.
     let mitTreue = try #require(Leistungsscore(trades: scoreZehnTage(), zeitzone: scoreZone,
-                                               regeltreue: scoreDez("0.9")))
+                                               regeltreue: scoreDez("0.9"), mindestanzahl: 20))
     #expect(mitTreue.wert(.regeltreue) == 80)
     #expect(mitTreue.gesamt == scoreDez("68.45"))
     #expect(mitTreue.komponenten.last?.gewicht == scoreDez("0.15"))
 }
 
 @Test func tiefeScoreRaender() {
-    // 19 Trades: unter der Mindestanzahl.
+    // Mindestanzahl wie bei den Kennzahlen (Doc 02 Nr. 78): 30. Mit 29 Trades kein Score, mit 30 schon.
+    #expect(Leistungsscore.mindestanzahl == 30)
+    #expect(Leistungsscore.mindestanzahl == Kennzahlen.mindestanzahl)
+    var dreissig = scoreZehnTage()
+    for i in 0..<10 {
+        let tag = String(format: "2026-10-%02d", i + 11)
+        dreissig.append(scoreTrade("Z\(i)", tag + "T08:00:00", tag + "T08:30:00", i % 2 == 0 ? 15 : -10))
+    }
+    #expect(dreissig.count == 30)
+    #expect(Leistungsscore(trades: Array(dreissig.dropLast()), zeitzone: scoreZone) == nil)
+    #expect(Leistungsscore(trades: dreissig, zeitzone: scoreZone)?.anzahl == 30)
+    // Die 20 Trades der Handrechnung liegen ohne gesenkte Grenze darunter.
+    #expect(Leistungsscore(trades: scoreZehnTage(), zeitzone: scoreZone) == nil)
     let neunzehn = Array(scoreZehnTage().dropLast())
-    #expect(Leistungsscore(trades: neunzehn, zeitzone: scoreZone) == nil)
     #expect(Leistungsscore(trades: [], zeitzone: scoreZone, mindestanzahl: 0) == nil)
     #expect(Leistungsscore(trades: neunzehn, zeitzone: scoreZone, mindestanzahl: 19) != nil)
 
     // Nur Gewinner: Payoff und Profitfaktor unendlich, kein Rückgang: überall 100.
     var gewinner: [Trade] = []
-    for i in 0..<20 {
+    for i in 0..<30 {
         let tag = String(format: "2026-10-%02d", i + 1)
         gewinner.append(scoreTrade("G\(i)", tag + "T08:00:00", tag + "T09:00:00", 5))
     }
@@ -86,6 +99,81 @@ private func scoreZehnTage() -> [Trade] {
     #expect(Leistungsscore.anteilProfitableTage([], zeitzone: scoreZone) == 0)
     let summe: Decimal = Leistungsscore.gewichte.values.reduce(0, +)
     #expect(summe == 100)
+}
+
+// MARK: - Richtwerte
+
+@Test func tiefeScoreMitEigenenRichtwerten() throws {
+    // Trefferquote 0,5 mit eigenen Ankern 0,3 → 0, 0,5 → 50, 0,7 → 100: 50 statt 75. Die übrigen Teile bleiben:
+    // (15 × 50 + 15 × 75 + 25 × 50 + 15 × 75 + 15 × 68) ÷ 85 = 5270 ÷ 85 = 62.
+    var eigene = Leistungsscore.Richtwerte.standard
+    eigene.trefferquote = [.init(scoreDez("0.3"), 0), .init(scoreDez("0.5"), 50), .init(scoreDez("0.7"), 100)]
+    #expect(eigene.gueltig)
+    let score = try #require(Leistungsscore(trades: scoreZehnTage(), zeitzone: scoreZone, mindestanzahl: 20,
+                                            richtwerte: eigene))
+    #expect(score.wert(.trefferquote) == 50)
+    #expect(score.wert(.payoff) == 75)
+    #expect(score.gesamt == 62)
+    #expect(score.eigeneRichtwerte && score.richtwerte == eigene)
+    #expect(Leistungsscore.skaliert(scoreDez("0.6"), .trefferquote, richtwerte: eigene) == 75)
+    #expect(Leistungsscore.skaliert(scoreDez("0.6"), .trefferquote) == 100)
+    #expect(eigene[.trefferquote].map(\.x) == [scoreDez("0.3"), scoreDez("0.5"), scoreDez("0.7")])
+    #expect(eigene[.payoff] == Leistungsscore.Richtwerte.standard.payoff)
+
+    // Unbrauchbare Richtwerte (hier fallende Rohwerte beim Payoff): Der Score rechnet ganz mit der Vorgabe.
+    var kaputt = eigene
+    kaputt[.payoff] = [.init(2, 0), .init(1, 100)]
+    #expect(!kaputt.gueltig)
+    let ersatz = try #require(Leistungsscore(trades: scoreZehnTage(), zeitzone: scoreZone, mindestanzahl: 20,
+                                             richtwerte: kaputt))
+    #expect(ersatz.richtwerte == .standard && !ersatz.eigeneRichtwerte)
+    #expect(ersatz.gesamt == Decimal(5645) / Decimal(85))
+
+    // Brauchbar heißt: mindestens zwei Anker, Rohwerte nicht negativ und streng steigend, Punkte zwischen 0 und 100.
+    #expect(Leistungsscore.Richtwerte.standard.gueltig)
+    #expect(Leistungsscore.Richtwerte.gueltig([.init(0, 100), .init(1, 0)]))
+    #expect(!Leistungsscore.Richtwerte.gueltig([.init(1, 0)]))
+    #expect(!Leistungsscore.Richtwerte.gueltig([.init(1, 0), .init(1, 100)]))
+    #expect(!Leistungsscore.Richtwerte.gueltig([.init(scoreDez("-0.1"), 0), .init(1, 100)]))
+    #expect(!Leistungsscore.Richtwerte.gueltig([.init(1, -1), .init(2, 100)]))
+    #expect(!Leistungsscore.Richtwerte.gueltig([.init(1, 0), .init(2, 101)]))
+}
+
+@Test func scoreRichtwerteImExport() throws {
+    let konto = JournalExport.Kontodaten(broker: "TESTBROKER", kontonummer: "0000", waehrung: "EUR",
+                                         trades: scoreZehnTage())
+    // Die Vorgabe und unbrauchbare Werte gehen nicht in die Datei.
+    let ohne = JournalExport(konten: [konto], zeitzone: scoreZone, scoreRichtwerte: .standard)
+    #expect(ohne.scoreRichtwerte == nil && ohne.wirksameScoreRichtwerte == .standard)
+    #expect(!String(decoding: try ohne.json(), as: UTF8.self).contains("scoreRichtwerte"))
+    var kaputt = Leistungsscore.Richtwerte.standard
+    kaputt.drawdown = []
+    #expect(JournalExport(konten: [konto], zeitzone: scoreZone, scoreRichtwerte: kaputt).scoreRichtwerte == nil)
+
+    // Geänderte Werte stehen in der Datei und kommen genau zurück, auch mit krummen Dezimalwerten.
+    var eigene = Leistungsscore.Richtwerte.standard
+    eigene.profitfaktor = [.init(1, 0), .init(scoreDez("1.35"), 50), .init(scoreDez("2.2"), 100)]
+    eigene.drawdown = [.init(0, 100), .init(scoreDez("0.15"), 70), .init(scoreDez("0.35"), 45),
+                       .init(scoreDez("0.9"), 0)]
+    let mit = JournalExport(konten: [konto], zeitzone: scoreZone, erstellt: scoreZeit("2026-10-11T08:00:00"),
+                            scoreRichtwerte: eigene)
+    let text = String(decoding: try mit.json(), as: UTF8.self)
+    #expect(text.contains("\"scoreRichtwerte\":{"))
+    let gelesen = try JournalExport.lese(try mit.json())
+    #expect(gelesen.scoreRichtwerte == eigene && gelesen.wirksameScoreRichtwerte == eigene)
+    #expect(gelesen == mit)
+
+    // Steht unter dem Namen später ein anderer Aufbau, bleibt die Datei lesbar und der Score nimmt die Vorgabe.
+    let fremd = text.replacingOccurrences(of: "\"scoreRichtwerte\":{", with: "\"scoreRichtwerte\":\"anders\",\"alt\":{")
+    #expect(fremd != text)
+    let export = try JournalExport.lese(Data(fremd.utf8))
+    #expect(export.scoreRichtwerte?.gueltig == false)
+    #expect(export.wirksameScoreRichtwerte == .standard)
+    #expect(export.konten.first?.trades.count == 20)
+    // Fehlt ein Teil, gilt dasselbe.
+    let teil = try JSONDecoder().decode(Leistungsscore.Richtwerte.self,
+                                        from: Data(#"{"payoff":[{"punkte":0,"x":1},{"punkte":100,"x":2}]}"#.utf8))
+    #expect(teil.payoff == [.init(1, 0), .init(2, 100)] && teil.trefferquote.isEmpty && !teil.gueltig)
 }
 
 // MARK: - Merkmale

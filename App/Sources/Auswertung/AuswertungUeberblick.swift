@@ -32,14 +32,17 @@ struct RKacheln: View {
 }
 
 /// Leistungsscore als Netzdiagramm mit der Gesamtzahl in der Mitte (Tim 05.10.2026 „alle vier“). Regeltreue aus
-/// der Regelprüfung; ohne Regeln fehlt die Achse und der Kern verteilt die Gewichte neu.
+/// der Regelprüfung; ohne Regeln fehlt die Achse und der Kern verteilt die Gewichte neu. Die Schwellen sind
+/// Richtwerte, nicht belegt, und im Blatt `ScoreRichtwerteBlatt` änderbar (Doc 02 Nr. 78).
 struct ScoreNetzKarte: View {
     @Environment(AppModell.self) private var modell
     @Environment(\.thema) private var thema
+    @State private var richtwerteZeigen = false
 
     var body: some View {
         let score = Leistungsscore(trades: modell.angeglicheneTrades, zeitzone: modell.zeitzone,
-                                   regeltreue: Auswertungsquelle.regeltreue(modell))
+                                   regeltreue: Auswertungsquelle.regeltreue(modell),
+                                   richtwerte: modell.scoreRichtwerte)
         Karte("Score") {
             if let score {
                 ViewThatFits(in: .horizontal) {
@@ -57,7 +60,25 @@ struct ScoreNetzKarte: View {
                     .font(Schrift.beschriftung)
                     .foregroundStyle(thema.textSchwach)
             }
-            Erklaerung(String(localized: "0 bis 100 aus Trefferquote, Gewinn-Verlust-Verhältnis, Profitfaktor, Beständigkeit (Anteil Tage im Plus), Drawdown im Verhältnis zu den Gewinnen und Regeltreue. Die Ankerwerte sind Vorschläge und beschreiben die Vergangenheit."))
+            Erklaerung(String(localized: "0 bis 100 aus Trefferquote, Gewinn-Verlust-Verhältnis, Profitfaktor, Beständigkeit (Anteil Tage im Plus), Drawdown im Verhältnis zu den Gewinnen und Regeltreue. Der Score beschreibt die Vergangenheit."))
+            richtwerteZeile
+        }
+        .sheet(isPresented: $richtwerteZeigen) { ScoreRichtwerteBlatt() }
+    }
+
+    /// Kennzeichnung der Schwellen und der Weg zum Ändern.
+    private var richtwerteZeile: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(verbatim: modell.scoreRichtwerte == .standard
+                ? String(localized: "Schwellen: Richtwerte, nicht belegt.")
+                : String(localized: "Schwellen: eigene Richtwerte, nicht belegt."))
+                .font(Schrift.beschriftung)
+                .foregroundStyle(thema.textSchwach)
+            Spacer()
+            Button("Richtwerte ändern …") { richtwerteZeigen = true }
+                .buttonStyle(.plain)
+                .font(Schrift.beschriftung)
+                .foregroundStyle(thema.akzent)
         }
     }
 

@@ -48,6 +48,15 @@ public struct JournalExport: Sendable, Equatable, Codable {
     /// Karten des Playbooks nach Name (Review „nach Plan oder eigener Fehler“, 05.10.2026); fehlt ohne Karten und in
     /// älteren Dateien. Optional, Format bleibt 2.
     public var playbook: [Playbookkarte]?
+    /// Richtwerte des Scores (`Leistungsscore.Richtwerte`), wenn der Nutzer sie in der App geändert hat; die
+    /// Erweiterung rechnet den Score dann mit denselben Ankern (Doc 02 Nr. 78). Fehlt mit der Vorgabe des Kerns und in
+    /// älteren Dateien. Optional, Format bleibt 2.
+    public var scoreRichtwerte: Leistungsscore.Richtwerte?
+    /// Richtwerte, mit denen der Score zu rechnen ist: die geänderten aus der Datei, wenn sie brauchbar sind, sonst
+    /// die Vorgabe des Kerns.
+    public var wirksameScoreRichtwerte: Leistungsscore.Richtwerte {
+        scoreRichtwerte.flatMap { $0.gueltig ? $0 : nil } ?? .standard
+    }
 
     public struct Kontodaten: Sendable, Equatable, Codable {
         public var broker: String
@@ -167,7 +176,7 @@ public struct JournalExport: Sendable, Equatable, Codable {
     public init(konten: [Kontodaten], zeitzone: TimeZone, erstellt: Date = .now, ton: String? = nil,
                 tagesnotizen: [Notiz] = [], verpassteTrades: [Verpasst] = [], nachrichten: [Meldung] = [],
                 kursverlauf: [Kursreihe] = [], referenzkurse: [Tageskurse] = [], anzeigewaehrung: String? = nil,
-                playbook: [Playbookkarte] = []) {
+                playbook: [Playbookkarte] = [], scoreRichtwerte: Leistungsscore.Richtwerte? = nil) {
         format = Self.aktuellesFormat
         self.erstellt = erstellt
         rechenkern = TradingCore.version
@@ -186,6 +195,8 @@ public struct JournalExport: Sendable, Equatable, Codable {
         let anzeige = anzeigewaehrung?.trimmingCharacters(in: .whitespaces).uppercased() ?? ""
         self.anzeigewaehrung = anzeige.isEmpty ? nil : anzeige
         self.playbook = playbook.isEmpty ? nil : playbook.sorted { $0.name < $1.name }
+        // Nur geänderte, brauchbare Werte gehen in die Datei; die Vorgabe kennt die Erweiterung selbst.
+        self.scoreRichtwerte = scoreRichtwerte.flatMap { $0.gueltig && $0 != .standard ? $0 : nil }
     }
 
     /// Zeitzone des Nutzers; UTC, falls der Name unbekannt ist.
