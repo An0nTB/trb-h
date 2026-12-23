@@ -1,0 +1,39 @@
+name: TradingIdeas
+
+# Handelsideen (Doc 74): Rechenlogik ohne Netz. Linux-Lauf, wenn sich das Paket, TradingCore (Quellen oder
+# Package.swift) oder diese Datei ändert. Kein Pflicht-Check: Mit Pfadfilter käme er bei anderen PRs nie.
+# Der macOS-Lauf steht in trading-ideas-macos.yml, damit er nur bei Änderungen am Paket selbst läuft.
+on:
+  pull_request:
+    paths:
+      - "Packages/TradingIdeas/**"
+      - "Packages/TradingCore/Package.swift"
+      - "Packages/TradingCore/Sources/**"
+      - ".github/workflows/trading-ideas.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Packages/TradingIdeas/**"
+      - "Packages/TradingCore/Package.swift"
+      - "Packages/TradingCore/Sources/**"
+      - ".github/workflows/trading-ideas.yml"
+
+jobs:
+  trading-ideas-linux:
+    name: TradingIdeas (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bauen
+        working-directory: Packages/TradingIdeas
+        run: swift build
+      - name: Tests
+        working-directory: Packages/TradingIdeas
+        run: swift test
+      # Handelstag und Schluss gelten in deutscher Zeit: Die Rechnung darf nicht an der Zeitzone des Rechners hängen.
+      - name: Tests in einer anderen Zeitzone
+        working-directory: Packages/TradingIdeas
+        env:
+          TZ: America/St_Johns
+        run: swift test
