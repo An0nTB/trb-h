@@ -101,6 +101,7 @@ extension Ausgabe {
         let zone = export.nutzerZeitzone
         var zeilen: [[String]] = []
         var beispiele = 0
+        var ohnePlanR = 0
         for konto in export.konten {
             let passend = konto.trades.filter { symbolschluessel($0.symbol) == wunsch && $0.closeTime >= seit }
             // Erfundene Preise neben echten Kursen ergäben unsinnige Vergleiche (Doc 57, Doc 59 B2).
@@ -110,9 +111,16 @@ extension Ausgabe {
             }
             let jeWaehrung = Dictionary(grouping: passend) { $0.waehrung(kontowaehrung: konto.waehrung) }
             for waehrung in jeWaehrung.keys.sorted() {
-                let k = Kennzahlen(trades: jeWaehrung[waehrung]!)
+                let gruppe = jeWaehrung[waehrung]!
+                let k = Kennzahlen(trades: gruppe)
+                // Das geplante Risiko steht in Kontowährung. R rechnet deshalb mit dem angeglichenen Trade wie die App
+                // (Ergebnis zum EZB-Kurs am Schlusstag); ohne Kurs bleibt nur R aus dem Stop, das keine Währung
+                // mischt. Vorher: 25 USD durch 10 EUR Plan = 2,5 R statt 2 R (ChatGPT-Nachprüfung ab29cd3, X1).
+                let angleich = Waehrungsangleich(gruppe, kontowaehrung: konto.waehrung, kurse: export.angleichskurse)
+                ohnePlanR += angleich.ohneKurs.filter(\.risikoAngenommen).count
+                let fuerR = Kennzahlen(trades: angleich.trades + angleich.ohneKurs.map { $0.mitGeplantemRisiko(nil) })
                 zeilen.append([export.bezeichnung(konto), waehrung, "\(k.anzahl)", Format.zahl(k.netto),
-                               Format.prozent(k.trefferquote), Format.r(k.erwartungswertR)])
+                               Format.prozent(k.trefferquote), Format.r(fuerR.erwartungswertR)])
             }
         }
         let ohneBeispiel = beispiele == 0 ? [] : ["\(beispiele) Trades des Beispielkontos der App sind erfunden und hier "
@@ -121,10 +129,12 @@ extension Ausgabe {
             return ["\n## Eigene Trades in diesem Wert",
                     "Keine geschlossenen Trades seit \(Format.datum(seit, zone, mitZeit: false))."] + ohneBeispiel
         }
+        let ohnePlan = ohnePlanR == 0 ? [] : ["\(ohnePlanR) Trades in fremder Währung ohne EZB-Kurs am Schlusstag: Ihr R "
+            + "aus dem geplanten Risiko fehlt in „Erw. R“, weil der Plan in Kontowährung steht."]
         return ["\n## Eigene Trades in diesem Wert (geschlossen seit \(Format.datum(seit, zone, mitZeit: false)))",
                 Format.tabelle(["Konto", "Währung", "Trades", "Netto", "Treffer", "Erw. R"], zeilen),
                 "Je Konto und Währung getrennt; Beträge verschiedener Währungen nicht zusammenrechnen. "
-                    + "Einzelne Trades über hole_trades mit dem Konto."] + ohneBeispiel
+                    + "Einzelne Trades über hole_trades mit dem Konto."] + ohnePlan + ohneBeispiel
     }
 
     static func kalender(_ zone: TimeZone) -> Calendar {

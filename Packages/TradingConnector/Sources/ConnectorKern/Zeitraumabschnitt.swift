@@ -6,12 +6,14 @@ import TradingCore
 extension Anfrage {
     /// Bericht über den Zeitraum dieser Anfrage. In der Kontowährung bekommt er alle Trades des Kontos und gleicht
     /// selbst an wie die App: mit den Kursen der Datei, wenn die Anfrage umrechnet, sonst bleiben fremde Trades
-    /// draußen wie in `lies`. Mit `waehrung` die Trades dieser Währung.
+    /// draußen wie in `lies`. Mit `waehrung` die Trades dieser Währung, auch wenn es die Kontowährung ist: Sonst
+    /// zählte der Bericht Gleichgesetztes (USDC im USD-Konto) mit, das `lies` für dieselbe Antwort ausgeschlossen
+    /// hat, und Kopf und Kennzahlen widersprächen sich (ChatGPT-Nachprüfung ab29cd3, N14).
     func bericht() -> Zeitraumbericht {
         let regeln = konto.regeln ?? Handelsregeln()
         let setups = konto.journal.compactMapValues(\.setup)
         // Alle Muster, damit `musterabschnitt` sie nicht ein zweites Mal sucht.
-        guard inKontowaehrung else {
+        guard inKontowaehrung, !waehrungGewaehlt else {
             return Zeitraumbericht(trades: konto.trades, zeitraum: zeitraum, zeitzone: zeitzone,
                                    kontowaehrung: konto.waehrung, regeln: regeln, manuell: manuellVerletzt,
                                    setups: setups, playbook: playbookRegeln, offene: offen, jetzt: export.erstellt,

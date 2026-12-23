@@ -23,6 +23,9 @@ public struct Anfrage: Sendable {
     public var angleichskurse: Referenzkurse?
     /// Gesuchte Tickets (`ticket`, mehrere mit Komma); leer ohne Filter.
     public var tickets: [String] = []
+    /// `waehrung` war ausdrücklich angegeben: Die Antwort gilt dann nur den Trades mit dieser Originalwährung,
+    /// auch ohne Gleichgesetztes (USDC im USD-Konto) und ohne Umrechnung.
+    public var waehrungGewaehlt = false
 
     public var zeitzone: TimeZone { export.nutzerZeitzone }
     /// Kalender des Nutzers für Zeitraumfilter: Buchungen nur mit Datum zählen mit ihrem Buchungstag
@@ -128,7 +131,7 @@ public struct Anfrage: Sendable {
         return Anfrage(export: export, konto: konto, zeitraum: zeitraum, vorgabe: vorgabe,
                        kontowaehrung: kontowaehrung, andereWaehrungen: andere, ohneKurs: ohneKurs,
                        umgerechnet: umgerechnet, alleTrades: alleTrades, angleichskurse: angleichskurse,
-                       tickets: tickets)
+                       tickets: tickets, waehrungGewaehlt: !wunsch.isEmpty)
     }
 
     /// Gewählte Währung und die Trades der übrigen Währungen des Kontos.

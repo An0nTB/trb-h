@@ -209,9 +209,22 @@ public enum Ausgabe {
         guard let erster = zeiten.min(), let letzter = zeiten.max() else { return "Gespeichert: keine Trades." }
         var text = "Gespeichert insgesamt (alle Zeiträume): \(alle.count) Trades, geschlossen "
             + "\(Format.datum(erster, zone, mitZeit: false)) bis \(Format.datum(letzter, zone, mitZeit: false))"
+        // Die Zahlen gelten dem ganzen Bestand, nicht dem Zeitraum der Antwort; deshalb kein „in dieser Antwort“.
+        guard anfrage.waehrungGewaehlt else {
+            if anfrage.konto.trades.count != alle.count {
+                text += ", davon \(anfrage.konto.trades.count) in \(anfrage.konto.waehrung) auswertbar"
+            }
+            return text + "."
+        }
+        // Mit `waehrung` sind die Trades der Antwort eine Auswahl nach Originalwährung, nicht das Auswertbare: In der
+        // Kontowährung ließe sich Gleichgesetztes und Umgerechnetes mit auswerten (ChatGPT-Nachprüfung ab29cd3, N14).
+        if anfrage.konto.waehrung == anfrage.kontowaehrung {
+            let auswertbar = Waehrungsangleich(alle, kontowaehrung: anfrage.kontowaehrung,
+                                               kurse: anfrage.export.angleichskurse).trades.count
+            if auswertbar != alle.count { text += ", davon \(auswertbar) in \(anfrage.konto.waehrung) auswertbar" }
+        }
         if anfrage.konto.trades.count != alle.count {
-            // Die Zahl gilt dem ganzen Bestand, nicht dem Zeitraum der Antwort; deshalb kein „in dieser Antwort“.
-            text += ", davon \(anfrage.konto.trades.count) in \(anfrage.konto.waehrung) auswertbar"
+            text += "; mit waehrung gewählt: \(anfrage.konto.trades.count) mit Originalwährung \(anfrage.konto.waehrung)"
         }
         return text + "."
     }
