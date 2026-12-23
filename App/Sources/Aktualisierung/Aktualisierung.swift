@@ -14,10 +14,11 @@ enum Aktualisierung {
     static let gemeldetSchluessel = "aktualisierung.gemeldet"
 
     /// Neueste Version ohne Entwürfe und Vorabversionen (GitHub REST, „Get the latest release“, 2026);
-    /// ohne Anmeldung für öffentliche Repos, 60 Anfragen je Stunde und Adresse.
-    static let adresse = URL(string: "https://api.github.com/repos/An0nTB/trading-buddy/releases/latest")!
+    /// ohne Anmeldung für öffentliche Repos, 60 Anfragen je Stunde und Adresse. Das Repo heißt seit dem 22.12.2026
+    /// „trb-h“ (Doc 02 Nr. 77); der frühere Name „trading-buddy“ leitet bei GitHub nur weiter.
+    static let adresse = URL(string: "https://api.github.com/repos/An0nTB/trb-h/releases/latest")!
     /// Seite mit allen Versionen, falls die Antwort keinen eigenen Link trägt.
-    static let seite = URL(string: "https://github.com/An0nTB/trading-buddy/releases")!
+    static let seite = URL(string: "https://github.com/An0nTB/trb-h/releases")!
     static let abstand: TimeInterval = 24 * 60 * 60
 
     struct Veroeffentlichung: Decodable, Equatable, Sendable {

@@ -507,6 +507,16 @@
         }
       }
     },
+    "%@ Punkte bei" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ points at"
+          }
+        }
+      }
+    },
     "%@ regeltreu" : {
       "localizations" : {
         "en" : {
@@ -2202,7 +2212,18 @@
         }
       }
     },
+    "0 bis 100 aus Trefferquote, Gewinn-Verlust-Verhältnis, Profitfaktor, Beständigkeit (Anteil Tage im Plus), Drawdown im Verhältnis zu den Gewinnen und Regeltreue. Der Score beschreibt die Vergangenheit." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0 to 100 from win rate, win/loss ratio, profit factor, consistency (share of days in profit), drawdown relative to profits and rule compliance. The score describes the past."
+          }
+        }
+      }
+    },
     "0 bis 100 aus Trefferquote, Gewinn-Verlust-Verhältnis, Profitfaktor, Beständigkeit (Anteil Tage im Plus), Drawdown im Verhältnis zu den Gewinnen und Regeltreue. Die Ankerwerte sind Vorschläge und beschreiben die Vergangenheit." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3112,6 +3133,26 @@
         }
       }
     },
+    "Anteil der Gewinner an allen Trades, in Prozent." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share of winners among all trades, in percent."
+          }
+        }
+      }
+    },
+    "Anteil der Handelstage im Plus, in Prozent." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share of trading days in profit, in percent."
+          }
+        }
+      }
+    },
     "Anteil der MFE erzielt" : {
       "localizations" : {
         "en" : {
@@ -3128,6 +3169,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Share of MFE captured, median"
+          }
+        }
+      }
+    },
+    "Anteil der Trades ohne Regelverstoß, in Prozent." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share of trades without a rule violation, in percent."
           }
         }
       }
@@ -5202,6 +5253,16 @@
         }
       }
     },
+    "Der Score rechnet jeden Teil zwischen diesen Schwellen linear in 0 bis 100 Punkte um. Die Vorgaben sind Richtwerte und nicht an Daten belegt. Eigene Werte gelten für alle Konten und stehen im Export für Claude." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The score converts each part into 0 to 100 points, linearly between these thresholds. The defaults are reference values and not backed by data. Your own values apply to all accounts and are part of the export for Claude."
+          }
+        }
+      }
+    },
     "Der Stop braucht einen Abstand größer als null." : {
       "localizations" : {
         "en" : {
@@ -5788,6 +5849,16 @@
         }
       }
     },
+    "Die Werte müssen von Zeile zu Zeile größer werden und dürfen nicht negativ sein." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The values must increase from row to row and must not be negative."
+          }
+        }
+      }
+    },
     "Die Zeitzone, in der dein MetaTrader die Zeiten zeigt. Unsicher: Vorgabe lassen. Wichtig: bei jedem Import dieselbe." : {
       "localizations" : {
         "en" : {
@@ -6118,6 +6189,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dark"
+          }
+        }
+      }
+    },
+    "Durchschnittlicher Gewinn geteilt durch durchschnittlichen Verlust." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Average win divided by average loss."
           }
         }
       }
@@ -9346,6 +9427,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Largest drawdown %1$@, low on %2$@, back at the previous high on %3$@ (%4$@ after the low)."
+          }
+        }
+      }
+    },
+    "Größter Rückgang in Prozent der Gewinne. Kleiner ist besser." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Largest drawdown as a percentage of the wins. Smaller is better."
           }
         }
       }
@@ -17009,6 +17100,26 @@
         }
       }
     },
+    "Richtwerte ändern …" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change reference values …"
+          }
+        }
+      }
+    },
+    "Richtwerte des Scores" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Score reference values"
+          }
+        }
+      }
+    },
     "Risiko" : {
       "localizations" : {
         "en" : {
@@ -17506,6 +17617,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Thresholds are suggestions from research (R5) and not yet calibrated on real data."
+          }
+        }
+      }
+    },
+    "Schwellen: eigene Richtwerte, nicht belegt." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thresholds: your own reference values, not backed by data."
+          }
+        }
+      }
+    },
+    "Schwellen: Richtwerte, nicht belegt." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thresholds: reference values, not backed by data."
           }
         }
       }
@@ -18703,6 +18834,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sum of all rows; the export gives no balance to cross-check"
+          }
+        }
+      }
+    },
+    "Summe der Gewinne geteilt durch Summe der Verluste." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sum of wins divided by sum of losses."
           }
         }
       }

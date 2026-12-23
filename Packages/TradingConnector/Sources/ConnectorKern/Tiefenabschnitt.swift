@@ -185,23 +185,29 @@ extension Ausgabe {
     }
 
     /// Leistungsscore 0 bis 100 (`Leistungsscore`). Regeltreue nur, wenn es Regeln oder Journalangaben dazu gibt;
-    /// sonst wäre jeder Trade „regeltreu“ und der Score zu gut.
+    /// sonst wäre jeder Trade „regeltreu“ und der Score zu gut. Gerechnet mit den Richtwerten der App: den
+    /// geänderten aus dem Export, sonst der Vorgabe des Kerns; die Tabelle nennt sie je Teil (Doc 02 Nr. 78).
     static func scoreAbschnitt(_ anfrage: Anfrage, _ b: Zeitraumbericht) -> [String] {
         let trades = b.auswertung.trades
         let mitRegeln = anfrage.konto.regeln.map { !$0.leer } ?? false
         let mitJournal = trades.contains { anfrage.journal($0)?.regeltreue != nil }
         let regeltreue = mitRegeln || mitJournal ? b.disziplin.quote : nil
         var t = ["\n## Leistungsscore (0 bis 100)"]
-        guard let score = Leistungsscore(trades: trades, zeitzone: anfrage.zeitzone, regeltreue: regeltreue) else {
+        guard let score = Leistungsscore(trades: trades, zeitzone: anfrage.zeitzone, regeltreue: regeltreue,
+                                         richtwerte: anfrage.export.wirksameScoreRichtwerte) else {
             t.append("Kein Score: erst ab \(Leistungsscore.mindestanzahl) Trades im Zeitraum (hier \(trades.count)).")
             return t
         }
         t.append("Gesamt \(Format.zahl(score.gesamt, stellen: 0)) aus \(score.anzahl) Trades.")
         let zeilen: [[String]] = score.komponenten.map { k in
-            [teilname(k.komponente), rohwert(k), Format.zahl(k.wert, stellen: 0), Format.prozent(k.gewicht)]
+            [teilname(k.komponente), rohwert(k), Format.zahl(k.wert, stellen: 0), Format.prozent(k.gewicht),
+             richtwerte(k.komponente, score.richtwerte)]
         }
-        t.append(Format.tabelle(["Teil", "Rohwert", "Punkte", "Gewicht"], zeilen))
-        var hinweis = "Anker vorläufig (R5), am eigenen Datensatz zu kalibrieren; beschreibt den Zeitraum, keine Prognose."
+        t.append(Format.tabelle(["Teil", "Rohwert", "Punkte", "Gewicht", "Richtwerte (Rohwert → Punkte)"], zeilen))
+        var hinweis = score.eigeneRichtwerte
+            ? "Richtwerte vom Nutzer in der App geändert, nicht belegt; "
+            : "Richtwerte sind die Vorgabe der App, nicht belegt, in der App änderbar; "
+        hinweis += "dazwischen linear, außerhalb gekappt. Beschreibt den Zeitraum, keine Prognose."
         if regeltreue == nil { hinweis += " Ohne Regeltreue: keine Handelsregeln und keine Journalangabe dazu." }
         t.append(hinweis)
         return t
@@ -219,10 +225,21 @@ extension Ausgabe {
     }
 
     static func rohwert(_ k: Leistungsscore.Komponentenwert) -> String {
-        switch k.komponente {
-        case .trefferquote, .bestaendigkeit, .drawdown, .regeltreue: Format.prozent(k.rohwert)
-        case .payoff, .profitfaktor: Format.zahl(k.rohwert)
+        rohwert(k.komponente, k.rohwert)
+    }
+
+    /// Anteile in Prozent, Verhältnisse als Zahl.
+    static func rohwert(_ komponente: Leistungsscore.Komponente, _ wert: Decimal?) -> String {
+        switch komponente {
+        case .trefferquote, .bestaendigkeit, .drawdown, .regeltreue: Format.prozent(wert)
+        case .payoff, .profitfaktor: Format.zahl(wert)
         }
+    }
+
+    /// Anker eines Teils als Text, etwa „25,0 % → 0, 40,0 % → 50, 60,0 % → 100“.
+    static func richtwerte(_ komponente: Leistungsscore.Komponente, _ werte: Leistungsscore.Richtwerte) -> String {
+        werte[komponente].map { "\(rohwert(komponente, $0.x)) → \(Format.zahl($0.punkte, stellen: 0))" }
+            .joined(separator: ", ")
     }
 }
 

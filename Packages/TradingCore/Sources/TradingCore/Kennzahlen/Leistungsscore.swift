@@ -3,8 +3,8 @@ import Foundation
 /// Gesamtnote 0 bis 100 aus sechs Komponenten, für eine Kennzahl auf der Auswertungsseite und ein Netzdiagramm
 /// (Tim 05.10.2026). Jede Komponente wird stückweise linear zwischen öffentlichen Ankerwerten auf 0 bis 100
 /// abgebildet und außerhalb der Anker gekappt; der Gesamtwert ist der gewichtete Mittelwert. Die Anker sind
-/// Vorschläge aus R5 (Kapitel 07 und 08) und am echten Datensatz zu kalibrieren. Beschreibt die Vergangenheit,
-/// keine Prognose. Beträge in Kontowährung (vorher `Waehrungsangleich`).
+/// Richtwerte aus R5 (Kapitel 07 und 08), nicht an Daten belegt; der Nutzer kann sie ändern (`Richtwerte`,
+/// Doc 02 Nr. 78). Beschreibt die Vergangenheit, keine Prognose. Beträge in Kontowährung (vorher `Waehrungsangleich`).
 public struct Leistungsscore: Sendable, Equatable {
     public enum Komponente: String, Sendable, CaseIterable {
         /// Anteil Gewinner.
@@ -25,7 +25,7 @@ public struct Leistungsscore: Sendable, Equatable {
     }
 
     /// Stützstelle der Skalierung: Rohwert `x` ergibt `punkte`.
-    public struct Anker: Sendable, Equatable {
+    public struct Anker: Sendable, Equatable, Codable {
         public var x: Decimal
         public var punkte: Decimal
 
@@ -49,8 +49,9 @@ public struct Leistungsscore: Sendable, Equatable {
         public var schluessel: String { komponente.rawValue }
     }
 
-    /// Unter dieser Zahl Trades gibt es keinen Score.
-    public static let mindestanzahl = 20
+    /// Unter dieser Zahl Trades gibt es keinen Score: dieselbe Grenze, unter der die App Kennzahlen nur
+    /// beschreibt (`Kennzahlen.mindestanzahl`, 30; Doc 02 Nr. 78, vorher 20).
+    public static let mindestanzahl = Kennzahlen.mindestanzahl
 
     /// Gewichte vor der Normierung. Der Profitfaktor zählt am meisten, weil er Trefferquote und Payoff verbindet
     /// und allein über Gewinn oder Verlust entscheidet.
@@ -58,29 +59,105 @@ public struct Leistungsscore: Sendable, Equatable {
         .trefferquote: 15, .payoff: 15, .profitfaktor: 25, .bestaendigkeit: 15, .drawdown: 15, .regeltreue: 15,
     ]
 
-    /// Anker je Komponente, nach `x` aufsteigend.
-    /// - Trefferquote 25 % → 0, 40 % → 50, 60 % → 100: unter einem Viertel Treffer ist eine Serie kaum
-    ///   durchzuhalten, 60 % ist für diskretionäres Daytrading sehr hoch.
-    /// - Payoff 0,5 → 0, 1 → 50, 2 → 100: Gewinner halb so groß wie Verlierer ist ein Warnsignal, doppelt so groß
-    ///   gilt als Ziel (R5).
-    /// - Profitfaktor 1 → 0, 1,5 → 50, 2,5 → 100: unter 1 verliert das System, ab 1,5 gilt es als solide.
-    /// - Beständigkeit 30 % → 0, 50 % → 50, 70 % → 100 profitable Tage.
-    /// - Drawdown 0 → 100, 0,25 → 60, 0,5 → 30, 1 → 0: Ein Rückgang so groß wie alle Gewinne ergibt 0.
-    /// - Regeltreue 50 % → 0, 75 % → 50, 100 % → 100: unter der Hälfte regeltreu ist kein System erkennbar.
-    public static let anker: [Komponente: [Anker]] = [
-        .trefferquote: [Anker(ankerwert("0.25"), 0), Anker(ankerwert("0.4"), 50), Anker(ankerwert("0.6"), 100)],
-        .payoff: [Anker(ankerwert("0.5"), 0), Anker(1, 50), Anker(2, 100)],
-        .profitfaktor: [Anker(1, 0), Anker(ankerwert("1.5"), 50), Anker(ankerwert("2.5"), 100)],
-        .bestaendigkeit: [Anker(ankerwert("0.3"), 0), Anker(ankerwert("0.5"), 50), Anker(ankerwert("0.7"), 100)],
-        .drawdown: [Anker(0, 100), Anker(ankerwert("0.25"), 60), Anker(ankerwert("0.5"), 30), Anker(1, 0)],
-        .regeltreue: [Anker(ankerwert("0.5"), 0), Anker(ankerwert("0.75"), 50), Anker(1, 100)],
-    ]
+    /// Anker aller Komponenten, je Komponente nach `x` aufsteigend. Die Vorgabe `standard` sind Richtwerte, nicht an
+    /// Daten belegt (Doc 02 Nr. 78, 23.12.2026). Die App lässt sie ändern und gibt geänderte Werte im Export mit,
+    /// damit die Erweiterung mit denselben Ankern rechnet.
+    public struct Richtwerte: Sendable, Equatable, Codable {
+        public var trefferquote: [Anker]
+        public var payoff: [Anker]
+        public var profitfaktor: [Anker]
+        public var bestaendigkeit: [Anker]
+        public var drawdown: [Anker]
+        public var regeltreue: [Anker]
+
+        public init(trefferquote: [Anker], payoff: [Anker], profitfaktor: [Anker], bestaendigkeit: [Anker],
+                    drawdown: [Anker], regeltreue: [Anker]) {
+            self.trefferquote = trefferquote
+            self.payoff = payoff
+            self.profitfaktor = profitfaktor
+            self.bestaendigkeit = bestaendigkeit
+            self.drawdown = drawdown
+            self.regeltreue = regeltreue
+        }
+
+        public subscript(_ komponente: Komponente) -> [Anker] {
+            get {
+                switch komponente {
+                case .trefferquote: trefferquote
+                case .payoff: payoff
+                case .profitfaktor: profitfaktor
+                case .bestaendigkeit: bestaendigkeit
+                case .drawdown: drawdown
+                case .regeltreue: regeltreue
+                }
+            }
+            set {
+                switch komponente {
+                case .trefferquote: trefferquote = newValue
+                case .payoff: payoff = newValue
+                case .profitfaktor: profitfaktor = newValue
+                case .bestaendigkeit: bestaendigkeit = newValue
+                case .drawdown: drawdown = newValue
+                case .regeltreue: regeltreue = newValue
+                }
+            }
+        }
+
+        /// Vorgabe der App:
+        /// - Trefferquote 25 % → 0, 40 % → 50, 60 % → 100: unter einem Viertel Treffer ist eine Serie kaum
+        ///   durchzuhalten, 60 % ist für diskretionäres Daytrading sehr hoch.
+        /// - Payoff 0,5 → 0, 1 → 50, 2 → 100: Gewinner halb so groß wie Verlierer ist ein Warnsignal, doppelt so
+        ///   groß gilt als Ziel (R5).
+        /// - Profitfaktor 1 → 0, 1,5 → 50, 2,5 → 100: unter 1 verliert das System, ab 1,5 gilt es als solide.
+        /// - Beständigkeit 30 % → 0, 50 % → 50, 70 % → 100 profitable Tage.
+        /// - Drawdown 0 → 100, 0,25 → 60, 0,5 → 30, 1 → 0: Ein Rückgang so groß wie alle Gewinne ergibt 0.
+        /// - Regeltreue 50 % → 0, 75 % → 50, 100 % → 100: unter der Hälfte regeltreu ist kein System erkennbar.
+        public static let standard = Richtwerte(
+            trefferquote: [Anker(ankerwert("0.25"), 0), Anker(ankerwert("0.4"), 50), Anker(ankerwert("0.6"), 100)],
+            payoff: [Anker(ankerwert("0.5"), 0), Anker(1, 50), Anker(2, 100)],
+            profitfaktor: [Anker(1, 0), Anker(ankerwert("1.5"), 50), Anker(ankerwert("2.5"), 100)],
+            bestaendigkeit: [Anker(ankerwert("0.3"), 0), Anker(ankerwert("0.5"), 50), Anker(ankerwert("0.7"), 100)],
+            drawdown: [Anker(0, 100), Anker(ankerwert("0.25"), 60), Anker(ankerwert("0.5"), 30), Anker(1, 0)],
+            regeltreue: [Anker(ankerwert("0.5"), 0), Anker(ankerwert("0.75"), 50), Anker(1, 100)])
+
+        private enum CodingKeys: String, CodingKey {
+            case trefferquote, payoff, profitfaktor, bestaendigkeit, drawdown, regeltreue
+        }
+
+        /// Liest nachsichtig: Fehlt eine Liste oder hat sie einen anderen Aufbau, bleibt sie leer. Die Richtwerte sind
+        /// dann nicht `gueltig` und der Score rechnet mit der Vorgabe; das Lesen einer Exportdatei scheitert nie an
+        /// diesem Feld.
+        public init(from decoder: any Decoder) throws {
+            let c = try? decoder.container(keyedBy: CodingKeys.self)
+            func liste(_ schluessel: CodingKeys) -> [Anker] {
+                (try? c?.decode([Anker].self, forKey: schluessel)) ?? []
+            }
+            self.init(trefferquote: liste(.trefferquote), payoff: liste(.payoff), profitfaktor: liste(.profitfaktor),
+                      bestaendigkeit: liste(.bestaendigkeit), drawdown: liste(.drawdown),
+                      regeltreue: liste(.regeltreue))
+        }
+
+        /// Zum Rechnen brauchbar: jede Komponente erfüllt `gueltig(_:)`.
+        public var gueltig: Bool { Komponente.allCases.allSatisfy { Self.gueltig(self[$0]) } }
+
+        /// Mindestens zwei Anker, `x` nicht negativ und streng aufsteigend, Punkte zwischen 0 und 100. Kein Rohwert
+        /// des Scores kann unter 0 liegen.
+        public static func gueltig(_ anker: [Anker]) -> Bool {
+            guard anker.count >= 2, anker[0].x >= 0,
+                  anker.allSatisfy({ $0.punkte >= 0 && $0.punkte <= 100 }) else { return false }
+            return zip(anker, anker.dropFirst()).allSatisfy { $0.x < $1.x }
+        }
+    }
 
     /// Gewichteter Mittelwert der Komponenten, 0 bis 100, ungerundet.
     public var gesamt: Decimal
     /// In der Reihenfolge von `Komponente.allCases`; ohne Regeltreue, wenn keine übergeben wurde.
     public var komponenten: [Komponentenwert]
     public var anzahl: Int
+    /// Anker, mit denen gerechnet wurde.
+    public var richtwerte: Richtwerte
+    /// Der Nutzer hat die Anker geändert; App und Erweiterung kennzeichnen den Score dann.
+    public var eigeneRichtwerte: Bool { richtwerte != .standard }
 
     public func wert(_ komponente: Komponente) -> Decimal? {
         komponenten.first { $0.komponente == komponente }?.wert
@@ -91,9 +168,11 @@ public struct Leistungsscore: Sendable, Equatable {
     ///   - zeitzone: Tagesgrenze für die Beständigkeit.
     ///   - regeltreue: Anteil regeltreuer Trades 0 bis 1; ohne Wert fällt die Komponente weg und die übrigen
     ///     Gewichte werden neu normiert.
+    ///   - richtwerte: Anker je Komponente; sind sie nicht `gueltig`, gilt `Richtwerte.standard`.
     public init?(trades: [Trade], zeitzone: TimeZone, regeltreue: Decimal? = nil,
-                 mindestanzahl: Int = Leistungsscore.mindestanzahl) {
+                 mindestanzahl: Int = Leistungsscore.mindestanzahl, richtwerte: Richtwerte = .standard) {
         guard !trades.isEmpty, trades.count >= mindestanzahl else { return nil }
+        let anker = richtwerte.gueltig ? richtwerte : .standard
         let k = Kennzahlen(trades: trades)
         let verlauf = Kapitalverlauf(trades: trades)
         let summeGewinne: Decimal = trades.filter { $0.outcome == .win }.map(\.netProfit).reduce(0, +)
@@ -103,25 +182,25 @@ public struct Leistungsscore: Sendable, Equatable {
             werte.append(Komponentenwert(komponente: komponente, rohwert: rohwert, wert: punkte, gewicht: 0))
         }
         let treffer = k.trefferquote ?? 0
-        neu(.trefferquote, treffer, Self.skaliert(treffer, .trefferquote))
+        neu(.trefferquote, treffer, Self.skaliert(treffer, anker: anker.trefferquote))
         // Ohne Verlierer sind Payoff und Profitfaktor unendlich: volle Punkte, wenn es Gewinner gibt; ohne
         // Gewinner keine Punkte.
         let ohneWert: Decimal = k.gewinner > 0 && k.verlierer == 0 ? 100 : 0
-        let payoffPunkte = k.payoff.map { Self.skaliert($0, .payoff) } ?? ohneWert
+        let payoffPunkte = k.payoff.map { Self.skaliert($0, anker: anker.payoff) } ?? ohneWert
         neu(.payoff, k.payoff, payoffPunkte)
-        let faktorPunkte = k.profitfaktor.map { Self.skaliert($0, .profitfaktor) } ?? ohneWert
+        let faktorPunkte = k.profitfaktor.map { Self.skaliert($0, anker: anker.profitfaktor) } ?? ohneWert
         neu(.profitfaktor, k.profitfaktor, faktorPunkte)
         let tage = Self.anteilProfitableTage(trades, zeitzone: zeitzone)
-        neu(.bestaendigkeit, tage, Self.skaliert(tage, .bestaendigkeit))
+        neu(.bestaendigkeit, tage, Self.skaliert(tage, anker: anker.bestaendigkeit))
         if summeGewinne > 0 {
             let verhaeltnis = verlauf.maxDrawdown / summeGewinne
-            neu(.drawdown, verhaeltnis, Self.skaliert(verhaeltnis, .drawdown))
+            neu(.drawdown, verhaeltnis, Self.skaliert(verhaeltnis, anker: anker.drawdown))
         } else {
             // Ohne Gewinne: ohne Rückgang volle Punkte, sonst keine.
             neu(.drawdown, nil, verlauf.maxDrawdown > 0 ? 0 : 100)
         }
         if let regeltreue {
-            neu(.regeltreue, regeltreue, Self.skaliert(regeltreue, .regeltreue))
+            neu(.regeltreue, regeltreue, Self.skaliert(regeltreue, anker: anker.regeltreue))
         }
 
         let summeGewichte: Decimal = werte.map { Self.gewichte[$0.komponente] ?? 0 }.reduce(0, +)
@@ -134,11 +213,13 @@ public struct Leistungsscore: Sendable, Equatable {
         gesamt = summeGewichte > 0 ? summe / summeGewichte : 0
         komponenten = werte
         anzahl = trades.count
+        self.richtwerte = anker
     }
 
     /// Stückweise linear zwischen den Ankern der Komponente, außerhalb gekappt.
-    public static func skaliert(_ x: Decimal, _ komponente: Komponente) -> Decimal {
-        skaliert(x, anker: anker[komponente] ?? [])
+    public static func skaliert(_ x: Decimal, _ komponente: Komponente,
+                                richtwerte: Richtwerte = .standard) -> Decimal {
+        skaliert(x, anker: richtwerte[komponente])
     }
 
     static func skaliert(_ x: Decimal, anker: [Anker]) -> Decimal {

@@ -15,7 +15,7 @@ import Testing
     }
 
     private func version(_ tag: String) -> V {
-        V(tag: tag, seite: URL(string: "https://github.com/An0nTB/trading-buddy/releases/tag/\(tag)")!)
+        V(tag: tag, seite: URL(string: "https://github.com/An0nTB/trb-h/releases/tag/\(tag)")!)
     }
 
     /// Zählt die Abrufe, damit Tests sehen, ob überhaupt gefragt wurde.
@@ -49,7 +49,7 @@ import Testing
     }
 
     @Test func antwortDerAPI() throws {
-        let json = #"{"tag_name":"v0.9.1","html_url":"https://github.com/An0nTB/trading-buddy/releases/tag/v0.9.1","draft":false,"prerelease":false,"name":"Henry 0.9.1"}"#
+        let json = #"{"tag_name":"v0.9.1","html_url":"https://github.com/An0nTB/trb-h/releases/tag/v0.9.1","draft":false,"prerelease":false,"name":"Henry 0.9.1"}"#
         let neu = try Aktualisierung.lies(Data(json.utf8))
         #expect(neu.tag == "v0.9.1")
         #expect(neu.version == "0.9.1")

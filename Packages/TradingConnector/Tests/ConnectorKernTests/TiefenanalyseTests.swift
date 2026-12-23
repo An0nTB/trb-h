@@ -38,6 +38,11 @@ private func beispielExport() throws -> JournalExport {
     #expect(text.contains("Gesamt \(Format.zahl(score.gesamt, stellen: 0)) aus 110 Trades."))
     #expect(text.contains("Ohne Regeltreue: keine Handelsregeln und keine Journalangabe dazu."))
     #expect(!text.contains("| Regeltreue |"))
+    // Die Schwellen stehen je Teil dabei und heißen, was sie sind: Richtwerte, nicht belegt (Doc 02 Nr. 78).
+    #expect(text.contains("| Teil | Rohwert | Punkte | Gewicht | Richtwerte (Rohwert → Punkte) |"))
+    #expect(text.contains("| 25,0 % → 0, 40,0 % → 50, 60,0 % → 100 |"))
+    #expect(text.contains("| 1,00 → 0, 1,50 → 50, 2,50 → 100 |"))
+    #expect(text.contains("Richtwerte sind die Vorgabe der App, nicht belegt, in der App änderbar; dazwischen linear"))
     let kosten = Tiefenanalyse.fehlermusterKosten(anfrage.auswertung())
     let teuerstes = try #require(kosten.first)
     #expect(text.contains("| \(teuerstes.muster.bezeichnung)"))
@@ -50,6 +55,25 @@ private func beispielExport() throws -> JournalExport {
     // Ohne Kerzen in der App kein Best-Exit-Abschnitt.
     #expect(!text.contains("## Best-Exit"))
     #expect(text.contains(Rezept.tiefenText) && text.contains(Rezept.hinweis))
+}
+
+@Test func tiefenanalyseRechnetMitGeaendertenRichtwerten() throws {
+    // Die App gibt geänderte Richtwerte im Export mit; die Erweiterung rechnet damit wie die App.
+    var eigene = Leistungsscore.Richtwerte.standard
+    eigene.trefferquote = [.init(zahl("0.3"), 0), .init(zahl("0.55"), 50), .init(zahl("0.8"), 100)]
+    var export = try beispielExport()
+    export.scoreRichtwerte = eigene
+    let gelesen = try JournalExport.lese(try export.json())
+    let anfrage = try Anfrage.lies(["monat": "2026-05"], export: gelesen)
+    let text = Ausgabe.tiefenanalyse(anfrage)
+    let trades = anfrage.auswertung().trades
+    let score = try #require(Leistungsscore(trades: trades, zeitzone: berlin, richtwerte: eigene))
+    let vorgabe = try #require(Leistungsscore(trades: trades, zeitzone: berlin))
+    #expect(score.wert(.trefferquote) != vorgabe.wert(.trefferquote))
+    #expect(text.contains("Gesamt \(Format.zahl(score.gesamt, stellen: 0)) aus 110 Trades."))
+    #expect(text.contains("| 30,0 % → 0, 55,0 % → 50, 80,0 % → 100 |"))
+    #expect(text.contains("Richtwerte vom Nutzer in der App geändert, nicht belegt; dazwischen linear"))
+    #expect(!text.contains("Vorgabe der App"))
 }
 
 @Test func tiefenanalyseNimmtSetupUndRegeltreueAusDemJournal() throws {
@@ -108,7 +132,7 @@ private func ohneStop(_ id: String, _ tag: String, netto: Decimal) -> Trade {
     #expect(text.contains("Angenommen heißt: ohne Stop, R aus dem in der App eingetragenen geplanten Risiko."))
     // 1,5 + 1,5 + 0,5 − 1 = 2,5 R über 4 Trades.
     #expect(text.contains("| Erwartungswert | 0,63 R |"))
-    #expect(text.contains("Kein Score: erst ab 20 Trades im Zeitraum (hier 4)."))
+    #expect(text.contains("Kein Score: erst ab 30 Trades im Zeitraum (hier 4)."))
 
     #expect(text.contains("## Best-Exit (feste Ziele in R gegen den tatsächlichen Ausstieg)"))
     // 2 R in der Kerze 10:02 erreicht: 0,5 R mehr als tatsächlich, 0,5 × 20 = 10 Euro.

@@ -139,6 +139,10 @@ private func mitPlaybook(_ export: JournalExport) throws -> JournalExport {
     try FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: ordner) }
     let jetzt = zeit("2026-10-17T16:30:00")
+    // Ohne Exportdatei der App schreibt die Erweiterung nichts in den Ordner (Doc 02 Nr. 76).
+    #expect(!Exportdatei.meldeStand(ordner: ordner.path, jetzt: jetzt))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: ordner.path).isEmpty)
+    try Data("{}".utf8).write(to: ordner.appending(path: JournalExport.dateiname))
     #expect(Exportdatei.meldeStand(ordner: ordner.path, jetzt: jetzt))
     let stand = try Erweiterungsstand.lese(try Data(contentsOf: ordner.appending(path: Erweiterungsstand.dateiname)))
     #expect(stand == Erweiterungsstand(erweiterung: Verbindungsstatus.connectorVersion, rechenkern: TradingCore.version,
@@ -148,9 +152,14 @@ private func mitPlaybook(_ export: JournalExport) throws -> JournalExport {
     let json = String(decoding: try stand.json(), as: UTF8.self)
     #expect(json == "{\"erweiterung\":\"\(Verbindungsstatus.connectorVersion)\",\"format\":2,"
         + "\"geschrieben\":\"2026-10-17T16:30:00Z\",\"rechenkern\":\"\(TradingCore.version)\"}")
-    // Ohne Ordner oder mit fehlendem Ordner schreibt sie nichts.
+    // Ohne Ordner oder mit fehlendem Ordner schreibt sie nichts, auch nicht, wenn die Exportdatei ein Ordner ist.
     #expect(!Exportdatei.meldeStand(ordner: nil))
     #expect(!Exportdatei.meldeStand(ordner: ordner.appending(path: "fehlt").path))
+    let falsch = ordner.appending(path: "falsch")
+    try FileManager.default.createDirectory(at: falsch.appending(path: JournalExport.dateiname),
+                                            withIntermediateDirectories: true)
+    #expect(!Exportdatei.meldeStand(ordner: falsch.path))
+    #expect(!FileManager.default.fileExists(atPath: falsch.appending(path: Erweiterungsstand.dateiname).path))
 }
 
 @Test func betragsgrenzenFallenInFremderWaehrungWeg() throws {

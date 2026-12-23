@@ -46,11 +46,14 @@ enum ExportOrdner {
     /// damit der Connector seine erfundenen Trades nicht neben echte Kurse stellt (Doc 59 B2). Playbook-Karten und
     /// abgehakte Kriterien je Trade gehen mit, damit der Review prüfen kann, ob ein Trade nach Plan lief; dazu je
     /// Konto Echtgeld oder Demo (E1) und je Karte Standard-Risiko (E8) und Stand des Kill-Kriteriums (E7).
+    /// `scoreRichtwerte` sind die Richtwerte des Scores aus den Einstellungen; in die Datei gehen sie nur, wenn der
+    /// Nutzer sie geändert hat (Doc 02 Nr. 78).
     static func export(_ journal: Journal, zeitzone: TimeZone,
                        ausstieg: [String: [String: Ausstiegsanalyse]] = [:],
                        bestExit: [String: [String: BestExit]] = [:],
                        kerzenquellen: [String: String] = [:],
-                       anzeigewaehrung: String? = nil) throws -> JournalExport {
+                       anzeigewaehrung: String? = nil,
+                       scoreRichtwerte: Leistungsscore.Richtwerte? = nil) throws -> JournalExport {
         let alle = try journal.konten()
         let konten = try alle.map { konto in
             let eintraege = try journal.journaleintraege(konto: konto)
@@ -99,7 +102,7 @@ enum ExportOrdner {
                                   verpassteTrades: verpasst.map(JournalExport.Verpasst.init),
                                   nachrichten: nachrichten(journal), kursverlauf: kursverlauf(),
                                   referenzkurse: referenzkurse(konten, anzeigewaehrung: anzeigewaehrung),
-                                  anzeigewaehrung: anzeigewaehrung)
+                                  anzeigewaehrung: anzeigewaehrung, scoreRichtwerte: scoreRichtwerte)
         // Karten mit Standard-Risiko (E8) und dem Stand des Kill-Kriteriums je Kontoart (E7); die Prüfung braucht
         // die fertigen Konten mit geplantem Risiko und den EZB-Kursen der Datei.
         let setups = try journal.playbook()
@@ -212,7 +215,8 @@ enum ExportOrdner {
             let quellen = Dictionary(Ausstiegsdienst.geteilt.bestand.map { ($0.symbol, $0.quellen.joined(separator: ", ")) },
                                      uniquingKeysWith: { erste, _ in erste })
             let daten = try export(journal, zeitzone: zeitzone, ausstieg: ausstieg, bestExit: bestExit,
-                                   kerzenquellen: quellen, anzeigewaehrung: anzeige)
+                                   kerzenquellen: quellen, anzeigewaehrung: anzeige,
+                                   scoreRichtwerte: ScoreRichtwerteAblage.lies())
             try daten.json().write(to: ordner.appending(path: JournalExport.dateiname), options: .atomic)
             let jeKonto = Dictionary(daten.konten.map { (ausstiegskonto($0.broker, $0.kontonummer), $0.trades) },
                                      uniquingKeysWith: { erste, _ in erste })

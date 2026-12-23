@@ -125,6 +125,7 @@ final class AppModell {
             nachrichten = Nachrichtendienst(speicher: speicher, schluesselbund: schluessel)
         }
         if nebenwirkungen { anzeigewaehrung = UserDefaults.standard.string(forKey: Self.anzeigewaehrungSchluessel) }
+        if nebenwirkungen { scoreRichtwerte = ScoreRichtwerteAblage.lies() }
         if let journal { uebernimm(journal) }
         if nebenwirkungen {
             Task { await ladeEZBKurse() }
@@ -327,6 +328,17 @@ final class AppModell {
         }
     }
     static let anzeigewaehrungSchluessel = "anzeige.waehrung"
+
+    /// Richtwerte des Scores (Doc 02 Nr. 78): die Vorgabe des Kerns, bis der Nutzer sie auf der Seite „Auswertung“
+    /// ändert. Gilt für alle Konten, bleibt über Neustarts (`ScoreRichtwerteAblage`).
+    var scoreRichtwerte: Leistungsscore.Richtwerte = .standard {
+        didSet {
+            guard scoreRichtwerte != oldValue else { return }
+            if nebenwirkungen { ScoreRichtwerteAblage.sichere(scoreRichtwerte) }
+            // Der Export trägt geänderte Richtwerte, damit die Erweiterung den Score rechnet wie die App.
+            exportiere()
+        }
+    }
 
     /// Währung, in der Übersicht, Kennzahlen und Fehlermuster summieren.
     var summenwaehrung: String { (anzeigewaehrung ?? waehrung).uppercased() }
