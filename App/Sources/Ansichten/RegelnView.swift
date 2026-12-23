@@ -127,7 +127,7 @@ struct RegelAmpelKarte: View {
         let bezug = modell.offenerAmpelbezug
         guard !bezug.offene.isEmpty else { return nil }
         let lampen = Ampellampe.positionslampen(regeln: modell.regeln, waehrung: waehrung, bezug: bezug)
-        return (String(localized: "Noch kein Handelstag mit Trade im Zeitraum. Geprüft sind die \(bezug.offene.count) offenen Positionen."), lampen)
+        return (String(localized: "Noch kein Handelstag mit Trade im Zeitraum. Geprüft sind die \(OffenerTrade.positionen(bezug.offene)) offenen Positionen."), lampen)
     }
 
     private func farbe(_ stufe: Ampelstufe) -> Color {

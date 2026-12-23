@@ -30,6 +30,18 @@ public struct OffenerTrade: Sendable, Equatable, Codable {
         self.risikoAngenommen = risikoAngenommen
     }
 
+    /// Position dieses Eintrags für Zählungen: `positionsschluessel`, ohne ihn der Eintrag selbst.
+    public var positionskennung: String { positionsschluessel ?? "offen|\(id)" }
+
+    /// Zahl der Positionen hinter offenen Einträgen, gezählt wie in der Regelprüfung: Einträge mit gleichem
+    /// `positionsschluessel` sind eine Position (zwei offene Käufe eines Werts, der Rest nach einem Teilverkauf,
+    /// ein offener Nachkauf). `sammle` liefert je offenem Kauf einen Eintrag; wer die Einträge zählt, zählt Käufe:
+    /// Ampel und Erweiterung meldeten „2 offen von 1“, wo die Prüfung eine Position sah (ChatGPT-Prüfung
+    /// 23.12.2026, D2).
+    public static func positionen(_ offene: [OffenerTrade]) -> Int {
+        Set(offene.map(\.positionskennung)).count
+    }
+
     /// Offene Positionen eines Kontos für die Regelprüfung, in App und Export gleich (Tim 17.10.2026: auch von Hand
     /// eingetragene): Positionen des letzten Auszugs, die noch nicht geschlossen importiert sind, offene Käufe aus
     /// den Ausführungen (`Positionsbildung.Ergebnis.offeneKaeufe`) und offene Hand-Trades. `risiko` je Ticket ist das
@@ -201,12 +213,32 @@ extension Regelpruefung {
         offenesRisiko(angleich.trades + angleich.ohneKurs, offene: offene, ohneBetrag: angleich.ohneKursIDs, jetzt: jetzt)
     }
 
+    /// Jetzt offene Positionen, bei denen ein offener Teil weder ein Risiko aus dem Stop noch einen Plan trägt: Ihr
+    /// Betrag fehlt in `offenesRisiko`. Gezählt werden Positionen wie dort, nicht offene Käufe; ein Plan am
+    /// verkauften Teil gilt für den Rest (D2).
+    public static func offeneOhneRisiko(_ trades: [Trade], offene: [OffenerTrade], ohneBetrag: Set<String> = [],
+                                        jetzt: Date = Date()) -> Int {
+        let nachEroeffnung = trades.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
+        return regelpositionen(nachEroeffnung, offene: offene, ohneBetrag: ohneBetrag)
+            .filter { $0.ohneRisiko(bei: jetzt) }.count
+    }
+
+    /// Wie oben über alle Trades eines Währungsangleichs.
+    public static func offeneOhneRisiko(_ angleich: Waehrungsangleich, offene: [OffenerTrade],
+                                        jetzt: Date = Date()) -> Int {
+        offeneOhneRisiko(angleich.trades + angleich.ohneKurs, offene: offene, ohneBetrag: angleich.ohneKursIDs,
+                         jetzt: jetzt)
+    }
+
     /// Offene Positionen und offenes Risiko (E6) beim Einstieg: Gezählt werden die Positionen, die vorher eröffnet
     /// wurden und zu diesem Zeitpunkt noch offen waren, dazu die neue. Teilverkäufe und Nachkäufe sind eine Position
     /// (`Positionsbildung`). Ihr Risiko ist das der Stücke, die zum Zeitpunkt gekauft und noch offen sind
     /// (`Regelposition.risiko`); ein Nachkauf ist ein weiterer Einstieg derselben Position, ob schon verkauft oder
-    /// noch offen, und wird für sich geprüft. Den Verstoß tragen die Teile, hinter denen der Kauf steht: der
-    /// Verkauf dieser Stücke und ihr offener Rest, nicht ein Teil, der vor dem Nachkauf schon verkauft war.
+    /// noch offen, und wird für sich geprüft, gegen beide Grenzen: Er verstößt auch gegen „offene Positionen“,
+    /// wenn neben seiner Position schon so viele offen sind, wie die Grenze erlaubt (ChatGPT-Prüfung 23.12.2026,
+    /// D1). Eine Position, die zur selben Sekunde eröffnet wird wie der Nachkauf, zählt dabei nicht als schon
+    /// offen. Den Verstoß tragen die Teile, hinter denen der Kauf steht: der Verkauf dieser Stücke und ihr
+    /// offener Rest, nicht ein Teil, der vor dem Nachkauf schon verkauft war.
     static func offenVerstoesse(_ nachEroeffnung: [Trade], offene: [OffenerTrade], regeln: Handelsregeln,
                                 kalender: Calendar, ohneBetrag: Set<String>,
                                 stand: (Date) -> Decimal?) -> [Regelverstoss] {
@@ -236,8 +268,14 @@ extension Regelpruefung {
                 }
             }
             // Nachkäufe: Die Position ist größer geworden; daneben zählt alles, was dann offen ist.
-            for zeit in risikoRegel ? p.nachkaeufe : [] {
+            for zeit in p.nachkaeufe {
                 let nachkauftag = Trade.tagesbeginn(zeit, nurDatum: p.nurDatum, kalender: kalender)
+                if let max = regeln.maxOffenePositionen {
+                    let schonOffen = positionen.enumerated().filter {
+                        $0.offset != n && $0.element.openTime < zeit && $0.element.offen(nach: zeit)
+                    }
+                    if schonOffen.count >= max { treffer.append((.offenePositionen, nachkauftag, zeit)) }
+                }
                 guard let max = risikogrenze(nachkauftag) else { continue }
                 let andere = positionen.enumerated().filter { $0.offset != n && $0.element.openTime <= zeit }
                     .map { $0.element.risiko(bei: zeit) }

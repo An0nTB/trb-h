@@ -978,6 +978,7 @@ final class AppModell {
         let offene = offeneRegelpositionen
         bezug.offene = offene
         bezug.offenesRisiko = Regelpruefung.offenesRisiko(angleich, offene: offene)
+        bezug.offeneOhneRisiko = Regelpruefung.offeneOhneRisiko(angleich, offene: offene)
         bezug.standHeute = regeln.kontostand?.stand(bei: kalender.startOfDay(for: Date()), trades: mitBetrag,
                                                     kalender: kalender)
         bezug.offeneVerstoesse = offeneVerstoesse(offene)

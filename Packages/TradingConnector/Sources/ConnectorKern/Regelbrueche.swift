@@ -96,8 +96,12 @@ extension Anfrage {
         let offenVerletzt = offeneVerstoesse()
         if !offenVerletzt.isEmpty {
             let arten = Regelverstoss.Art.allCases.filter { art in offenVerletzt.contains { $0.art == art } }
+            // Positionen zählen wie der Kern, nicht die Einträge der Datei: Sie führt je offenem Kauf einen, zwei
+            // offene Käufe eines Werts sind aber eine Position (ChatGPT-Prüfung 23.12.2026, D2).
+            let position = Dictionary(offen.map { ($0.id, $0.positionskennung) }, uniquingKeysWith: { erste, _ in erste })
+            let verletzt = Set(offenVerletzt.map { position[$0.trade] ?? $0.trade }).count
             t.append("Jetzt offen (Stand des Exports, \(Format.datum(export.erstellt, zeitzone, mitZeit: true))): "
-                + "\(Set(offenVerletzt.map(\.trade)).count) von \(offen.count) offenen Positionen mit Verstoß ("
+                + "\(verletzt) von \(OffenerTrade.positionen(offen)) offenen Positionen mit Verstoß ("
                 + arten.map(\.bezeichnung).joined(separator: ", ") + ").")
         }
         if let propFirm {

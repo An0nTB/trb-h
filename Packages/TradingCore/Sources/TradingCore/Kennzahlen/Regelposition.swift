@@ -138,6 +138,13 @@ struct Regelposition {
     /// Ist nach `zeit` noch ein Teil offen?
     func offen(nach zeit: Date) -> Bool { ende > zeit }
 
+    /// Ist zu `zeit` ein Teil offen, der weder ein Risiko aus dem Stop noch einen Plan trägt? Sein Betrag fehlt
+    /// dann in `risiko(bei:)`. Der Plan gilt je Position: Mit ihm trägt jeder Teil seinen Anteil.
+    func ohneRisiko(bei zeit: Date) -> Bool {
+        guard plan == nil else { return false }
+        return teile.contains { $0.beginn <= zeit && ($0.schluss ?? .distantFuture) > zeit && $0.ausStop == nil }
+    }
+
     /// Kaufzeiten nach der Eröffnung, aufsteigend: von verkauften Teilen und vom offenen Rest.
     var nachkaeufe: [Date] {
         Set(teile.flatMap { $0.lose.map(\.zeit) }).filter { $0 > openTime }.sorted()

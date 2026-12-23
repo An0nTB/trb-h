@@ -42,7 +42,7 @@ public enum Regelpruefung {
             id = o.id
             openTime = o.openTime
             nurDatum = o.nurDatum
-            schluessel = Self.schluessel(o.positionsschluessel ?? "offen|\(o.id)", o.openTime)
+            schluessel = Self.schluessel(o.positionskennung, o.openTime)
             trade = nil
         }
 
