@@ -150,6 +150,48 @@ jobs:
           done
       - name: Bauen für iOS-Simulator
         run: xcodebuild -project TradingBuddy.xcodeproj -scheme TradingBuddy -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      # Xcode gleicht nach jedem Bau die Texte im Code mit dem Textkatalog ab und schreibt den Katalog dabei zurück.
+      # Ändert dieser Abgleich etwas, zeigt `git status` auf dem Mac nach ⌘R eine geänderte Datei (Doc 02 Nr. 74).
+      # Hier läuft derselbe Abgleich mit den Texten aus dem macOS-Bau von oben; er muss den Katalog unverändert
+      # lassen. Sonst ist der Job rot; der Diff steht dann im Log, die abgeglichene Datei hängt als Artefakt am Lauf.
+      # Texte, die nur die iPhone-Fassung benutzt (`#if os(iOS)`), sieht ein macOS-Bau nicht. Sie stehen im Katalog
+      # mit "extractionState" : "manual"; solche Einträge fasst der Abgleich nicht an.
+      - name: Textkatalog bleibt beim Abgleich unverändert
+        run: |
+          KATALOG=App/Resources/Localizable.xcstrings
+          TEXTE=build/Build/Intermediates.noindex/TradingBuddy.build/Debug/TradingBuddy.build
+          ARGUMENTE=()
+          while IFS= read -r DATEI; do
+            ARGUMENTE+=(--stringsdata "$DATEI")
+          done < <(find "$TEXTE" -name '*.stringsdata' | sort)
+          echo "Dateien mit Texten aus dem Code: $((${#ARGUMENTE[@]} / 2))"
+          if [ "${#ARGUMENTE[@]}" -eq 0 ]; then
+            echo "Keine .stringsdata unter $TEXTE gefunden, der Abgleich hätte nichts zu vergleichen."
+            exit 1
+          fi
+          xcrun xcstringstool sync "$KATALOG" "${ARGUMENTE[@]}"
+          if git diff --quiet -- "$KATALOG"; then
+            echo "Textkatalog unverändert."
+            exit 0
+          fi
+          echo "Der Abgleich ändert den Textkatalog:"
+          git diff --stat -- "$KATALOG"
+          echo "----- TEXTKATALOG-DIFF-ANFANG -----"
+          git diff -- "$KATALOG"
+          echo "----- TEXTKATALOG-DIFF-ENDE -----"
+          mkdir -p "$RUNNER_TEMP/textkatalog"
+          cp "$KATALOG" "$RUNNER_TEMP/textkatalog/Localizable.xcstrings"
+          echo "Abhilfe: den Diff oben übernehmen oder die Datei aus dem Artefakt „textkatalog-abgeglichen“ einchecken."
+          echo "Vorher prüfen: Texte nur für iPhone und iPad brauchen \"extractionState\" : \"manual\","
+          echo "sonst markiert der Abgleich sie hier als veraltet."
+          exit 1
+      - name: Abgeglichenen Textkatalog sichern
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: textkatalog-abgeglichen
+          path: ${{ runner.temp }}/textkatalog/Localizable.xcstrings
+          if-no-files-found: ignore
 
   # Tests der App-Schicht (App/Tests). Eigener Job, damit Tim über die Pflicht entscheiden kann.
   app-tests:
