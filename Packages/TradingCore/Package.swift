@@ -12,7 +12,8 @@ let package = Package(
     ],
     dependencies: [
         // Entpackt Excel-Dateien (XLSX ist ein ZIP-Archiv). MIT-Lizenz; Entscheidung Tim 01.10.2026.
-        .package(url: "https://github.com/weichsel/ZIPFoundation.git", .upToNextMinor(from: "0.9.20"))
+        // Feste Version (Doc 02 Nr. 75): der Stand aus Henry 0.3.1. Eine neue Version kommt nur mit einem eigenen PR.
+        .package(url: "https://github.com/weichsel/ZIPFoundation.git", exact: "0.9.20")
     ],
     targets: [
         .target(
