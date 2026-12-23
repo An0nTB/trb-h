@@ -122,9 +122,9 @@ public struct Trade: Sendable, Equatable, Identifiable {
     }
 
     /// Erster Einstieg des Trades: seine Position und seine Eröffnung. Teilverkäufe desselben Kaufs tragen denselben
-    /// Schlüssel, ein Nachkauf, der für sich verkauft wird, einen eigenen. Danach zählen die Auswertungen der Trades
-    /// je Tag (Überhandeln, Trade-Nummer am Tag) wie vor 0.36.0: je Eröffnung, nicht je durchgehend gehaltener
-    /// Position.
+    /// Schlüssel, ein Nachkauf, der für sich verkauft wird, einen eigenen. Danach zählen „Trade-Nummer am Tag“ und
+    /// „Trades je Tag gegen Ergebnis“ wie vor 0.36.0: je Eröffnung, nicht je durchgehend gehaltener Position.
+    /// „Überhandeln“ zählt seit 0.37.0 jeden Kauf (`Fehlermuster.tradesJeTag`, Doc 02 Nr. 83).
     var einstiegsschluessel: String { Regelpruefung.Einstieg.schluessel(positionsschluessel, openTime) }
 
     static func positionsschluessel(symbol: String, side: Side, openTime: Date,

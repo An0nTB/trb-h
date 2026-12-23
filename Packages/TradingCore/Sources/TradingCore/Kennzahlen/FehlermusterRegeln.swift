@@ -29,20 +29,22 @@ extension Fehlermuster {
         }
         befunde.append(befund(.revancheTrade, revanche, stichprobe: mitUhrzeit.count))
 
-        // Überhandeln: nur die Positionen über dem üblichen Maß des Tages, nicht der ganze Tag (Tim 05.10.2026).
-        // Teilverkäufe zählen als ein Trade: alle Teile tragen die laufende Nummer ihrer Position.
-        let jeTag = tradesJeTag(trades, zeitzone: zeitzone)
+        // Überhandeln: nur die Einstiege über dem üblichen Maß des Tages, nicht der ganze Tag (Tim 05.10.2026).
+        // Gezählt wird wie bei der Regel „Höchstens Trades je Tag“: jeder Kauf am Tag des Kaufs, auch ein Nachkauf
+        // in eine laufende Position (Tim 23.12.2026, Doc 02 Nr. 83). Teilverkäufe desselben Kaufs zählen einmal:
+        // alle Teile tragen seine laufende Nummer. Zu viel ist der Trade, in dem der Kauf steckt.
+        let einstiege = Regelpruefung.Einstieg.alle(trades, offene: [])
+        let jeTag = einstiegeJeTag(einstiege, kalender: kalender)
         if let grenze = ueberhandelnGrenze(jeTag: jeTag, schwellen: s) {
-            var positionenJeTag: [Date: [String]] = [:]
-            var betroffen: [Trade] = []
-            for t in nachEroeffnung {
-                let tag = t.eroeffnungstag(kalender)
-                var positionen = positionenJeTag[tag] ?? []
-                if !positionen.contains(t.einstiegsschluessel) { positionen.append(t.einstiegsschluessel) }
-                positionenJeTag[tag] = positionen
-                let nummer = (positionen.firstIndex(of: t.einstiegsschluessel) ?? 0) + 1
-                if nummer > grenze { betroffen.append(t) }
+            var nummernJeTag: [Date: [String: Int]] = [:]
+            var zuViel: Set<String> = []
+            for e in einstiege {
+                let tag = e.tag(kalender)
+                let nummer = nummernJeTag[tag]?[e.schluessel] ?? (nummernJeTag[tag]?.count ?? 0) + 1
+                nummernJeTag[tag, default: [:]][e.schluessel] = nummer
+                if nummer > grenze { zuViel.insert(e.id) }
             }
+            let betroffen = nachEroeffnung.filter { zuViel.contains($0.id) }
             befunde.append(befund(.ueberhandeln, betroffen, stichprobe: jeTag.count, wert: Decimal(grenze)))
         }
 
@@ -109,19 +111,24 @@ extension Fehlermuster {
         return befunde.compactMap { $0 }
     }
 
-    /// Positionen je Eröffnungstag: Tagesbeginn im Kalender der Zeitzone → Anzahl. Teilverkäufe eines Kaufs
-    /// zählen als eine (`einstiegsschluessel`). Für die Begründung „22 Trades an diesem Tag, üblich sind 10“.
+    /// Einstiege je Tag: Tagesbeginn im Kalender der Zeitzone → Anzahl. Jeder Kauf zählt am Tag des Kaufs, auch
+    /// ein Nachkauf in eine laufende Position; Teilverkäufe desselben Kaufs zählen einmal. Dieselbe Zählung wie die
+    /// Regel „Höchstens Trades je Tag“ für geschlossene Trades (`Regelpruefung.Einstieg`; Tim 23.12.2026, Doc 02
+    /// Nr. 83). Für die Begründung „22 Trades an diesem Tag, üblich sind 10“.
     public static func tradesJeTag(_ trades: [Trade], zeitzone: TimeZone) -> [Date: Int] {
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = zeitzone
-        return Dictionary(grouping: trades) { $0.eroeffnungstag(kalender) }
-            .mapValues { Set($0.map(\.einstiegsschluessel)).count }
+        return einstiegeJeTag(Regelpruefung.Einstieg.alle(trades, offene: []), kalender: kalender)
     }
 
-    /// Grenze für „Überhandeln“: Positionen eines Tages mit laufender Nummer darüber gelten als überhandelt.
-    /// Ein eigenes Limit (`maxTradesProTag`) hat Vorrang; sonst Median der Positionen je Tag plus
+    static func einstiegeJeTag(_ einstiege: [Regelpruefung.Einstieg], kalender: Calendar) -> [Date: Int] {
+        Dictionary(grouping: einstiege) { $0.tag(kalender) }.mapValues { Set($0.map(\.schluessel)).count }
+    }
+
+    /// Grenze für „Überhandeln“: Einstiege eines Tages mit laufender Nummer darüber gelten als überhandelt.
+    /// Ein eigenes Limit (`maxTradesProTag`) hat Vorrang; sonst Median der Einstiege je Tag plus
     /// `ueberhandelnUeberMedian`, aber erst ab `ueberhandelnMindestTage` Tagen mit Trades. `nil`: keine Prüfung.
-    /// Ein halber Median wird abgerundet (Median 4,5 + 2 ergibt 6): Gezählt wird in ganzen Positionen.
+    /// Ein halber Median wird abgerundet (Median 4,5 + 2 ergibt 6): Gezählt wird in ganzen Einstiegen.
     public static func ueberhandelnGrenze(_ trades: [Trade], zeitzone: TimeZone,
                                           schwellen: Schwellen = Schwellen()) -> Int? {
         ueberhandelnGrenze(jeTag: tradesJeTag(trades, zeitzone: zeitzone), schwellen: schwellen)

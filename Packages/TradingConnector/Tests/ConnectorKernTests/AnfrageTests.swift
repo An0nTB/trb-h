@@ -124,7 +124,7 @@ private let export = JournalExport(
     let text = Ausgabe.auswertung(anfrage)
     #expect(text.contains("- Überhandeln: 1 Trades, netto -5,00"))
     #expect(!text.contains("Nicht geprüft: Überhandeln"))
-    #expect(!text.contains("Regel: Positionen eines Tages über dem üblichen Maß"))
+    #expect(!text.contains("über dem üblichen Maß"))
     let tiefenanalyse = Ausgabe.tiefenanalyse(anfrage)
     #expect(tiefenanalyse.contains("| Überhandeln (Regelbruch) | 1 | -5,00 |"))
 }
