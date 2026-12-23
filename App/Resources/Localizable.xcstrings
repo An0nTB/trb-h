@@ -6040,6 +6040,16 @@
         }
       }
     },
+    "Diesen Krypto-Losen fehlt der EZB-Referenzkurs am Kauftag oder am Verkaufstag. Nach dem nächsten Kursabruf in der App den Bericht neu erstellen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These crypto lots have no ECB reference rate for their purchase day or their sale day. Create the report again after the next rate download in the app."
+          }
+        }
+      }
+    },
     "diesen Monat %@" : {
       "localizations" : {
         "en" : {
@@ -6436,7 +6446,18 @@
         }
       }
     },
+    "Ein Punkt je Handelstag. Teilverkäufe desselben Einstiegs zählen als ein Trade, ein Nachkauf, der für sich verkauft wird, als eigener. Klick auf eine Spalte zeigt die Trades dieser Tage." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One dot per trading day. Partial closes of the same entry count as one trade; an add-on buy that is sold on its own counts as a separate one. Click a column to see the trades of those days."
+          }
+        }
+      }
+    },
     "Ein Punkt je Handelstag. Teilverkäufe einer Position zählen als ein Trade. Klick auf eine Spalte zeigt die Trades dieser Tage." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -12751,6 +12772,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Crypto holding period: taxable %1$@, tax-free %2$@, %3$@, %4$lld lots"
+          }
+        }
+      }
+    },
+    "Krypto-Lose: %lld, ihnen fehlt der EZB-Referenzkurs am Kauftag oder am Verkaufstag. Übrige Trades: %lld, ihnen fehlt er am Schlusstag. Nach dem nächsten Kursabruf in der App den Bericht neu erstellen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crypto lots: %1$lld, with no ECB reference rate for their purchase day or their sale day. Other trades: %2$lld, with none for their closing day. Create the report again after the next rate download in the app."
           }
         }
       }

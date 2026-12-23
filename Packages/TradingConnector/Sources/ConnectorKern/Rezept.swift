@@ -39,7 +39,8 @@ public enum Rezept {
           eigene Stop-Verhalten am Plan gehört zu Punkt 6.
         - Gibt es den Abschnitt „Tage“, in Punkt 1 den besten und den schlechtesten Tag nennen.
         - Nennt der Kopf eine Anzeigewährung der App, in Punkt 1 das Netto zuerst in ihr nennen (so zeigt es die
-          App), dann in Kontowährung; alle übrigen Beträge in Kontowährung.
+          App), dann in Kontowährung; alle übrigen Beträge in Kontowährung. Sagt der Kopf, dass die Summe der App
+          dazu Trades anderer Währungen zählt, das dazusagen.
         - Den Abschnitt „Steuer-Orientierung“ nur nennen, wenn danach gefragt wird: Summen je Topf, keine
           Steuerberechnung, keine Steuerberatung; maßgeblich sind Steuerbescheinigung und Steuerberatung.
           Steht dort ein Hinweis zur Krypto-Zeile, ihn mitnennen.

@@ -17,8 +17,11 @@ extension Anfrage {
     func istwert(_ ziel: Reviewziel) -> (wert: String, trades: Int)? {
         guard let name = ziel.messgroesse?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
               !name.isEmpty else { return nil }
-        let a = Auswertung(trades: konto.trades, geloeschteOrders: konto.geloeschteOrders,
-                           zeitraum: Zeitspanne(von: ziel.von, bis: ziel.bis), zeitzone: zeitzone)
+        // Dieselben Schwellen und dasselbe Umfeld wie die Musterliste der Antwort: Sonst zählte das Ziel
+        // „Überhandeln“ am Median, die Liste an der eigenen Grenze „Trades je Tag“.
+        let a = Auswertung(trades: konto.trades, umfeld: andereTrades, geloeschteOrders: konto.geloeschteOrders,
+                           zeitraum: Zeitspanne(von: ziel.von, bis: ziel.bis), zeitzone: zeitzone,
+                           schwellen: musterSchwellen)
         let k = a.kennzahlen
         if let muster = Fehlermuster.allCases.first(where: { name.hasPrefix($0.bezeichnung.lowercased()) }) {
             guard let befund = a.befunde.first(where: { $0.muster == muster }) else { return ("0", k.anzahl) }

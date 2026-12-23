@@ -21,6 +21,10 @@ public enum KryptoHaltefrist {
         public var menge: Decimal
         public var kaufzeit: Date
         public var verkaufzeit: Date
+        /// Ob der eigene Verkauf nur ein Datum trägt (`Ausfuehrung.nurDatum`): `verkaufzeit` ist dann der
+        /// Buchungstag um 00:00 UTC, kein Zeitpunkt. Wer Lose nach einem Zeitraum trennt, fragt dieses Merkmal und
+        /// nicht, ob irgendeine Buchung des Kontos denselben Zeitpunkt trägt (ChatGPT-Prüfung 23.12.2026, D17).
+        public var verkaufNurDatum: Bool = false
         /// Anschaffungskosten; `nil`, wenn der Kauf nicht in Euro war.
         public var einstand: Decimal?
         /// Veräußerungserlös nach Gebühr; `nil`, wenn der Verkauf nicht in Euro war.
@@ -103,6 +107,7 @@ public enum KryptoHaltefrist {
                 let anteilKauf = menge / kauf.menge
                 if imJahr {
                     lose.append(Los(coin: coin, menge: menge, kaufzeit: kauf.zeit, verkaufzeit: a.zeit,
+                                    verkaufNurDatum: a.nurDatum,
                                     einstand: kauf.kosten.map { $0 * anteilKauf },
                                     erloes: euroBetrag.map { $0 * menge / a.menge },
                                     steuerfrei: a.zeit >= steuerfreiAb(kauf.zeit, zeitzone: zeitzone)))

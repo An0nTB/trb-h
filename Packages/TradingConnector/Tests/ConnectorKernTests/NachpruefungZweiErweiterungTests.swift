@@ -94,7 +94,8 @@ private func trade(_ id: String, auf: String, zu: String, netto: Decimal, waehru
                               erstellt: zeit("2026-03-07T12:00:00"), referenzkurse: [kurs])
     let text = Ausgabe.kursanalyse(datei, symbol: "X")
     #expect(!text.contains("2,50 R"))
-    #expect(text.contains("| USD | 1 | 25,00 | 100,0 % | 2,00 R |"))
+    // Ohne Stop kommt das R aus dem Plan und heißt „angenommen“ (dritte Prüfung 23.12.2026, D21).
+    #expect(text.contains("| USD | 1 | 25,00 | 100,0 % | 2,00 R (1 von 1 angenommen) |"))
 }
 
 @Test func x1OhneKursBleibtNurRAusDemStop() throws {
@@ -125,6 +126,6 @@ private func trade(_ id: String, auf: String, zu: String, netto: Decimal, waehru
     let datei = JournalExport(konten: [konto], zeitzone: TimeZone(identifier: "Europe/Berlin")!,
                               erstellt: zeit("2026-03-07T12:00:00"))
     let text = Ausgabe.kursanalyse(datei, symbol: "X")
-    #expect(text.contains("| EUR | 1 | 25,00 | 100,0 % | 2,50 R |"))
+    #expect(text.contains("| EUR | 1 | 25,00 | 100,0 % | 2,50 R (1 von 1 angenommen) |"))
     #expect(!text.contains("ohne EZB-Kurs am Schlusstag"))
 }

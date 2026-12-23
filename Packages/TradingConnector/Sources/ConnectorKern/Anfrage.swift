@@ -176,9 +176,16 @@ public struct Anfrage: Sendable {
         return schwellen
     }
 
+    /// Trades des Kontos, die nicht in den Summen dieser Antwort stehen: ohne Kurs oder in einer anderen Währung als
+    /// der gewählten. Sie zählen bei den Zählregeln mit (`verstoesse`) und sind Umfeld der Fehlermuster: Ob ein Trade
+    /// der zweite Einstieg seines Tages war, hängt nicht davon ab, welche Währung die Antwort zeigt.
+    var andereTrades: [Trade] { andereWaehrungen.values.flatMap { $0 } }
+
+    /// Fehlermuster mit dem ganzen Konto als Umfeld wie im Zeitraumbericht (`bericht()`): Ein Einstieg oder Verlust
+    /// davor zählt, auch wenn sein Betrag fehlt (ChatGPT-Prüfung 23.12.2026, D12).
     public func auswertung() -> Auswertung {
-        Auswertung(trades: konto.trades, geloeschteOrders: konto.geloeschteOrders, zeitraum: zeitraum,
-                   zeitzone: zeitzone, schwellen: musterSchwellen)
+        Auswertung(trades: konto.trades, umfeld: andereTrades, geloeschteOrders: konto.geloeschteOrders,
+                   zeitraum: zeitraum, zeitzone: zeitzone, schwellen: musterSchwellen)
     }
 
     /// Zahl aus den Werkzeug-Argumenten als Text. Ganze Zahlen wie „5“, alles andere (2.5, 1e100, NaN)

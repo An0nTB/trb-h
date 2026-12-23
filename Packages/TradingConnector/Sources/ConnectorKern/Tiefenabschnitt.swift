@@ -195,6 +195,9 @@ extension Ausgabe {
     /// an denen ohne Wechselkurs (dritte ChatGPT-Prüfung 23.12.2026, D15 und D16).
     /// Gerechnet mit den Richtwerten der App: den geänderten aus dem Export, sonst der Vorgabe des Kerns; die
     /// Tabelle nennt sie je Teil (Doc 02 Nr. 78).
+    /// Zeigt die Antwort eine fremde Währung (`waehrung`), rechnet auch der Score in ihr: Seine Rohwerte sind die
+    /// Kennzahlen derselben Antwort. Der Score der App rechnet in Kontowährung über alle Trades; der Abschnitt nennt
+    /// deshalb die Währung und den Unterschied (ChatGPT-Prüfung 23.12.2026, D14).
     static func scoreAbschnitt(_ anfrage: Anfrage, _ b: Zeitraumbericht) -> [String] {
         let trades = b.auswertung.trades
         let mitRegeln = Regelpruefung.regelnAktiv(anfrage.konto.regeln, playbook: anfrage.playbookRegeln)
@@ -219,6 +222,11 @@ extension Ausgabe {
         hinweis += "dazwischen linear, außerhalb gekappt. Beschreibt den Zeitraum, keine Prognose."
         if regeltreue == nil { hinweis += " Ohne Regeltreue: keine Handelsregeln und keine Journalangabe dazu." }
         t.append(hinweis)
+        if !anfrage.inKontowaehrung {
+            t.append("Gerechnet in \(anfrage.konto.waehrung), der Währung dieser Antwort, nur mit ihren Trades. Die App "
+                + "rechnet den Score in der Kontowährung \(anfrage.kontowaehrung) über alle Trades: Payoff, Profitfaktor "
+                + "und Rückgang und damit die Punkte können dort anders sein.")
+        }
         return t
     }
 

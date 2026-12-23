@@ -41,8 +41,9 @@ struct BerichtRegeln: View {
             }
             .frame(width: BerichtMass.breite)
             ForEach(arten, id: \.self) { art in
-                BerichtZeile(titel: art.berichtTitel, wert: String(localized: "\(bericht.anzahl(art)) Trades"),
-                             farbe: thema.verlust)
+                // Trades, nicht Meldungen: Zwei Tagesverstöße eines Trades sind ein Trade (D19).
+                BerichtZeile(titel: art.berichtTitel,
+                             wert: String(localized: "\(bericht.tradesMitVerstoss(art)) Trades"), farbe: thema.verlust)
             }
             ForEach(propFirmArten, id: \.self) { art in
                 BerichtZeile(titel: String(localized: "Prop-Firm: \(art.titel)"),
