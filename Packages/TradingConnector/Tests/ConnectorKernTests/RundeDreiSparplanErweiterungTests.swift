@@ -55,7 +55,7 @@ private func export() -> JournalExport {
     // Die Antwort sagt, warum fünf Käufe an einem Tag die Grenze zwei nicht reißen.
     #expect(text.contains("Sparplan-Ausführungen und Gutschriften (Staking, Erträge) sind keine Einstiege: Sie zählen "
         + "nicht bei „Trades am Tag“ und werden an keiner Verlust- oder Positionsgrenze geprüft. Betroffen: Trades im "
-        + "Zeitraum 2, offene Käufe 1."))
+        + "Zeitraum 2, jetzt offene Käufe 1."))
 }
 
 @Test func nr88DateiOhneMerkmalZaehltWieBisher() throws {

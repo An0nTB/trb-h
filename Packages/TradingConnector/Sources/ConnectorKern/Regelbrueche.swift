@@ -117,16 +117,18 @@ extension Anfrage {
 
     /// Satz zu Käufen ohne eigene Entscheidung (Sparplan-Ausführung, Gutschrift) hinter den geprüften Trades und
     /// unter den offenen Käufen: Sie sind keine Einstiege (Tim 23.12.2026, Doc 02 Nr. 88). Ohne den Satz bliebe
-    /// offen, warum ein Tag mit vielen Käufen keinen Verstoß „Trades am Tag“ trägt. `nil` ohne solche Käufe und bei
-    /// Dateien einer App vor Rechenkern 0.43.0: Dort fehlt das Merkmal, und jeder Kauf zählt wie bisher.
+    /// offen, warum ein Tag mit vielen Käufen keinen Verstoß „Trades am Tag“ trägt. Die offenen Käufe zählen zum
+    /// Stand des Exports wie die Zeile „Jetzt offen“, nicht zum abgefragten Zeitraum; deshalb heißt es „jetzt“.
+    /// `nil` ohne solche Käufe und bei Dateien einer App vor Rechenkern 0.43.0: Dort fehlt das Merkmal, und jeder
+    /// Kauf zählt wie bisher.
     func hinweisOhneEinstieg(_ trades: [Trade]) -> String? {
         let geschlossen = trades.filter { ($0.lose ?? []).contains { $0.automatisch == true } }.count
         let offene = offen.filter { $0.automatisch == true }.count
         guard geschlossen + offene > 0 else { return nil }
         return "Sparplan-Ausführungen und Gutschriften (Staking, Erträge) sind keine Einstiege: Sie zählen nicht bei "
             + "„Trades am Tag“ und werden an keiner Verlust- oder Positionsgrenze geprüft. Betroffen: Trades im "
-            + "Zeitraum \(geschlossen), offene Käufe \(offene). Ihre Positionen zählen weiter als offen; was je "
-            + "Trade gilt (Risiko je Trade, Journal, Haltedauer), wird weiter geprüft."
+            + "Zeitraum \(geschlossen), jetzt offene Käufe \(offene). Ihre Positionen zählen weiter als offen; was "
+            + "je Trade gilt (Risiko je Trade, Journal, Haltedauer), wird weiter geprüft."
     }
 
     /// Abschnitt „Muster“: Gruppen, die sich deutlich vom Rest unterscheiden, mit Zufallsprüfung.
