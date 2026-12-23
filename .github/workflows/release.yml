@@ -156,6 +156,10 @@ jobs:
             echo '```'
             cat build/verteilung/SHA256SUMS.txt
             echo '```'
+            echo ""
+            echo '```'
+            cat build/verteilung/PAKETVERSIONEN.txt
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
@@ -166,6 +170,7 @@ jobs:
             build/verteilung/Henry-*.zip
             build/verteilung/Henry-Connector-*.mcpb
             build/verteilung/SHA256SUMS.txt
+            build/verteilung/PAKETVERSIONEN.txt
           retention-days: 14
           if-no-files-found: error
 
@@ -199,6 +204,7 @@ jobs:
             echo "- Henry-$VERSION.zip: dieselbe App als ZIP"
             echo "- Henry-Connector-*.mcpb: die Erweiterung für Claude Desktop"
             echo "- SHA256SUMS.txt: Prüfsummen"
+            echo "- PAKETVERSIONEN.txt: Versionen der fremden Pakete in dieser Fassung"
             echo ""
             echo "Signierung: ${{ needs.verpacken.outputs.signierung }}"
           } > notizen.md
