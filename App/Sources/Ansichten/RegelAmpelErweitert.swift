@@ -24,6 +24,9 @@ struct Ampelbezug {
     /// Offenes Risiko jetzt, gerechnet wie die Prüfung (`Regelpruefung.offenesRisiko`): nur die offenen Stücke, das
     /// geplante Risiko einmal je Position. `nil`: Summe der Risiken in `offene`.
     var offenesRisiko: Decimal?
+    /// Jetzt offene Positionen ohne Risiko aus Stop oder Plan, gezählt wie die Prüfung
+    /// (`Regelpruefung.offeneOhneRisiko`). `nil`: die Einträge in `offene` ohne Risiko.
+    var offeneOhneRisiko: Int?
     /// Verstöße der jetzt offenen Positionen (offene Positionen, offenes Risiko, Haltedauer bis jetzt).
     var offeneVerstoesse: [Regelverstoss] = []
     /// Trades ohne Wechselkurs, die am Handelstag eröffnet oder im Monat bis zu ihm geschlossen wurden. Ihre Beträge
@@ -131,7 +134,10 @@ extension Ampellampe {
         let verstoss = String(localized: "Verstoß")
         let frei = String(localized: "frei")
         if let grenze = regeln.maxOffenePositionen {
-            let anzahl = bezug.offene.count
+            // Positionen wie in der Prüfung: `offene` führt je offenem Kauf einen Eintrag, zwei offene Käufe eines
+            // Werts sind eine Position. Vorher stand hier „2 offen von 1“ und rot, wo der Kern keinen Verstoß sah
+            // (ChatGPT-Prüfung 23.12.2026, D2).
+            let anzahl = OffenerTrade.positionen(bezug.offene)
             let stufe: Ampelstufe = anzahl > grenze || hat(.offenePositionen) ? .rot : anzahl == grenze ? .gelb : .gruen
             let status = stufe == .rot ? verstoss : stufe == .gelb ? String(localized: "Grenze erreicht") : frei
             lampen.append(Ampellampe(id: "offenePositionen", titel: String(localized: "Offene Positionen"),
@@ -140,7 +146,7 @@ extension Ampellampe {
         if let grenze = Handelsregeln.grenze(betrag: regeln.maxOffenesRisiko, prozent: regeln.maxOffenesRisikoProzent,
                                              stand: bezug.standHeute) {
             let summe = bezug.offenesRisiko ?? bezug.offene.compactMap(\.risiko).reduce(0, +)
-            let ohneRisiko = bezug.offene.filter { $0.risiko == nil }.count
+            let ohneRisiko = bezug.offeneOhneRisiko ?? bezug.offene.filter { $0.risiko == nil }.count
             // Rot nur, wenn ein Einstieg die Grenze gerissen hat. Liegt die Summe erst jetzt über der Grenze von
             // heute (Kontostand gesunken, Grenze gesenkt), ist das eine Warnung und kein Verstoß (Befund 12,
             // Tim 22.12.2026).

@@ -30,6 +30,18 @@ public struct OffenerTrade: Sendable, Equatable, Codable {
         self.risikoAngenommen = risikoAngenommen
     }
 
+    /// Position dieses Eintrags für Zählungen: `positionsschluessel`, ohne ihn der Eintrag selbst.
+    public var positionskennung: String { positionsschluessel ?? "offen|\(id)" }
+
+    /// Zahl der Positionen hinter offenen Einträgen, gezählt wie in der Regelprüfung: Einträge mit gleichem
+    /// `positionsschluessel` sind eine Position (zwei offene Käufe eines Werts, der Rest nach einem Teilverkauf,
+    /// ein offener Nachkauf). `sammle` liefert je offenem Kauf einen Eintrag; wer die Einträge zählt, zählt Käufe:
+    /// Ampel und Erweiterung meldeten „2 offen von 1“, wo die Prüfung eine Position sah (ChatGPT-Prüfung
+    /// 23.12.2026, D2).
+    public static func positionen(_ offene: [OffenerTrade]) -> Int {
+        Set(offene.map(\.positionskennung)).count
+    }
+
     /// Offene Positionen eines Kontos für die Regelprüfung, in App und Export gleich (Tim 17.10.2026: auch von Hand
     /// eingetragene): Positionen des letzten Auszugs, die noch nicht geschlossen importiert sind, offene Käufe aus
     /// den Ausführungen (`Positionsbildung.Ergebnis.offeneKaeufe`) und offene Hand-Trades. `risiko` je Ticket ist das
@@ -199,6 +211,23 @@ extension Regelpruefung {
     public static func offenesRisiko(_ angleich: Waehrungsangleich, offene: [OffenerTrade],
                                      jetzt: Date = Date()) -> Decimal {
         offenesRisiko(angleich.trades + angleich.ohneKurs, offene: offene, ohneBetrag: angleich.ohneKursIDs, jetzt: jetzt)
+    }
+
+    /// Jetzt offene Positionen, bei denen ein offener Teil weder ein Risiko aus dem Stop noch einen Plan trägt: Ihr
+    /// Betrag fehlt in `offenesRisiko`. Gezählt werden Positionen wie dort, nicht offene Käufe; ein Plan am
+    /// verkauften Teil gilt für den Rest (D2).
+    public static func offeneOhneRisiko(_ trades: [Trade], offene: [OffenerTrade], ohneBetrag: Set<String> = [],
+                                        jetzt: Date = Date()) -> Int {
+        let nachEroeffnung = trades.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
+        return regelpositionen(nachEroeffnung, offene: offene, ohneBetrag: ohneBetrag)
+            .filter { $0.ohneRisiko(bei: jetzt) }.count
+    }
+
+    /// Wie oben über alle Trades eines Währungsangleichs.
+    public static func offeneOhneRisiko(_ angleich: Waehrungsangleich, offene: [OffenerTrade],
+                                        jetzt: Date = Date()) -> Int {
+        offeneOhneRisiko(angleich.trades + angleich.ohneKurs, offene: offene, ohneBetrag: angleich.ohneKursIDs,
+                         jetzt: jetzt)
     }
 
     /// Offene Positionen und offenes Risiko (E6) beim Einstieg: Gezählt werden die Positionen, die vorher eröffnet
