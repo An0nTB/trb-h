@@ -103,7 +103,7 @@ private func krypto(_ id: String, _ iso: String, _ kennung: String, _ seite: Sid
     let bildung = Positionsbildung.bilde([
         krypto("KTEST1", "2026-03-06T09:00:00Z", "ETH/USD", .buy, menge: 2, preis: 2500, waehrung: "USD"),
         krypto("KTEST2", "2026-03-06T10:00:00Z", "ETH/USDT", .sell, menge: 1, preis: 2600, waehrung: "USDT")])
-    let offen = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offen, hand: [], geschlossen: [], geplant: { _ in nil })
+    let offen = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offeneKaeufe, hand: [], geschlossen: [], geplant: { _ in nil })
     #expect(bildung.trades.map(\.symbol) == ["ETH/USD"])
     #expect(offen.compactMap(\.positionsschluessel) == bildung.trades.map(\.positionsschluessel))
     let regeln = Handelsregeln(maxTradesJeTag: 1)

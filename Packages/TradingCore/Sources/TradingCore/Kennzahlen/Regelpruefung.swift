@@ -4,44 +4,75 @@ import Foundation
 /// Tagesgrenze ist der Kalendertag der Eröffnung in der Zeitzone des Nutzers, wie bei „Überhandeln“.
 /// Gezählt wird nur, was zum Eröffnungszeitpunkt schon feststand: Ergebnisse, die vorher am selben Tag
 /// geschlossen wurden, auch aus Positionen, die an einem früheren Tag eröffnet wurden.
-/// Ein Trade kann mehrere Regeln zugleich verletzen. Teilverkäufe einer Position zählen bei
-/// „Trades je Tag“ und „Verluste in Folge“ als ein Trade (`positionsschluessel`).
+/// Ein Trade kann mehrere Regeln zugleich verletzen. Geprüft wird je Einstieg: Jeder Kauf ist einer, auch ein
+/// Nachkauf in eine laufende Position (ChatGPT-Nachprüfung 23.12.2026, N7). Er zählt bei „Trades je Tag“ und der
+/// Setup-Grenze als weiterer Trade seines Tages (Tim 23.12.2026, Doc 02 Nr. 80) und verstößt gegen Tages- und
+/// Monatsverlust und „Stopp nach Verlusten“, wenn die Grenze vor ihm erreicht war. Derselbe Kauf, auf mehrere
+/// Verkäufe verteilt oder teils noch offen, ist ein Einstieg. Bei „Verluste in Folge“ zählen alle Verkäufe einer
+/// Position zusammen (`positionsschluessel`).
 /// Noch offene Positionen sind Einstiege wie geschlossene Trades: Sie zählen bei „Trades je Tag“ und der
 /// Setup-Grenze mit und verstoßen selbst gegen Tages- und Monatsverlust und „Stopp nach Verlusten“, solange sie
 /// offen sind (ChatGPT-Gegenprüfung 22.12.2026, Befund 07).
 public enum Regelpruefung {
-    /// Ein Einstieg: geschlossener Trade oder noch offene Position.
+    /// Ein Einstieg: ein Kauf hinter einem geschlossenen Trade, ein Ticket oder eine noch offene Position.
     struct Einstieg {
+        /// Trade oder offene Position, die den Verstoß trägt.
         var id: String
+        /// Zeit des Einstiegs: der Kauf, bei Tickets und offenen Positionen die Eröffnung.
         var openTime: Date
         var nurDatum: Bool
-        /// Position wie `Trade.positionsschluessel`; der offene Rest eines Teilverkaufs trägt den der Position.
+        /// Position (`Trade.positionsschluessel`) und Zeit des Einstiegs. Teilverkäufe desselben Kaufs und sein
+        /// offener Rest tragen denselben, ein Nachkauf einen eigenen.
         var schluessel: String
         /// `nil` bei einer offenen Position.
         var trade: Trade?
+        /// Erster Einstieg seines Trades: Was je Trade gilt (Risiko, Journal, Haltedauer), wird nur dort geprüft.
+        var erster = true
 
-        init(_ t: Trade) {
+        init(_ t: Trade, zeit: Date, erster: Bool) {
             id = t.id
-            openTime = t.openTime
+            openTime = zeit
             nurDatum = t.nurDatum
-            schluessel = t.positionsschluessel
+            schluessel = Self.schluessel(t.positionsschluessel, zeit)
             trade = t
+            self.erster = erster
         }
 
         init(_ o: OffenerTrade) {
             id = o.id
             openTime = o.openTime
             nurDatum = o.nurDatum
-            schluessel = o.positionsschluessel ?? "offen|\(o.id)"
+            schluessel = Self.schluessel(o.positionsschluessel ?? "offen|\(o.id)", o.openTime)
             trade = nil
+        }
+
+        static func schluessel(_ position: String, _ zeit: Date) -> String {
+            "\(position)|\(zeit.timeIntervalSinceReferenceDate)"
         }
 
         func tag(_ kalender: Calendar) -> Date { Trade.tagesbeginn(openTime, nurDatum: nurDatum, kalender: kalender) }
 
-        /// Trades und offene Positionen nach Eröffnung.
+        /// Einstiege aller Trades und offenen Positionen nach Zeit: je Kaufzeit hinter einem Trade aus Ausführungen
+        /// einer (`Trade.lose`), sonst die Eröffnung.
         static func alle(_ trades: [Trade], offene: [OffenerTrade]) -> [Einstieg] {
-            let alle = trades.map(Einstieg.init) + offene.map(Einstieg.init)
+            var alle = offene.map { Einstieg($0) }
+            for t in trades {
+                let kaeufe = Set((t.lose ?? []).map(\.zeit)).sorted()
+                guard !kaeufe.isEmpty else {
+                    alle.append(Einstieg(t, zeit: t.openTime, erster: true))
+                    continue
+                }
+                for (n, zeit) in kaeufe.enumerated() { alle.append(Einstieg(t, zeit: zeit, erster: n == 0)) }
+            }
             return alle.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
+        }
+    }
+
+    /// Jeder Verstoß einmal: Zwei Einstiege desselben Trades am selben Tag melden dieselbe Regel sonst doppelt.
+    static func einmal(_ verstoesse: [Regelverstoss]) -> [Regelverstoss] {
+        var gesehen: Set<String> = []
+        return verstoesse.filter {
+            gesehen.insert("\($0.art.rawValue)|\($0.trade)|\($0.tag.timeIntervalSinceReferenceDate)").inserted
         }
     }
 
@@ -59,9 +90,9 @@ public enum Regelpruefung {
     ///     Positionen, nicht für Beträge (Tages-, Monatsverlust, Risiko, offenes Risiko, Kontostand; G1, Doc 49).
     ///   - setups: Setup aus dem Journal je Trade-ID (auch für `offene`); verbindet Trades mit den Regeln ihrer
     ///     Karte in `playbook` (E4, E5), ohne Rücksicht auf Groß- und Kleinschreibung.
-    ///   - offene: Positionen, die noch offen sind (Auszug oder von Hand). Sie zählen bei offenen Positionen und
-    ///     offenem Risiko (E6), bei der Haltedauer bis `jetzt` (E5) und als Einstiege ihres Eröffnungstags bei
-    ///     „Trades je Tag“, der Setup-Grenze, Tages- und Monatsverlust und „Stopp nach Verlusten“.
+    ///   - offene: Positionen, die noch offen sind (Auszug, offene Käufe oder von Hand). Sie zählen bei offenen
+    ///     Positionen und offenem Risiko (E6), bei der Haltedauer bis `jetzt` (E5) und als Einstiege ihres
+    ///     Eröffnungstags bei „Trades je Tag“, der Setup-Grenze, Tages- und Monatsverlust und „Stopp nach Verlusten“.
     public static func pruefe(_ trades: [Trade], regeln: Handelsregeln, zeitzone: TimeZone,
                               manuell: Set<String> = [], ohneBetrag: Set<String> = [],
                               setups: [String: String] = [:], playbook: [Setup] = [], offene: [OffenerTrade] = [],
@@ -100,7 +131,7 @@ public enum Regelpruefung {
                 if let n = regeln.stoppNachVerlusten, n > 0, verlusteInFolge(vorher) >= n {
                     arten.append(.stoppNachVerlusten)
                 }
-                if let t = e.trade {
+                if let t = e.trade, e.erster {
                     // Nur das Risiko aus dem Stop: Ein selbst gesetztes geplantes Risiko ist kein Verstoß je Trade.
                     // Der tatsächliche Verlust über der Grenze zählt weiter, auch bei angenommenem Risiko.
                     if let max = risikogrenze, !ohneBetrag.contains(t.id),
@@ -118,7 +149,7 @@ public enum Regelpruefung {
                         arten.append(.tradesJeSetup)
                     }
                     // Die Haltedauer offener Positionen läuft bis `jetzt`, siehe unten.
-                    if let t = e.trade, let h = k.haltedauer,
+                    if let t = e.trade, e.erster, let h = k.haltedauer,
                        verletzt(h, von: t.openTime, bis: t.closeTime, nurDatum: t.nurDatum, kalender: kalender) {
                         arten.append(.haltedauer)
                     }
@@ -136,7 +167,7 @@ public enum Regelpruefung {
             let tag = Trade.tagesbeginn(o.openTime, nurDatum: o.nurDatum, kalender: kalender)
             verstoesse.append(Regelverstoss(art: .haltedauer, trade: o.id, tag: tag))
         }
-        return verstoesse
+        return einmal(verstoesse)
     }
 
     /// Stand eines Tages für die Ampel in der Übersicht: was bis Tagesende verbraucht war.
@@ -151,7 +182,7 @@ public enum Regelpruefung {
         /// misst die Prüfung den Tagesverlust: Einmal erreicht, gilt die Grenze bis Tagesende.
         public var tiefststand: Decimal = 0
         /// Einstiege des Tages je Setup laut Journal (`Setup.schluessel`), gezählt wie in `pruefe`: Teilverkäufe
-        /// einer Position einmal, offene Positionen mit.
+        /// eines Kaufs einmal, Nachkäufe und offene Positionen mit.
         public var tradesJeSetup: [String: Int] = [:]
     }
 
@@ -164,8 +195,8 @@ public enum Regelpruefung {
                      ohneBetrag: angleich.ohneKursIDs, setups: setups, playbook: playbook, offene: offene, jetzt: jetzt)
     }
 
-    /// Tagesstand je Handelstag, sortiert nach Tag. Trades zählen am Tag der Eröffnung,
-    /// Netto und Verluste in Folge am Tag des Schlusses (realisiert, auch aus Übernacht-Positionen).
+    /// Tagesstand je Handelstag, sortiert nach Tag. Trades zählen am Tag ihres Einstiegs (jeder Kauf, auch ein
+    /// Nachkauf), Netto und Verluste in Folge am Tag des Schlusses (realisiert, auch aus Übernacht-Positionen).
     /// `ohneBetrag` wie bei `pruefe`. Offene Positionen zählen am Tag ihrer Eröffnung als Trade; ein Tag nur mit
     /// einer offenen Position hat damit einen Tagesstand.
     public static func tagesstaende(_ trades: [Trade], regeln: Handelsregeln, zeitzone: TimeZone,
@@ -209,8 +240,9 @@ public enum Regelpruefung {
         return Dictionary(grouping: nachSchluss) { $0.schlusstag(kalender) }
     }
 
-    /// Trades, die am Tag des Einstiegs sicher vor seiner Eröffnung geschlossen wurden, gleich wann eröffnet;
-    /// nach Schlusszeit. Ohne Uhrzeit ist die Reihenfolge am selben Tag unbekannt, solche zählen nicht.
+    /// Trades, die am Tag des Einstiegs sicher vor ihm geschlossen wurden, gleich wann eröffnet; nach Schlusszeit.
+    /// Ohne Uhrzeit ist die Reihenfolge am selben Tag unbekannt, solche zählen nicht; ebenso ein Schluss zur
+    /// selben Sekunde (`Trade.sicherGeschlossen`).
     static func geschlossenVor(_ e: Einstieg, in geschlossenAmTag: [Trade], kalender: Calendar) -> [Trade] {
         geschlossenAmTag.filter {
             $0.sicherGeschlossen(vor: e.openTime, nurDatum: e.nurDatum, id: e.id, kalender: kalender)

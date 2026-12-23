@@ -8,8 +8,9 @@ public struct OffenerTrade: Sendable, Equatable, Codable {
     public var nurDatum: Bool
     /// Risiko in Kontowährung wie `Trade.risk` (Stop, sonst geplantes Risiko); `nil` zählt beim offenen Risiko nicht.
     public var risiko: Decimal?
-    /// Symbol, Richtung und Eröffnung wie `Trade.positionsschluessel`: Der offene Rest nach einem Teilverkauf gehört
-    /// zur selben Position wie der verkaufte Teil (Codex-Review 17.10.2026). `nil` zählt als eigene Position.
+    /// Symbol, Richtung und Beginn der Position wie `Trade.positionsschluessel`: Der offene Rest nach einem
+    /// Teilverkauf gehört zur selben Position wie der verkaufte Teil (Codex-Review 17.10.2026), ein offener Nachkauf
+    /// zur Position seines Bestands (ChatGPT-Nachprüfung 23.12.2026, N2). `nil` zählt als eigene Position.
     public var positionsschluessel: String?
     /// Offene Stückzahl oder Lots. Damit verteilt die Regelprüfung ein geplantes Risiko auf die Teile einer
     /// Position (ChatGPT-Gegenprüfung 22.12.2026, Befund 08). Fehlt in Exporten vor 0.31.0.
@@ -31,9 +32,9 @@ public struct OffenerTrade: Sendable, Equatable, Codable {
 
     /// Offene Positionen eines Kontos für die Regelprüfung, in App und Export gleich (Tim 17.10.2026: auch von Hand
     /// eingetragene): Positionen des letzten Auszugs, die noch nicht geschlossen importiert sind, offene Käufe aus
-    /// den Ausführungen und offene Hand-Trades. `risiko` je Ticket ist das Risiko aus dem Stop in Kontowährung,
-    /// sonst das wirksame geplante Risiko.
-    public static func sammle(auszug: [OpenPosition], kaeufe: [Ausfuehrung],
+    /// den Ausführungen (`Positionsbildung.Ergebnis.offeneKaeufe`) und offene Hand-Trades. `risiko` je Ticket ist das
+    /// Risiko aus dem Stop in Kontowährung, sonst das wirksame geplante Risiko.
+    public static func sammle(auszug: [OpenPosition], kaeufe: [Positionsbildung.OffenerKauf],
                               hand: [(ticket: String, trade: ManuellerTrade)], geschlossen: Set<String>,
                               geplant: (String) -> Decimal?) -> [OffenerTrade] {
         // Ticket eines Brokers: Schlüssel mit Einstiegskurs wie beim teilgeschlossenen Ticket (`Trade`).
@@ -44,12 +45,13 @@ public struct OffenerTrade: Sendable, Equatable, Codable {
             return OffenerTrade(id: p.ticket, openTime: p.openTime, risiko: ausStop ?? geplant(p.ticket),
                                 positionsschluessel: schluessel, menge: p.lots, risikoAngenommen: ausStop == nil)
         }
-        // Symbol wie der verkaufte Teil in `Positionsbildung`: Name, sonst Kennung; Käufe sind immer `.buy`.
+        // Schlüssel wie bei den verkauften Teilen der Position (`Positionsbildung`): ihr Symbol und ihr Beginn; Käufe
+        // sind immer `.buy`. `openTime` bleibt der eigene Kauf: Ein Nachkauf ist ein eigener Einstieg.
         let ausKaeufen = kaeufe.map { k in
-            OffenerTrade(id: k.id, openTime: k.zeit, nurDatum: k.nurDatum, risiko: geplant(k.id),
-                         positionsschluessel: Trade.positionsschluessel(symbol: k.name.isEmpty ? k.kennung : k.name,
-                                                                        side: .buy, openTime: k.zeit),
-                         menge: k.menge, risikoAngenommen: true)
+            OffenerTrade(id: k.kauf.id, openTime: k.kauf.zeit, nurDatum: k.kauf.nurDatum, risiko: geplant(k.kauf.id),
+                         positionsschluessel: Trade.positionsschluessel(symbol: k.symbol, side: .buy,
+                                                                        openTime: k.positionsbeginn),
+                         menge: k.kauf.menge, risikoAngenommen: true)
         }
         let vonHand = hand.map { h in
             let ausStop = stopRisiko(h.trade)
@@ -104,7 +106,7 @@ extension Regelpruefung {
     /// Monatsverlust (E3): Ein Einstieg verstößt, wenn der realisierte Nettoverlust im selben Kalendermonat die
     /// Grenze vorher schon erreicht hatte. Gezählt wird wie beim Tagesverlust nur, was sicher vorher geschlossen
     /// war; der Monat zählt nach dem Schlusstag. Einmal erreicht, gilt die Grenze bis Monatsende, auch wenn ein
-    /// späterer Gewinn den Saldo wieder hebt (`tiefststand`). Offene Positionen sind Einstiege wie Trades.
+    /// späterer Gewinn den Saldo wieder hebt (`tiefststand`). Offene Positionen und Nachkäufe sind Einstiege.
     static func monatsverstoesse(_ einstiege: [Einstieg], trades: [Trade], regeln: Handelsregeln, kalender: Calendar,
                                  ohneBetrag: Set<String>, stand: (Date) -> Decimal?) -> [Regelverstoss] {
         guard regeln.maxMonatsverlust != nil || regeln.maxMonatsverlustProzent != nil else { return [] }
@@ -161,33 +163,26 @@ extension Regelpruefung {
         return tief
     }
 
-    /// Positionen für die Prüfung der offenen Positionen: Teile mit gleichem `positionsschluessel` sind eine, der
-    /// offene Rest einer teils verkauften Position gehört zu ihr. Nach Eröffnung sortiert.
+    /// Positionen für die Prüfung der offenen Positionen: Teile mit gleichem `positionsschluessel` sind eine. Der
+    /// offene Rest einer teils verkauften Position und ein noch offener Nachkauf gehören zu ihr: Sie ist dann noch
+    /// offen. Nach Eröffnung sortiert.
     static func regelpositionen(_ nachEroeffnung: [Trade], offene: [OffenerTrade],
                                 ohneBetrag: Set<String>) -> [Regelposition] {
-        var positionen: [Regelposition] = []
+        var teile: [[Regelposition.Teil]] = []
         var index: [String: Int] = [:]
+        func nimm(_ teil: Regelposition.Teil, _ schluessel: String?) {
+            if let schluessel, let i = index[schluessel] {
+                teile[i].append(teil)
+                return
+            }
+            if let schluessel { index[schluessel] = teile.count }
+            teile.append([teil])
+        }
         for t in nachEroeffnung {
-            let teil = Regelposition.Teil(t, ohneBetrag: ohneBetrag.contains(t.id))
-            if let i = index[t.positionsschluessel] {
-                positionen[i].teile.append(teil)
-            } else {
-                index[t.positionsschluessel] = positionen.count
-                positionen.append(Regelposition(openTime: t.openTime, nurDatum: t.nurDatum, teile: [teil]))
-            }
+            nimm(Regelposition.Teil(t, ohneBetrag: ohneBetrag.contains(t.id)), t.positionsschluessel)
         }
-        // Der offene Rest einer teils verkauften Position gehört zu ihr: Sie ist dann noch offen.
-        for o in offene {
-            if let schluessel = o.positionsschluessel, let i = index[schluessel] {
-                positionen[i].teile.append(Regelposition.Teil(o))
-                continue
-            }
-            if let schluessel = o.positionsschluessel { index[schluessel] = positionen.count }
-            positionen.append(Regelposition(openTime: o.openTime, nurDatum: o.nurDatum,
-                                            teile: [Regelposition.Teil(o)]))
-        }
-        positionen.sort { ($0.openTime, $0.teile[0].id) < ($1.openTime, $1.teile[0].id) }
-        return positionen
+        for o in offene { nimm(Regelposition.Teil(o), o.positionsschluessel) }
+        return teile.map { Regelposition($0) }.sorted { ($0.openTime, $0.teile[0].id) < ($1.openTime, $1.teile[0].id) }
     }
 
     /// Offenes Risiko der jetzt offenen Positionen in Kontowährung, gerechnet wie beim Einstieg: nur die Stücke,
@@ -207,9 +202,11 @@ extension Regelpruefung {
     }
 
     /// Offene Positionen und offenes Risiko (E6) beim Einstieg: Gezählt werden die Positionen, die vorher eröffnet
-    /// wurden und zu diesem Zeitpunkt noch offen waren, dazu die neue. Teilverkäufe sind eine Position. Ihr
-    /// Risiko ist das der Stücke, die zum Zeitpunkt noch offen sind (`Regelposition.risiko`); ein Nachkauf ist ein
-    /// weiterer Einstieg derselben Position. Alle Teile einer Position bekommen den Verstoß.
+    /// wurden und zu diesem Zeitpunkt noch offen waren, dazu die neue. Teilverkäufe und Nachkäufe sind eine Position
+    /// (`Positionsbildung`). Ihr Risiko ist das der Stücke, die zum Zeitpunkt gekauft und noch offen sind
+    /// (`Regelposition.risiko`); ein Nachkauf ist ein weiterer Einstieg derselben Position, ob schon verkauft oder
+    /// noch offen, und wird für sich geprüft. Den Verstoß tragen die Teile, hinter denen der Kauf steht: der
+    /// Verkauf dieser Stücke und ihr offener Rest, nicht ein Teil, der vor dem Nachkauf schon verkauft war.
     static func offenVerstoesse(_ nachEroeffnung: [Trade], offene: [OffenerTrade], regeln: Handelsregeln,
                                 kalender: Calendar, ohneBetrag: Set<String>,
                                 stand: (Date) -> Decimal?) -> [Regelverstoss] {
@@ -228,108 +225,30 @@ extension Regelpruefung {
             // Sortiert nach Eröffnung: Alle davor sind nicht später eröffnet; offen ist, wer erst danach schloss.
             let offenDabei = positionen[..<n].filter { $0.offen(nach: p.openTime) }
             let tag = Trade.tagesbeginn(p.openTime, nurDatum: p.nurDatum, kalender: kalender)
-            var arten: [(art: Regelverstoss.Art, tag: Date)] = []
-            if let max = regeln.maxOffenePositionen, offenDabei.count >= max { arten.append((.offenePositionen, tag)) }
+            var treffer: [(art: Regelverstoss.Art, tag: Date, kauf: Date)] = []
+            if let max = regeln.maxOffenePositionen, offenDabei.count >= max {
+                treffer.append((.offenePositionen, tag, p.openTime))
+            }
             if let max = risikogrenze(tag) {
                 let andere = offenDabei.map { $0.risiko(bei: p.openTime) }
-                if andere.reduce(p.risiko(bei: p.openTime, eigene: true), +) > max { arten.append((.offenesRisiko, tag)) }
+                if andere.reduce(p.risiko(bei: p.openTime, eigene: true), +) > max {
+                    treffer.append((.offenesRisiko, tag, p.openTime))
+                }
             }
             // Nachkäufe: Die Position ist größer geworden; daneben zählt alles, was dann offen ist.
-            for zeit in risikoRegel ? p.nachkaeufe : [] where !arten.contains(where: { $0.art == .offenesRisiko }) {
+            for zeit in risikoRegel ? p.nachkaeufe : [] {
                 let nachkauftag = Trade.tagesbeginn(zeit, nurDatum: p.nurDatum, kalender: kalender)
                 guard let max = risikogrenze(nachkauftag) else { continue }
                 let andere = positionen.enumerated().filter { $0.offset != n && $0.element.openTime <= zeit }
                     .map { $0.element.risiko(bei: zeit) }
                 if andere.reduce(p.risiko(bei: zeit, eigene: true), +) > max {
-                    arten.append((.offenesRisiko, nachkauftag))
+                    treffer.append((.offenesRisiko, nachkauftag, zeit))
                 }
             }
-            for a in arten { verstoesse += p.ids.map { Regelverstoss(art: a.art, trade: $0, tag: a.tag) } }
-        }
-        return verstoesse
-    }
-}
-
-/// Eine Position für die Prüfung „offene Positionen“ und „offenes Risiko“: geschlossene Teile (Teilverkäufe) und
-/// der offene Rest. Ihr Risiko zu einem Zeitpunkt ist das der Stücke, die dann gekauft und noch nicht verkauft
-/// sind (ChatGPT-Gegenprüfung 22.12.2026, Befunde 08 und 09).
-struct Regelposition {
-    struct Teil {
-        var id: String
-        /// `nil`: noch offen.
-        var schluss: Date?
-        /// Risiko aus dem Stop in Kontowährung.
-        var ausStop: Decimal?
-        /// Geplantes Risiko des Tickets in Kontowährung, wenn kein Risiko aus dem Stop gilt.
-        var geplant: Decimal?
-        var menge: Decimal?
-        /// Käufe hinter dem Teil; leer heißt: alles zur Eröffnung der Position.
-        var lose: [Einstiegslos]
-
-        /// - Parameter ohneBetrag: Trade ohne Wechselkurs. Sein Risiko aus dem Stop steht in fremder Währung und
-        ///   lässt sich nicht umrechnen; das geplante Risiko steht in Kontowährung und zählt (Befund 11, Tim
-        ///   22.12.2026). Ohne geplantes Risiko bleibt der Betrag unbekannt und zählt nicht.
-        init(_ t: Trade, ohneBetrag: Bool) {
-            id = t.id
-            schluss = t.closeTime
-            menge = t.lots
-            lose = t.lose ?? []
-            let plan = t.geplantesRisiko.flatMap { $0 > 0 ? $0 : nil }
-            ausStop = ohneBetrag ? nil : t.stopRisiko
-            geplant = ausStop == nil ? plan : nil
-        }
-
-        init(_ o: OffenerTrade) {
-            id = o.id
-            schluss = nil
-            menge = o.menge
-            lose = []
-            ausStop = o.risikoAngenommen == true ? nil : o.risiko
-            geplant = o.risikoAngenommen == true ? o.risiko : nil
-        }
-
-        /// Anteil des Teils, der bis `zeit` gekauft war: 1 ohne Nachkäufe.
-        func gekauft(bis zeit: Date) -> Decimal {
-            let gesamt = lose.map(\.menge).reduce(0, +)
-            guard gesamt > 0 else { return 1 }
-            return lose.filter { $0.zeit <= zeit }.map(\.menge).reduce(0, +) / gesamt
-        }
-    }
-
-    var openTime: Date
-    var nurDatum: Bool
-    var teile: [Teil]
-
-    var ids: [String] { teile.map(\.id) }
-
-    /// Ist nach `zeit` noch ein Teil offen?
-    func offen(nach zeit: Date) -> Bool { teile.contains { ($0.schluss ?? .distantFuture) > zeit } }
-
-    /// Kaufzeiten nach der Eröffnung, aufsteigend.
-    var nachkaeufe: [Date] {
-        Set(teile.flatMap { $0.lose.map(\.zeit) }).filter { $0 > openTime }.sorted()
-    }
-
-    /// Risiko der Stücke, die zu `zeit` gekauft und noch offen sind, in Kontowährung. Das geplante Risiko gilt
-    /// einmal je Position (der höchste Betrag ihrer Tickets) und verteilt sich nach Stückzahl auf die Teile; ohne
-    /// Stückzahl zu gleichen Teilen. Auf acht Stellen gerundet, damit Teilungsreste keine Grenze reißen.
-    /// - Parameter eigene: beim eigenen Einstieg zählt auch ein Teil, der zum selben Zeitpunkt schließt
-    ///   (Buchungen nur mit Datum: Kauf und Verkauf am selben Tag).
-    func risiko(bei zeit: Date, eigene: Bool = false) -> Decimal {
-        let geplant = teile.compactMap(\.geplant).max()
-        let mengen = teile.compactMap { teil in teil.menge.flatMap { $0 > 0 ? $0 : nil } }
-        let gesamt = mengen.count == teile.count ? mengen.reduce(0, +) : nil
-        var summe: Decimal = 0
-        for teil in teile {
-            let schluss = teil.schluss ?? .distantFuture
-            guard eigene ? schluss >= zeit : schluss > zeit else { continue }
-            if let ausStop = teil.ausStop {
-                summe += ausStop * teil.gekauft(bis: zeit)
-            } else if teil.geplant != nil, let geplant {
-                let gewicht = gesamt.map { teil.menge! / $0 } ?? 1 / Decimal(teile.count)
-                summe += geplant * gewicht * teil.gekauft(bis: zeit)
+            for t in treffer {
+                verstoesse += p.ids(mitKauf: t.kauf).map { Regelverstoss(art: t.art, trade: $0, tag: t.tag) }
             }
         }
-        return summe.gerundet(8)
+        return verstoesse
     }
 }

@@ -73,7 +73,7 @@ private func ausfuehrung(_ id: String, _ iso: String, _ seite: Side, menge: Deci
     let bildung = Positionsbildung.bilde([ausfuehrung("K1", "2026-10-15T08:00:00Z", .buy, menge: 10, preis: 100),
                                           ausfuehrung("S1", "2026-10-16T08:00:00Z", .sell, menge: 4, preis: 105)])
     let trades = bildung.trades.map { $0.mitGeplantemRisiko(100) }
-    let offen = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offen, hand: [], geschlossen: [], geplant: { _ in 100 })
+    let offen = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offeneKaeufe, hand: [], geschlossen: [], geplant: { _ in 100 })
     let jetzt = zeit("2026-10-20T08:00:00Z")
     #expect(Regelpruefung.offenesRisiko(trades, offene: offen, jetzt: jetzt) == 60)
     // Eine zweite offene Position mit Risiko 25 aus dem Stop kommt dazu; eine geschlossene zählt nicht mehr.

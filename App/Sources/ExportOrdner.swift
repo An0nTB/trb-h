@@ -118,7 +118,8 @@ enum ExportOrdner {
     static func offeneRegelpositionen(_ journal: Journal, konto: Konto, geschlossen: Set<String>,
                                       quellen: Risikoquellen) throws -> [OffenerTrade] {
         let bewegungen = try journal.kontobewegungen(konto: konto)
-        let kaeufe = Positionsbildung.bilde(bewegungen.ausfuehrungen, kapitalmassnahmen: bewegungen.kapitalmassnahmen).offen
+        let kaeufe = Positionsbildung.bilde(bewegungen.ausfuehrungen,
+                                            kapitalmassnahmen: bewegungen.kapitalmassnahmen).offeneKaeufe
         let hand = try journal.offeneManuelleTrades(konto: konto).map { (ticket: $0.ticket, trade: $0.trade) }
         return OffenerTrade.sammle(auszug: try journal.offenePositionenLetzterAuszug(konto: konto)?.positionen ?? [],
                                    kaeufe: kaeufe, hand: hand, geschlossen: geschlossen,

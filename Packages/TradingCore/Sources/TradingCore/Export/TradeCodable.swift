@@ -8,7 +8,7 @@ extension Trade: Codable {
     private enum CodingKeys: String, CodingKey {
         case id, symbol, side, lots, openTime, closeTime, openPrice, closePrice
         case stopLoss, takeProfit, commission, swap, profit, taxes, produktart, nurDatum, waehrung
-        case geplantesRisiko, basiswert, markterwartung, wertJePunkt, lose
+        case geplantesRisiko, basiswert, markterwartung, wertJePunkt, lose, positionsbeginn, splitfaktor
     }
 
     public init(from decoder: any Decoder) throws {
@@ -37,6 +37,9 @@ extension Trade: Codable {
         wertJePunkt = try? c.optionalerBetrag(.wertJePunkt)
         // Vorhanden, aber unlesbar: leer statt `nil`, der Trade stammt weiter aus Ausführungen (`Trade.lose`).
         lose = c.contains(.lose) ? (try? c.decode([Einstiegslos].self, forKey: .lose)) ?? [] : nil
+        // Ab Rechenkern 0.36.0; fehlen sie, zählt die Position ab `openTime` und die Stückzahl ohne Split.
+        positionsbeginn = try? c.decodeIfPresent(Date.self, forKey: .positionsbeginn)
+        splitfaktor = try? c.optionalerBetrag(.splitfaktor)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -65,24 +68,29 @@ extension Trade: Codable {
         try c.encodeIfPresent(basiswert, forKey: .basiswert)
         try c.encodeIfPresent(markterwartung, forKey: .markterwartung)
         try c.encodeIfPresent(lose, forKey: .lose)
+        try c.encodeIfPresent(positionsbeginn, forKey: .positionsbeginn)
+        try c.encodeIfPresent(splitfaktor?.description, forKey: .splitfaktor)
     }
 }
 
-/// Stückzahl als Text wie die Beträge des Trades.
+/// Stückzahl und Einstand je Stück als Text wie die Beträge des Trades.
 extension Einstiegslos: Codable {
     private enum CodingKeys: String, CodingKey {
-        case zeit, menge
+        case zeit, menge, preis
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(zeit: try c.decode(Date.self, forKey: .zeit), menge: try c.betrag(.menge))
+        // Der Einstand fehlt in Dateien vor 0.36.0; unlesbar kostet er nur das Feld, nicht den Kauf.
+        self.init(zeit: try c.decode(Date.self, forKey: .zeit), menge: try c.betrag(.menge),
+                  preis: try? c.optionalerBetrag(.preis))
     }
 
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(zeit, forKey: .zeit)
         try c.encode(menge.description, forKey: .menge)
+        try c.encodeIfPresent(preis?.description, forKey: .preis)
     }
 }
 

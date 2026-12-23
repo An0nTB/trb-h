@@ -943,10 +943,10 @@ final class AppModell {
 
     /// Jetzt offene Positionen für die Regelprüfung (E5, E6; Tim 17.10.2026: auch von Hand eingetragene), gleich wie
     /// im Export (`OffenerTrade.sammle`): MT4-Auszug ohne Positionen, die inzwischen geschlossen importiert sind,
-    /// offene Käufe und offene Hand-Trades. Der offene Rest eines Teilverkaufs gehört zur verkauften Position.
+    /// offene Käufe und offene Hand-Trades. Offener Rest und offener Nachkauf gehören zur Position ihres Bestands.
     var offeneRegelpositionen: [OffenerTrade] {
         let quellen = risikoquellen
-        return OffenerTrade.sammle(auszug: offenerAuszug?.positionen ?? [], kaeufe: positionsbildung.offen,
+        return OffenerTrade.sammle(auszug: offenerAuszug?.positionen ?? [], kaeufe: positionsbildung.offeneKaeufe,
                                    hand: offeneHandpositionen.map { (ticket: $0.ticket, trade: $0.trade) },
                                    geschlossen: Set(alleTradesMitDuplikaten.map(\.id)),
                                    geplant: { quellen.wirksam(ticket: $0)?.betrag })

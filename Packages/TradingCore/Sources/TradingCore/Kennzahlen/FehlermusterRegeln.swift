@@ -38,9 +38,9 @@ extension Fehlermuster {
             for t in nachEroeffnung {
                 let tag = t.eroeffnungstag(kalender)
                 var positionen = positionenJeTag[tag] ?? []
-                if !positionen.contains(t.positionsschluessel) { positionen.append(t.positionsschluessel) }
+                if !positionen.contains(t.einstiegsschluessel) { positionen.append(t.einstiegsschluessel) }
                 positionenJeTag[tag] = positionen
-                let nummer = (positionen.firstIndex(of: t.positionsschluessel) ?? 0) + 1
+                let nummer = (positionen.firstIndex(of: t.einstiegsschluessel) ?? 0) + 1
                 if nummer > grenze { betroffen.append(t) }
             }
             befunde.append(befund(.ueberhandeln, betroffen, stichprobe: jeTag.count, wert: Decimal(grenze)))
@@ -109,13 +109,13 @@ extension Fehlermuster {
         return befunde.compactMap { $0 }
     }
 
-    /// Positionen je Eröffnungstag: Tagesbeginn im Kalender der Zeitzone → Anzahl. Teilverkäufe einer Position
-    /// zählen als eine (`positionsschluessel`). Für die Begründung „22 Trades an diesem Tag, üblich sind 10“.
+    /// Positionen je Eröffnungstag: Tagesbeginn im Kalender der Zeitzone → Anzahl. Teilverkäufe eines Kaufs
+    /// zählen als eine (`einstiegsschluessel`). Für die Begründung „22 Trades an diesem Tag, üblich sind 10“.
     public static func tradesJeTag(_ trades: [Trade], zeitzone: TimeZone) -> [Date: Int] {
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = zeitzone
         return Dictionary(grouping: trades) { $0.eroeffnungstag(kalender) }
-            .mapValues { Set($0.map(\.positionsschluessel)).count }
+            .mapValues { Set($0.map(\.einstiegsschluessel)).count }
     }
 
     /// Grenze für „Überhandeln“: Positionen eines Tages mit laufender Nummer darüber gelten als überhandelt.
