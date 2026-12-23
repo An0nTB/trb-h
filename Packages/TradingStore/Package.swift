@@ -14,9 +14,11 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../TradingCore"),
-        .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.11.1"),
+        // Fremde Pakete stehen auf festen Versionen (Doc 02 Nr. 75): hier die Stände aus Henry 0.3.1. So bauen Mac und
+        // CI dasselbe, und eine neue Version kommt nur mit einem eigenen PR herein, nicht still beim nächsten Bau.
+        .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.11.1"),
         // SHA-256 für den Fingerabdruck einer Datei; auf Apple-Systemen steckt CryptoKit dahinter.
-        .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"5.0.0")
+        .package(url: "https://github.com/apple/swift-crypto.git", exact: "4.5.2")
     ],
     targets: [
         .target(
