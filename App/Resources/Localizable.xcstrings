@@ -15154,6 +15154,16 @@
         }
       }
     },
+    "Nicht als Einstieg gezählt: %lld aus Sparplan oder Gutschrift." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not counted as an entry: %lld from a savings plan or credit."
+          }
+        }
+      }
+    },
     "Nicht am Platz" : {
       "localizations" : {
         "en" : {

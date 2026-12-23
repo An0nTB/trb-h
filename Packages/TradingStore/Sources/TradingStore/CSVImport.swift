@@ -52,6 +52,20 @@ struct AusfuehrungZeile: Codable, FetchableRecord, PersistableRecord {
                            waehrung: waehrung, sparplan: sparplan, produktart: try art(produktart),
                            rohzeile: rohzeile)
     }
+
+    /// Ausführungen eines Kontos nach Zeit, Eingabe für `Positionsbildung.bilde`. Käufe aus Erträgen (Staking,
+    /// Belohnung) tragen `Ausfuehrung.ertrag`: Die Tabelle hat dafür keine Spalte, das Merkmal kommt aus der
+    /// Geldbewegung, die der Importer daneben gebucht hat (`Kontobewegungen.kennzeichneErtraege`). So gilt es auch
+    /// für Daten, die eine ältere App importiert hat, und überall gleich, wo Positionen gebildet werden: hinter den
+    /// geschlossenen Trades (`tradeBestand`) wie bei den offenen Käufen (`kontobewegungen`; Doc 02 Nr. 88).
+    static func desKontos(_ db: Database, kontoId: Int64) throws -> [Ausfuehrung] {
+        var ausfuehrungen = try filter(Column("kontoId") == kontoId)
+            .order(Column("zeit"), Column("vorgangId")).fetchAll(db).map { try $0.modell() }
+        let gutschriften = try String.fetchAll(db, sql: "SELECT vorgangId FROM geldbewegung WHERE kontoId = ?",
+                                               arguments: [kontoId])
+        Kontobewegungen.kennzeichneErtraege(&ausfuehrungen, gutschriften: Set(gutschriften))
+        return ausfuehrungen
+    }
 }
 
 struct GeldbewegungZeile: Codable, FetchableRecord, PersistableRecord {
@@ -286,6 +300,8 @@ extension Journal {
                     vergleich.rohzeile = a.rohzeile
                     vergleich.zeit = gleicheZeit(vergleich.zeit, a.zeit)
                     vergleich.produktart = a.produktart
+                    // Kein Feld der Tabelle: Der Ertrag steht an der Geldbewegung daneben (`kennzeichneErtraege`).
+                    vergleich.ertrag = a.ertrag
                     if vergleich == a {
                         zaehler.ausfuehrungenBekannt += 1
                         if produktart.rawValue != alt.produktart {
@@ -343,12 +359,12 @@ extension Journal {
 
     /// Alles, was für ein Konto aus CSV-Importen gespeichert ist, je Vorgang einmal, nach Zeit sortiert.
     /// Hinweise aus allen Importen des Kontos. Eingabe für `Positionsbildung.bilde`.
+    /// Käufe aus Erträgen (Staking, Belohnung) tragen `Ausfuehrung.ertrag` (`AusfuehrungZeile.desKontos`).
     public func kontobewegungen(konto: Konto) throws -> Kontobewegungen {
         try lies { db in
             let kontoId = konto.id!
             var ergebnis = Kontobewegungen()
-            ergebnis.ausfuehrungen = try AusfuehrungZeile.filter(Column("kontoId") == kontoId)
-                .order(Column("zeit"), Column("vorgangId")).fetchAll(db).map { try $0.modell() }
+            ergebnis.ausfuehrungen = try AusfuehrungZeile.desKontos(db, kontoId: kontoId)
             ergebnis.geldbewegungen = try GeldbewegungZeile.filter(Column("kontoId") == kontoId)
                 .order(Column("zeit"), Column("vorgangId")).fetchAll(db).map { try $0.modell() }
             ergebnis.kapitalmassnahmen = try KapitalmassnahmeZeile.filter(Column("kontoId") == kontoId)

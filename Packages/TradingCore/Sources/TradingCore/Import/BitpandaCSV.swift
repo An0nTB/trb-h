@@ -85,9 +85,9 @@ public enum BitpandaCSV {
                 ergebnis.ausfuehrungen.append(Ausfuehrung(
                     id: id, zeit: zeit, kennung: KryptoWerte.kennung(asset, fiat), name: asset, seite: .buy,
                     menge: try zahl("Amount Asset"), preis: try zahl("Asset market price"),
-                    betrag: -betragFiat, waehrung: fiat, produktart: art, rohzeile: z))
+                    betrag: -betragFiat, waehrung: fiat, ertrag: true, produktart: art, rohzeile: z))
                 ergebnis.geldbewegungen.append(Geldbewegung(
-                    id: "\(id)-ertrag", zeit: zeit, art: .zinsen, betrag: betragFiat, waehrung: fiat,
+                    id: Kontobewegungen.ertragskennung(id), zeit: zeit, art: .zinsen, betrag: betragFiat, waehrung: fiat,
                     kennung: KryptoWerte.kennung(asset, fiat), rohzeile: z))
             } else if handel {
                 hinweis(paarSeite)

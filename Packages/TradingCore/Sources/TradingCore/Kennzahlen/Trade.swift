@@ -138,15 +138,32 @@ public struct Trade: Sendable, Equatable, Identifiable {
         return Regelpruefung.Einstieg.schluessel(positionsschluessel, erster.zeit, nurDatum: erster.nurDatum)
     }
 
-    /// Einstiege hinter dem Trade nach Zeit: je Kauf einer, ohne bekannte Käufe (Ticket, Hand-Trade) die Eröffnung;
+    /// Käufe hinter dem Trade nach Zeit: je Kauf einer, ohne bekannte Käufe (Ticket, Hand-Trade) die Eröffnung;
     /// mindestens einer. Ein Kauf nur mit Datum und einer mit Uhrzeit zur selben Zeit sind zwei Käufe, das Datum
-    /// zuerst (ChatGPT-Prüfung 23.12.2026, D10).
-    public var kaufzeiten: [(zeit: Date, nurDatum: Bool)] {
+    /// zuerst (ChatGPT-Prüfung 23.12.2026, D10). `automatisch`: Sparplan-Ausführung oder Gutschrift, kein Einstieg
+    /// (`Einstiegslos.automatisch`); neben einem gewöhnlichen Kauf zur selben Zeit bleibt sie ein eigener Kauf.
+    public var kaufzeiten: [(zeit: Date, nurDatum: Bool, automatisch: Bool)] {
         var gesehen: Set<String> = []
-        let kaeufe = (lose ?? []).map { (zeit: $0.zeit, nurDatum: ohneUhrzeit($0)) }
-            .filter { gesehen.insert("\($0.zeit.timeIntervalSinceReferenceDate)|\($0.nurDatum)").inserted }
-            .sorted { ($0.zeit, $0.nurDatum ? 0 : 1) < ($1.zeit, $1.nurDatum ? 0 : 1) }
-        return kaeufe.isEmpty ? [(zeit: openTime, nurDatum: nurDatum)] : kaeufe
+        let kaeufe = (lose ?? [])
+            .map { (zeit: $0.zeit, nurDatum: ohneUhrzeit($0), automatisch: $0.automatisch == true) }
+            .filter {
+                gesehen.insert("\($0.zeit.timeIntervalSinceReferenceDate)|\($0.nurDatum)|\($0.automatisch)").inserted
+            }
+            .sorted {
+                ($0.zeit, Einstiegslos.stufe(nurDatum: $0.nurDatum, automatisch: $0.automatisch))
+                    < ($1.zeit, Einstiegslos.stufe(nurDatum: $1.nurDatum, automatisch: $1.automatisch))
+            }
+        return kaeufe.isEmpty ? [(zeit: openTime, nurDatum: nurDatum, automatisch: false)] : kaeufe
+    }
+
+    /// Hat den Trade ein Kauf ohne eigene Entscheidung eröffnet: Steht zu seiner Eröffnung nur eine
+    /// Sparplan-Ausführung oder Gutschrift (`Einstiegslos.automatisch`)? Dann hängt an dieser Eröffnung kein
+    /// Fehlermuster, das einen Einstieg beurteilt (Revanche, Verbilligen; Doc 02 Nr. 88). Steht ein gewöhnlicher
+    /// Kauf daneben, zählt der. Tickets und Hand-Trades: nie.
+    var automatischEroeffnet: Bool {
+        let kaeufe = kaufzeiten
+        let zurEroeffnung = kaeufe.filter { $0.zeit == openTime }
+        return (zurEroeffnung.isEmpty ? [kaeufe[0]] : zurEroeffnung).allSatisfy(\.automatisch)
     }
 
     static func positionsschluessel(symbol: String, side: Side, openTime: Date,
@@ -291,13 +308,26 @@ public struct Einstiegslos: Sendable, Equatable {
     /// ein Kauf nur mit Datum, den sie auf den Tagesbeginn des Nutzers gerückt hat. Ein Kauf mit Uhrzeit wird so
     /// zeitgenau geprüft, auch wenn ein anderer Kauf des Trades nur ein Datum hat (ChatGPT-Prüfung 23.12.2026, D7).
     public var nurDatum: Bool?
+    /// Kauf ohne eigene Entscheidung am Tag der Buchung: Sparplan-Ausführung oder Gutschrift
+    /// (`Ausfuehrung.automatisch`). Er ist kein Einstieg für die Regelprüfung und für „Überhandeln“ (Tim
+    /// 23.12.2026, Doc 02 Nr. 88). `nil` heißt nein, so auch in Dateien einer App vor 0.43.0; dort zählt jeder Kauf
+    /// wie bisher, bis die App neu exportiert. Im Export nur, wenn wahr.
+    public var automatisch: Bool?
 
-    public init(zeit: Date, menge: Decimal, preis: Decimal? = nil, nurDatum: Bool? = nil) {
+    public init(zeit: Date, menge: Decimal, preis: Decimal? = nil, nurDatum: Bool? = nil,
+                automatisch: Bool? = nil) {
         self.zeit = zeit
         self.menge = menge
         self.preis = preis
         self.nurDatum = nurDatum
+        self.automatisch = automatisch
     }
+}
+
+extension Einstiegslos {
+    /// Reihenfolge von Käufen zur selben Zeit: das Datum vor der Uhrzeit, der Kauf ohne eigene Entscheidung vor
+    /// dem gewöhnlichen.
+    static func stufe(nurDatum: Bool, automatisch: Bool) -> Int { (nurDatum ? 0 : 2) + (automatisch ? 0 : 1) }
 }
 
 extension Decimal {

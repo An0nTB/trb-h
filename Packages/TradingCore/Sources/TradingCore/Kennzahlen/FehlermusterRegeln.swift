@@ -22,19 +22,25 @@ extension Fehlermuster {
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = zeitzone
 
+        // Sparplan-Ausführungen und Gutschriften sind keine Einstiege (Tim 23.12.2026, Doc 02 Nr. 88): Ein Trade,
+        // den eine solche eröffnet hat, ist weder Revanche noch Verbilligen, und sein Kauf zählt nicht beim
+        // Überhandeln. Was den Trade als Ganzes betrifft (ohne Stop, Stop nicht eingehalten, Haltedauer), bleibt.
+        let mitEinstieg = nachEroeffnung.filter { !$0.automatischEroeffnet }
+
         // Revanche: kurz nach einem Verlust eröffnet, größer als üblich (`groessenmass`).
         // Minutenabstände brauchen Uhrzeiten; Trades nur mit Datum fallen hier heraus.
         let medianGroesse = Dictionary(grouping: trades) { misstEinsatz($0) }
             .compactMapValues { gruppe in median(gruppe.map { groessenmass($0) }) }
         let mitUhrzeit = nachEroeffnung.filter { !$0.nurDatum }
-        let revanche = mitUhrzeit.filter { t in
+        let einstiegeMitUhrzeit = mitEinstieg.filter { !$0.nurDatum }
+        let revanche = einstiegeMitUhrzeit.filter { t in
             guard let m = medianGroesse[misstEinsatz(t)], groessenmass(t) > m else { return false }
             return kontoNachSchluss.contains { v in
                 v.outcome == .loss && !v.nurDatum && v.id != t.id && v.closeTime <= t.openTime
                     && t.openTime.timeIntervalSince(v.closeTime) <= s.revancheMinuten * 60
             }
         }
-        befunde.append(befund(.revancheTrade, revanche, stichprobe: mitUhrzeit.count))
+        befunde.append(befund(.revancheTrade, revanche, stichprobe: einstiegeMitUhrzeit.count))
 
         // Überhandeln: nur die Einstiege über dem üblichen Maß des Tages, nicht der ganze Tag (Tim 05.10.2026).
         // Gezählt wird wie bei der Regel „Höchstens Trades je Tag“: jeder Kauf am Tag des Kaufs, auch ein Nachkauf
@@ -68,14 +74,14 @@ extension Fehlermuster {
         }
 
         // Verbilligen: Nachkauf in gleicher Richtung zu schlechterem Kurs, während die erste Position offen ist.
-        let verbilligt = nachEroeffnung.filter { t in
+        let verbilligt = mitEinstieg.filter { t in
             konto.contains { e in
                 e.id != t.id && e.symbol == t.symbol && e.side == t.side
                     && e.openTime < t.openTime && t.openTime < e.closeTime
                     && (t.side == .buy ? t.openPrice < e.openPrice : t.openPrice > e.openPrice)
             }
         }
-        befunde.append(befund(.verbilligen, verbilligt, stichprobe: n))
+        befunde.append(befund(.verbilligen, verbilligt, stichprobe: mitEinstieg.count))
 
         befunde.append(befund(.ohneStop, nachEroeffnung.filter { $0.stopLoss == nil }, stichprobe: n))
 
@@ -131,6 +137,8 @@ extension Fehlermuster {
     }
 
     /// Einstiege je Tag für „Überhandeln“: gezählt über alle Trades des Kontos, gemeldet für die geprüften.
+    /// Sparplan-Ausführungen und Gutschriften sind keine Einstiege (`Regelpruefung.Einstieg.automatisch`, Doc 02
+    /// Nr. 88): Sie bekommen keine Nummer, und ein Tag nur mit ihnen ist kein Tag mit Trades.
     struct Tageszaehlung {
         /// Tage, an denen ein geprüfter Trade einen Einstieg hat, mit allen Einstiegen des Kontos an dem Tag.
         var jeTag: [Date: Int]
@@ -141,7 +149,7 @@ extension Fehlermuster {
             let geprueft = Set(trades.map(\.id))
             var nummernJeTag: [Date: [String: Int]] = [:]
             var tage: Set<Date> = []
-            for e in Regelpruefung.Einstieg.alle(konto, offene: []) {
+            for e in Regelpruefung.Einstieg.alle(konto, offene: []) where !e.automatisch {
                 let tag = e.tag(kalender)
                 let nummer = nummernJeTag[tag]?[e.schluessel] ?? (nummernJeTag[tag]?.count ?? 0) + 1
                 nummernJeTag[tag, default: [:]][e.schluessel] = nummer

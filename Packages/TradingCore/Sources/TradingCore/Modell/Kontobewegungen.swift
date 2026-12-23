@@ -107,4 +107,23 @@ public struct Kontobewegungen: Sendable, Equatable {
         let geld = geldbewegungen.map { $0.betrag + $0.gebuehr + $0.steuer }
         return (handel + geld).reduce(0, +)
     }
+
+    /// Kennung der Geldbewegung, die ein Importer neben den Kauf eines Ertrags stellt (Coinbase, Bitpanda): Kauf zum
+    /// Marktwert plus Gutschrift in gleicher Höhe, Kassenwirkung netto 0.
+    public static func ertragskennung(_ kauf: String) -> String { "\(kauf)-ertrag" }
+
+    /// Setzt `Ausfuehrung.ertrag` an jedem Kauf, neben dem die Geldbewegung mit seiner Ertragskennung steht. Der
+    /// Speicher kennt das Merkmal nicht als Spalte; so tragen es auch Ausführungen, die eine ältere App importiert
+    /// hat (Doc 02 Nr. 88). Ein gesetztes Merkmal bleibt.
+    public mutating func kennzeichneErtraege() {
+        Self.kennzeichneErtraege(&ausfuehrungen, gutschriften: Set(geldbewegungen.map(\.id)))
+    }
+
+    /// Dasselbe für eine Liste von Ausführungen. `gutschriften`: Kennungen der Geldbewegungen desselben Kontos.
+    public static func kennzeichneErtraege(_ ausfuehrungen: inout [Ausfuehrung], gutschriften: Set<String>) {
+        for i in ausfuehrungen.indices where ausfuehrungen[i].seite == .buy
+            && gutschriften.contains(ertragskennung(ausfuehrungen[i].id)) {
+            ausfuehrungen[i].ertrag = true
+        }
+    }
 }

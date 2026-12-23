@@ -169,7 +169,8 @@ private func ohneStop(_ id: String, _ tag: String, netto: Decimal) -> Trade {
     #expect(text.contains("- Überhandeln: 1 Trades, netto -1,00"))
     #expect(text.contains("betroffen ab Einstieg 4 eines Tages"))
     #expect(text.contains("Regel: Einstiege eines Tages über dem üblichen Maß (Median der Einstiege je Tag plus 2; "
-        + "ein Nachkauf zählt als eigener Einstieg), geprüft erst ab 10 Tagen mit Trades."))
+        + "ein Nachkauf zählt als eigener Einstieg, Sparplan-Ausführungen und Gutschriften zählen nicht), geprüft "
+        + "erst ab 10 Tagen mit Trades."))
     #expect(!text.contains("Nicht geprüft: Überhandeln"))
 }
 

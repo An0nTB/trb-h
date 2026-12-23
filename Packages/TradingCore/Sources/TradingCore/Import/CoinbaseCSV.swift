@@ -125,10 +125,10 @@ public enum CoinbaseCSV {
         guard KryptoWerte.geldwaehrungen.contains(gegen), !fiat.contains(asset) else { return hinweis() }
         let zeit = try r.zeit()
         func ausfuehrung(_ id: String, _ basis: String, _ seite: Side, menge: Decimal, preis: Decimal,
-                         betrag: Decimal, gebuehr: Decimal) -> Ausfuehrung {
+                         betrag: Decimal, gebuehr: Decimal, ertrag: Bool = false) -> Ausfuehrung {
             Ausfuehrung(id: id, zeit: zeit, kennung: KryptoWerte.kennung(basis, gegen), name: basis, seite: seite,
                         menge: menge, preis: preis, betrag: betrag, gebuehr: gebuehr, waehrung: gegen,
-                        produktart: .krypto, rohzeile: r.z)
+                        ertrag: ertrag, produktart: .krypto, rohzeile: r.z)
         }
 
         if kaeufe.contains(typ) || verkaeufe.contains(typ) {
@@ -137,10 +137,11 @@ public enum CoinbaseCSV {
                                                betrag: kauf ? -wert : wert, gebuehr: -gebuehr))
         } else if let art = ertraege[typ] {
             // Ertrag als Kauf zum Marktwert plus Gutschrift in gleicher Höhe: Kassenwirkung netto 0.
+            // Der Kauf ist kein Einstieg (`Ausfuehrung.ertrag`, Doc 02 Nr. 88).
             e.ausfuehrungen.append(ausfuehrung(r.id, asset, .buy, menge: menge, preis: preis, betrag: -wert,
-                                               gebuehr: -gebuehr))
+                                               gebuehr: -gebuehr, ertrag: true))
             e.geldbewegungen.append(Geldbewegung(
-                id: "\(r.id)-ertrag", zeit: zeit, art: art, betrag: wert, waehrung: gegen,
+                id: Kontobewegungen.ertragskennung(r.id), zeit: zeit, art: art, betrag: wert, waehrung: gegen,
                 kennung: KryptoWerte.kennung(asset, gegen), rohzeile: r.z))
         } else if typ == "Convert" {
             guard let ziel = umtausch(r.feld("notiz"), von: asset), !fiat.contains(ziel.asset), wert > gebuehr

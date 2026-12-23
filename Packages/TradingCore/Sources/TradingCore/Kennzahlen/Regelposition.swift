@@ -62,7 +62,7 @@ struct Regelposition {
             tagesende = nil
             menge = o.menge
             // Der offene Teil zählt ab seinem eigenen Kauf: Ein offener Nachkauf erhöht die Position nicht rückwirkend.
-            lose = [Einstiegslos(zeit: beginn, menge: 1)]
+            lose = [Einstiegslos(zeit: beginn, menge: 1, automatisch: o.automatisch)]
             ausStop = o.risikoAngenommen == true ? nil : o.risiko
             geplant = o.risikoAngenommen == true ? o.risiko : o.plan.flatMap { $0 > 0 ? $0 : nil }
             stoprisiken = nil
@@ -168,9 +168,30 @@ struct Regelposition {
         return groesster > 0 ? groesster : nil
     }
 
-    /// Teile, hinter denen der Kauf zu `zeit` steht: Sie tragen einen Verstoß dieses Einstiegs.
+    /// Teile, hinter denen der Kauf zu `zeit` steht: Sie tragen einen Verstoß dieses Einstiegs. Ein Teil, der zu
+    /// dieser Zeit nur eine Sparplan-Ausführung oder Gutschrift hat, trägt ihn nicht.
     func ids(mitKauf zeit: Date) -> [String] {
-        teile.filter { teil in teil.beginn == zeit || teil.lose.contains { $0.zeit == zeit } }.map(\.id)
+        teile.filter { teil in
+            teil.lose.isEmpty ? teil.beginn == zeit : teil.lose.contains { $0.zeit == zeit && $0.automatisch != true }
+        }.map(\.id)
+    }
+
+    /// Ist der Kauf der Position zu `zeit` kein Einstieg, weil er ohne eigene Entscheidung kam (Sparplan-Ausführung,
+    /// Gutschrift; `Einstiegslos.automatisch`)? Nur wenn jeder Kauf zu dieser Zeit so einer ist: Steht ein
+    /// gewöhnlicher Kauf daneben, wird geprüft. Tickets und Hand-Trades ohne bekannte Käufe sind immer Einstiege.
+    func automatisch(bei zeit: Date) -> Bool {
+        var gefunden = false
+        for teil in teile {
+            guard !teil.lose.isEmpty else {
+                if teil.beginn == zeit { return false }
+                continue
+            }
+            for kauf in teil.lose where kauf.zeit == zeit {
+                guard kauf.automatisch == true else { return false }
+                gefunden = true
+            }
+        }
+        return gefunden
     }
 
     /// Ist nach `zeit` noch ein Teil offen?
