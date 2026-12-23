@@ -50,7 +50,8 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// 0.31.0 und nennt die Herkunft nicht). Die Position zählt dann ohne Einstiegskurs wie vor 0.31.0.
     public var lose: [Einstiegslos]?
     /// Beginn der Position, zu der der Trade gehört, wenn er nicht `openTime` ist: bei Trades aus Ausführungen der
-    /// erste Kauf, seit dem der Bestand nie leer war. Nachkäufe und alle Verkäufe bis zum leeren Bestand gehören so
+    /// erste Kauf, seit dem der Bestand nie leer und nie nur ein Rest unter der Restschwelle war
+    /// (`Positionsbildung.Restregel`). Nachkäufe und alle Verkäufe bis dahin gehören so
     /// zu einer Position (ChatGPT-Nachprüfung 23.12.2026, N2). `nil` heißt `openTime`: Tickets, Hand-Trades,
     /// Positionen ohne Nachkauf und Dateien einer App vor 0.36.0. Nur für `positionsschluessel`; kein init-Parameter.
     public var positionsbeginn: Date?
