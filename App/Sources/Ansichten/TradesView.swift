@@ -417,10 +417,10 @@ struct TradeInspektor: View {
 
     /// Risiko mit Kennzeichnung, wenn es nicht aus dem Stop stammt (Doc 02 Nr. 64): R ist dann angenommen.
     private var risikoText: String {
-        guard let risiko = trade.risk else { return "–" }
-        let betrag = Format.betrag(risiko, waehrung)
-        guard trade.risikoAngenommen else { return betrag }
-        let herkunft = switch modell.wirksamesRisiko(trade)?.herkunft {
+        guard let angabe = modell.risikoangabe(trade) else { return "–" }
+        let betrag = Format.betrag(angabe.betrag, angabe.waehrung)
+        guard angabe.angenommen else { return betrag }
+        let herkunft = switch angabe.herkunft {
         case .setup: String(localized: "angenommen, Standard des Setups")
         case .konto: String(localized: "angenommen, Standard des Kontos")
         default: String(localized: "angenommen")

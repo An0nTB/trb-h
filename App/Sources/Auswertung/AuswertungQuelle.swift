@@ -129,16 +129,16 @@ enum Auswertungsquelle {
         String(localized: "Zustand \(zustand) von 5")
     }
 
-    /// Anteil der Trades ohne Regelverstoß (eigene und Prop-Firm-Regeln, wie Disziplin und Monatsbericht), 0 bis 1.
-    /// `nil` ohne Regeln und Journalbewertungen: Dann verteilt der Kern die Gewichte ohne Regeltreue neu.
+    /// Anteil der Trades ohne Regelverstoß (eigene und Prop-Firm-Regeln), 0 bis 1: die Quote der Disziplin-Kurve,
+    /// dieselbe Zahl wie in Monatsbericht und Erweiterung. Trades ohne Wechselkurs zählen mit; vorher fehlte ihr
+    /// Verstoß, und die App kam auf eine höhere Quote als die Erweiterung (ChatGPT-Nachprüfung 23.12.2026, N17).
+    /// `nil` ohne Regeln und Journalbewertungen: Dann verteilt der Kern die Gewichte ohne Regeltreue neu. Als Regel
+    /// zählt auch die Grenze einer Playbook-Karte (`regelnAktiv`); vorher galt ein Konto mit Grenzen nur an den
+    /// Karten als regellos, und der Score ließ ihre Verstöße aus (N3).
     static func regeltreue(_ modell: AppModell) -> Decimal? {
-        let trades = modell.angeglicheneTrades
-        let mitJournal = trades.contains { modell.journaleintraege[$0.id]?.regeltreue != nil }
-        guard !modell.regeln.leer || mitJournal else { return nil }
-        guard !trades.isEmpty else { return nil }
-        let verletzt = modell.verletzteTrades
-        let treu = trades.filter { !verletzt.contains($0.id) }.count
-        return Decimal(treu) / Decimal(trades.count)
+        let mitJournal = modell.kontoTrades.contains { modell.journaleintraege[$0.id]?.regeltreue != nil }
+        guard modell.regelnAktiv || mitJournal else { return nil }
+        return modell.disziplin.quote
     }
 
     /// Kosten je Fehlermuster, teuerstes zuerst; Muster ohne Trades fehlen.
@@ -244,5 +244,24 @@ enum Auswertungsquelle {
             return "\(monat)/\(jahr)"
         }
         return Format.monat(datum)
+    }
+}
+
+extension AppModell {
+    /// Leistungsscore des gewählten Zeitraums, gerechnet in Kontowährung wie im Kern und in der Erweiterung, auch
+    /// wenn die App Summen in einer anderen Währung zeigt. In der Anzeigewährung verschoben die Tageskurse
+    /// Gewinn-Verlust-Verhältnis, Profitfaktor und Drawdown: Dieselben Trades bekamen in App und Erweiterung
+    /// verschiedene Punkte (ChatGPT-Nachprüfung 23.12.2026, N18). `nil` unter `Leistungsscore.mindestanzahl` Trades.
+    var leistungsscore: Leistungsscore? {
+        Leistungsscore(trades: kontoTrades, zeitzone: zeitzone, regeltreue: Auswertungsquelle.regeltreue(self),
+                       richtwerte: scoreRichtwerte)
+    }
+
+    /// Satz der Score-Karte, solange die Anzeigewährung von der Kontowährung abweicht; sonst `nil`.
+    var scoreWaehrungshinweis: String? {
+        let konto = waehrung.uppercased()
+        let anzeige = summenwaehrung
+        guard anzeige != konto else { return nil }
+        return String(localized: "Der Score rechnet in Kontowährung \(konto), nicht in der Anzeigewährung \(anzeige).")
     }
 }

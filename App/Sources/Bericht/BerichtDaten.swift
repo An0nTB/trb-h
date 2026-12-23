@@ -47,6 +47,9 @@ struct BerichtKontext {
     /// Anzeigewährung der App, wenn sie von der Kontowährung abweicht. Der Bericht bleibt in Kontowährung
     /// und sagt das dann ausdrücklich (Doc 52, H10).
     var anzeigewaehrung: String?
+    /// Lose hinter der Krypto-Zeile der Steuer-Orientierung; `nil`, wenn das Konto keine Krypto-Ausführungen hat
+    /// und die Zeile je Trade gerechnet ist.
+    var kryptoLose: Int?
 
     /// Broker und höchstens die letzten vier Stellen der Kontonummer.
     static func kontoText(broker: String, kontonummer: String) -> String {
@@ -140,12 +143,38 @@ extension AppModell {
         let notizen = (try? journal?.tagesnotizen(von: erster, bis: letzter)) ?? []
         let verpasst = (try? journal?.verpassteTrades(von: zeitraum.von, bis: zeitraum.bis)) ?? []
         // Mit geplantem Risiko auch für Fremdwährungs-Trades, wie in der App (ChatGPT-Review bd63baa, 3).
-        let bericht = Zeitraumbericht(trades: alleTradesMitRisiko, zeitraum: zeitraum, zeitzone: zeitzone,
+        var bericht = Zeitraumbericht(trades: alleTradesMitRisiko, zeitraum: zeitraum, zeitzone: zeitzone,
                                       kontowaehrung: waehrung, regeln: regeln, manuell: manuellVerletzt,
                                       setups: setupsJeTicket, playbook: playbook, offene: offeneRegelpositionen,
                                       jetzt: jetzt, ziele: ziele, notizen: notizen, verpasst: verpasst,
                                       geloeschteOrders: alleGeloeschten.map(\.cancelledAt), kurse: ezb.kurse)
-        return (bericht, berichtKontext(zeitraum, art: art, titel: titel, zeitzone: zeitzone, jetzt: jetzt))
+        var kontext = berichtKontext(zeitraum, art: art, titel: titel, zeitzone: zeitzone, jetzt: jetzt)
+        if let steuer = topfsummenBisEnde(zeitraum, jahr: bericht.steuerjahr) {
+            bericht.steuerBisEnde = steuer.toepfe
+            kontext.kryptoLose = steuer.lose
+        }
+        return (bericht, kontext)
+    }
+
+    /// Verlusttöpfe des Steuerjahrs bis zum Ende von `zeitraum` mit der Krypto-Zeile aus den Losen der Haltefrist,
+    /// wie Steuerseite und Steuer-PDF (Doc 02 Nr. 67); `lose` ist ihre Anzahl. `nil` ohne Krypto-Ausführungen:
+    /// Dann bleiben die Töpfe des Kerns.
+    ///
+    /// Der Kern rechnet die Zeile je Trade zum Kurs am Schlusstag. Bei Krypto in fremder Währung stand im Monats-
+    /// und Jahresbericht deshalb ein anderer Gewinn als auf der Steuerseite, für denselben Verkauf
+    /// (ChatGPT-Nachprüfung 23.12.2026, N4). Ein Verkauf nur mit Datum zählt mit seinem Buchungstag wie die Trades
+    /// des Berichts (`Zeitspanne.bisEndeGeschlossen`).
+    func topfsummenBisEnde(_ zeitraum: Zeitspanne, jahr: Int) -> (toepfe: [Topfsumme], lose: Int)? {
+        guard hatKrypto else { return nil }
+        let kalender = berichtKalender
+        let nurDatum = Set(haltefristAusfuehrungen.filter { $0.nurDatum && $0.seite == .sell }.map(\.zeit))
+        let lose = kryptoJahr(jahr).lose.filter { los in
+            let schluss = nurDatum.contains(los.verkaufzeit)
+                ? Trade.tagesbeginn(los.verkaufzeit, nurDatum: true, kalender: kalender) : los.verkaufzeit
+            return schluss < zeitraum.bis
+        }
+        let trades = alleTrades.filter { zeitraum.bisEndeGeschlossen($0, kalender: kalender) }
+        return (topfsummen(trades, jahr: jahr, lose: lose), lose.count)
     }
 
     /// Kopfangaben für `zeitraum`; Tage und Fuß in `zeitzone`.

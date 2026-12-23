@@ -22,9 +22,19 @@ extension AppModell {
         bezug.offenesRisiko = Regelpruefung.offenesRisiko(angleich, offene: offene)
         bezug.standHeute = regeln.kontostand?.stand(bei: kalender.startOfDay(for: Date()), trades: angleich.trades,
                                                     kalender: kalender)
-        let offenIDs = Set(offene.map(\.id))
-        bezug.offeneVerstoesse = verstoesse.filter { offenIDs.contains($0.trade) }
+        bezug.offeneVerstoesse = offeneVerstoesse(offene)
         return bezug
+    }
+
+    /// Verstöße der jetzt offenen Positionen, die ihren Zustand von jetzt beschreiben: offene Positionen, offenes
+    /// Risiko und Haltedauer. Ein Verstoß des Einstiegs gegen eine Tages- oder Monatsgrenze gehört zu seinem
+    /// Handelstag und steht dort unter den Verstößen des Tags. Vorher gingen alle Verstöße offener Positionen in
+    /// jede Lampe: Der Monatsverlust einer Position vom Oktober färbte die Lampe im November rot, solange die
+    /// Position offen war (ChatGPT-Nachprüfung 23.12.2026, N9).
+    func offeneVerstoesse(_ offene: [OffenerTrade]) -> [Regelverstoss] {
+        let ids = Set(offene.map(\.id))
+        let arten: Set<Regelverstoss.Art> = [.offenePositionen, .offenesRisiko, .haltedauer]
+        return verstoesse.filter { ids.contains($0.trade) && arten.contains($0.art) }
     }
 }
 

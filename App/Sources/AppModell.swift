@@ -792,18 +792,24 @@ final class AppModell {
     /// (Tim 22.12.2026, Doc 02 Nr. 67; ChatGPT-Gegenprüfung Befund 18). Krypto-Trades ohne Kauf und Verkauf
     /// dahinter (von Hand short eingetragen) zählen weiter mit ihrem Ergebnis.
     func topfsummen(jahr: Int, krypto: KryptoHaltefrist.Jahr?) -> [Topfsumme] {
-        guard let krypto else {
-            return Steuerorientierung.toepfe(alleTrades, kontowaehrung: waehrung, jahr: jahr, kurse: ezb.kurse)
+        topfsummen(alleTrades, jahr: jahr, lose: krypto?.lose)
+    }
+
+    /// Wie oben für `trades` und `lose` statt für das ganze Jahr: Monats-, Wochen- und Jahresbericht rechnen nur bis
+    /// zum Ende ihrer Spanne (`topfsummenBisEnde`).
+    func topfsummen(_ trades: [Trade], jahr: Int, lose: [KryptoHaltefrist.Los]?) -> [Topfsumme] {
+        guard let lose else {
+            return Steuerorientierung.toepfe(trades, kontowaehrung: waehrung, jahr: jahr, kurse: ezb.kurse)
         }
         // In den Losen stecken die Trades aus Ausführungen (`lose` gesetzt) und die Hand-Trades der Haltefrist.
         let handtickets = Set(kryptoHandAusfuehrungen.keys)
-        let uebrige = alleTrades.filter { trade in
+        let uebrige = trades.filter { trade in
             guard trade.produktart == .krypto else { return true }
             return trade.lose == nil && !handtickets.contains(trade.id)
         }
         var summen = Steuerorientierung.toepfe(uebrige, kontowaehrung: waehrung, jahr: jahr, kurse: ezb.kurse)
         var topf = summen.first { $0.topf == .krypto } ?? Topfsumme(topf: .krypto, jahr: jahr)
-        for los in krypto.lose {
+        for los in lose {
             topf.anzahl += 1
             if let gewinn = los.gewinn {
                 if gewinn > 0 { topf.gewinne += gewinn } else { topf.verluste += gewinn }
@@ -967,24 +973,14 @@ final class AppModell {
             let schluss = t.schlusstag(kalender)
             return (schluss >= monatsbeginn && schluss <= stand.tag) || t.eroeffnungstag(kalender) == stand.tag
         }.count
-        // Gezählt hat der Kern: Teilverkäufe einer Position einmal, offene Positionen mit. Von zwei Karten, die
-        // sich nur in der Schreibweise unterscheiden, gilt die erste wie in der Prüfung.
-        var gezaehlt = Set<String>()
-        for karte in playbook {
-            guard let grenze = karte.maxTradesJeTag else { continue }
-            let schluessel = Setup.schluessel(karte.name)
-            guard gezaehlt.insert(schluessel).inserted else { continue }
-            bezug.setupTrades.append(.init(setup: karte.name, anzahl: stand.tradesJeSetup[schluessel] ?? 0,
-                                           grenze: grenze))
-        }
+        bezug.setupTrades = Ampelbezug.setupzaehlung(playbook: playbook, stand: stand)
         bezug.haltedauerAktiv = playbook.contains { $0.haltedauer != nil }
         let offene = offeneRegelpositionen
         bezug.offene = offene
         bezug.offenesRisiko = Regelpruefung.offenesRisiko(angleich, offene: offene)
         bezug.standHeute = regeln.kontostand?.stand(bei: kalender.startOfDay(for: Date()), trades: mitBetrag,
                                                     kalender: kalender)
-        let offenIDs = Set(offene.map(\.id))
-        bezug.offeneVerstoesse = verstoesse.filter { offenIDs.contains($0.trade) }
+        bezug.offeneVerstoesse = offeneVerstoesse(offene)
         return bezug
     }
 
@@ -1064,15 +1060,19 @@ final class AppModell {
 
     // MARK: Playbook (Doc 18 F3, Doc 23): Karten je Setup, Checkliste je Trade
 
-    /// Die Karte zum Setup-Namen aus dem Journal; `nil` ohne Namen oder ohne Karte dieses Namens.
+    /// Die Karte zum Setup-Namen aus dem Journal; `nil` ohne Namen oder ohne Karte dieses Namens. Verglichen über
+    /// `Setup.schluessel` wie Regelprüfung und Standard-Risiko; von zwei Altkarten gleicher Schreibweise gilt die
+    /// erste des Playbooks (ChatGPT-Nachprüfung 23.12.2026, N12).
     func setupKarte(_ name: String?) -> Setup? {
         guard let name else { return nil }
-        return playbook.first { $0.name == name }
+        let schluessel = Setup.schluessel(name)
+        return playbook.first { Setup.schluessel($0.name) == schluessel }
     }
 
-    /// Trades des gewählten Kontos mit diesem Setup laut Journal.
+    /// Trades des gewählten Kontos mit diesem Setup laut Journal, gleich wie der Name dort geschrieben ist.
     func anzahlTrades(setup name: String) -> Int {
-        journaleintraege.values.filter { $0.setup == name }.count
+        let schluessel = Setup.schluessel(name)
+        return journaleintraege.values.filter { $0.setup.map(Setup.schluessel) == schluessel }.count
     }
 
     /// Legt eine Karte an oder ändert sie; die Speicherung lehnt leere Namen, doppelte Namen und leere Kriterien ab.
