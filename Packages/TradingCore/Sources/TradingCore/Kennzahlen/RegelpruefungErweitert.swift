@@ -234,8 +234,11 @@ extension Regelpruefung {
     /// wurden und zu diesem Zeitpunkt noch offen waren, dazu die neue. Teilverkäufe und Nachkäufe sind eine Position
     /// (`Positionsbildung`). Ihr Risiko ist das der Stücke, die zum Zeitpunkt gekauft und noch offen sind
     /// (`Regelposition.risiko`); ein Nachkauf ist ein weiterer Einstieg derselben Position, ob schon verkauft oder
-    /// noch offen, und wird für sich geprüft. Den Verstoß tragen die Teile, hinter denen der Kauf steht: der
-    /// Verkauf dieser Stücke und ihr offener Rest, nicht ein Teil, der vor dem Nachkauf schon verkauft war.
+    /// noch offen, und wird für sich geprüft, gegen beide Grenzen: Er verstößt auch gegen „offene Positionen“,
+    /// wenn neben seiner Position schon so viele offen sind, wie die Grenze erlaubt (ChatGPT-Prüfung 23.12.2026,
+    /// D1). Eine Position, die zur selben Sekunde eröffnet wird wie der Nachkauf, zählt dabei nicht als schon
+    /// offen. Den Verstoß tragen die Teile, hinter denen der Kauf steht: der Verkauf dieser Stücke und ihr
+    /// offener Rest, nicht ein Teil, der vor dem Nachkauf schon verkauft war.
     static func offenVerstoesse(_ nachEroeffnung: [Trade], offene: [OffenerTrade], regeln: Handelsregeln,
                                 kalender: Calendar, ohneBetrag: Set<String>,
                                 stand: (Date) -> Decimal?) -> [Regelverstoss] {
@@ -265,8 +268,14 @@ extension Regelpruefung {
                 }
             }
             // Nachkäufe: Die Position ist größer geworden; daneben zählt alles, was dann offen ist.
-            for zeit in risikoRegel ? p.nachkaeufe : [] {
+            for zeit in p.nachkaeufe {
                 let nachkauftag = Trade.tagesbeginn(zeit, nurDatum: p.nurDatum, kalender: kalender)
+                if let max = regeln.maxOffenePositionen {
+                    let schonOffen = positionen.enumerated().filter {
+                        $0.offset != n && $0.element.openTime < zeit && $0.element.offen(nach: zeit)
+                    }
+                    if schonOffen.count >= max { treffer.append((.offenePositionen, nachkauftag, zeit)) }
+                }
                 guard let max = risikogrenze(nachkauftag) else { continue }
                 let andere = positionen.enumerated().filter { $0.offset != n && $0.element.openTime <= zeit }
                     .map { $0.element.risiko(bei: zeit) }

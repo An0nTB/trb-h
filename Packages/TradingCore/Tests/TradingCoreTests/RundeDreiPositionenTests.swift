@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import TradingCore
 
-/// Dritte ChatGPT-Prüfung vom 23.12.2026 (main 469a313), Befund D2 am Rechenkern: offene Positionen
+/// Dritte ChatGPT-Prüfung vom 23.12.2026 (main 469a313), Befunde D1 und D2 am Rechenkern: offene Positionen
 /// zählen. Erfundene Trades.
 private func zeit(_ iso: String) -> Date { ISO8601DateFormatter().date(from: iso)! }
 
@@ -21,6 +21,41 @@ private func verkauf(_ id: String, _ iso: String, menge: Decimal, preis: Decimal
 
 private func offene(_ bildung: Positionsbildung.Ergebnis, geplant: Decimal? = nil) -> [OffenerTrade] {
     OffenerTrade.sammle(auszug: [], kaeufe: bildung.offeneKaeufe, hand: [], geschlossen: [], geplant: { _ in geplant })
+}
+
+// MARK: D1 Ein Nachkauf wird gegen die Zahl offener Positionen geprüft
+
+@Test func d1NachkaufUeberDerPositionsgrenzeIstEinVerstoss() {
+    let bildung = Positionsbildung.bilde([kauf("KA1", "2026-10-15T09:00:00Z", menge: 1, preis: 100, name: "A"),
+                                          kauf("KB", "2026-10-15T10:00:00Z", menge: 1, preis: 50, name: "B"),
+                                          kauf("KA2", "2026-10-15T11:00:00Z", menge: 1, preis: 110, name: "A"),
+                                          verkauf("SA", "2026-10-15T12:00:00Z", menge: 2, preis: 120, name: "A"),
+                                          verkauf("SB", "2026-10-15T13:00:00Z", menge: 1, preis: 60, name: "B")])
+    let verstoesse = Regelpruefung.pruefe(bildung.trades, regeln: Handelsregeln(maxOffenePositionen: 1), zeitzone: utc)
+    // 10:00: A und B offen, B ist die zweite. 11:00: Nachkauf in A, während B noch offen ist.
+    #expect(kurz(verstoesse) == ["SB offenePositionen", "SA offenePositionen"])
+}
+
+@Test func d1NachkaufAnDerGrenzeIstKeinVerstoss() {
+    // Grenze 2: A und B offen, der Nachkauf in A macht keine dritte Position.
+    let bildung = Positionsbildung.bilde([kauf("KA1", "2026-10-15T09:00:00Z", menge: 1, preis: 100, name: "A"),
+                                          kauf("KB", "2026-10-15T10:00:00Z", menge: 1, preis: 50, name: "B"),
+                                          kauf("KA2", "2026-10-15T11:00:00Z", menge: 1, preis: 110, name: "A"),
+                                          verkauf("SA", "2026-10-15T12:00:00Z", menge: 2, preis: 120, name: "A"),
+                                          verkauf("SB", "2026-10-15T13:00:00Z", menge: 1, preis: 60, name: "B")])
+    let verstoesse = Regelpruefung.pruefe(bildung.trades, regeln: Handelsregeln(maxOffenePositionen: 2), zeitzone: utc)
+    #expect(kurz(verstoesse) == [])
+}
+
+@Test func d1OffenerNachkaufUeberDerGrenzeTraegtDenVerstoss() {
+    // A und B offen, dann ein Nachkauf in A, der noch offen ist: Den Verstoß trägt der offene Nachkauf.
+    let bildung = Positionsbildung.bilde([kauf("KA1", "2026-10-15T09:00:00Z", menge: 1, preis: 100, name: "A"),
+                                          kauf("KB", "2026-10-15T10:00:00Z", menge: 1, preis: 50, name: "B"),
+                                          kauf("KA2", "2026-10-16T11:00:00Z", menge: 1, preis: 110, name: "A")])
+    let verstoesse = Regelpruefung.pruefe([], regeln: Handelsregeln(maxOffenePositionen: 1), zeitzone: utc,
+                                          offene: offene(bildung), jetzt: zeit("2026-10-16T12:00:00Z"))
+    #expect(kurz(verstoesse) == ["KB offenePositionen", "KA2 offenePositionen"])
+    #expect(verstoesse.first { $0.trade == "KA2" }?.tag == zeit("2026-10-16T00:00:00Z"))
 }
 
 // MARK: D2 Offene Käufe eines Werts sind eine Position

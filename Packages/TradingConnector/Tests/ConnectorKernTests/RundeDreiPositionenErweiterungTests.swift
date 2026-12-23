@@ -3,8 +3,8 @@ import Testing
 import TradingCore
 @testable import ConnectorKern
 
-/// Dritte ChatGPT-Prüfung vom 23.12.2026 (main 469a313), Befund D2 an der Erweiterung: Der Regelabschnitt zählt
-/// offene Positionen wie der Kern, nicht offene Käufe. Nur erfundene Daten.
+/// Dritte ChatGPT-Prüfung vom 23.12.2026 (main 469a313), Befunde D1 und D2 an der Erweiterung: Der Regelabschnitt
+/// zählt offene Positionen wie der Kern, nicht offene Käufe. Nur erfundene Daten.
 
 private let utc = TimeZone(secondsFromGMT: 0)!
 private func zeit(_ iso: String) -> Date { ISO8601DateFormatter().date(from: iso + "Z")! }
@@ -64,4 +64,16 @@ private func yDannXMitNachkauf() -> [Ausfuehrung] {
         == ["TEST-K1 offenesRisiko", "TEST-K2 offenesRisiko"])
     let text = a.regelabschnitt(a.auswertung().trades).joined(separator: "\n")
     #expect(text.contains("1 von 2 offenen Positionen mit Verstoß (Offenes Risiko)"))
+}
+
+// MARK: D1 Ein Nachkauf wird gegen die Zahl offener Positionen geprüft
+
+@Test func d1OffenerNachkaufUeberDerPositionsgrenzeStehtImRegelabschnitt() throws {
+    // Höchstens eine offene Position: X geht neben Y auf (Verstoß), der Nachkauf in X ist ein weiterer Einstieg
+    // über der Grenze. Beide Käufe von X tragen den Verstoß, gezählt wird eine Position.
+    let a = try anfrage(yDannXMitNachkauf())
+    #expect(Set(a.offeneVerstoesse().map { "\($0.trade) \($0.art.rawValue)" })
+        == ["TEST-K1 offenePositionen", "TEST-K2 offenePositionen"])
+    let text = a.regelabschnitt(a.auswertung().trades).joined(separator: "\n")
+    #expect(text.contains("1 von 2 offenen Positionen mit Verstoß (Offene Positionen)"))
 }
