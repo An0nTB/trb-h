@@ -20,7 +20,7 @@ import Testing
     }
 
     private nonisolated static func version(_ tag: String) -> V {
-        V(tag: tag, seite: URL(string: "https://github.com/An0nTB/trading-buddy/releases/tag/\(tag)")!)
+        V(tag: tag, seite: URL(string: "https://github.com/An0nTB/trb-h/releases/tag/\(tag)")!)
     }
 
     private nonisolated static let start = Date(timeIntervalSince1970: 1_800_000_000)
@@ -180,7 +180,7 @@ import Testing
         Attrappe.anfragen = []
 
         Attrappe.status = 200
-        Attrappe.daten = Data(#"{"tag_name":"v0.3.0","html_url":"https://github.com/An0nTB/trading-buddy/releases/tag/v0.3.0"}"#.utf8)
+        Attrappe.daten = Data(#"{"tag_name":"v0.3.0","html_url":"https://github.com/An0nTB/trb-h/releases/tag/v0.3.0"}"#.utf8)
         let neu = try await Aktualisierung.hole(session: session)
         #expect(neu?.version == "0.3.0")
 
@@ -195,6 +195,9 @@ import Testing
         #expect(Attrappe.anfragen.count == 3)
         let anfrage = try #require(Attrappe.anfragen.first)
         #expect(anfrage.url == Aktualisierung.adresse)
+        // Das Repo heißt seit dem 22.12.2026 „trb-h“ (Doc 02 Nr. 77); der alte Name leitet nur weiter.
+        #expect(anfrage.url?.absoluteString == "https://api.github.com/repos/An0nTB/trb-h/releases/latest")
+        #expect(Aktualisierung.seite.absoluteString == "https://github.com/An0nTB/trb-h/releases")
         #expect(anfrage.httpMethod == "GET")
         #expect(anfrage.value(forHTTPHeaderField: "Accept") == "application/vnd.github+json")
         // Hinaus geht nur die Anfrage selbst, ohne Inhalt.
