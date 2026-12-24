@@ -18,6 +18,9 @@
 #                         Ohne Signierung (Probebau) gilt die aus project.yml.
 #   HENRY_BUILDNUMMER     Build-Nummer (CURRENT_PROJECT_VERSION). Leer: Zahl der Commits auf HEAD
 #                         (git rev-list --count), die mit jedem Commit auf main steigt.
+#   HENRY_APP_BEHALTEN    1: build/verteilung/Henry.app bleibt nach dem Verpacken liegen (release.yml prüft sie
+#                         danach). Leer: Die lose App und der Bauordner werden am Ende entfernt, auch bei einem
+#                         Abbruch; die App steckt im DMG und im ZIP.
 #
 # Aufruf: scripts/app_verpacken.sh
 # Beispiel signiert: HENRY_VERSION=0.2.0 HENRY_SIGNIERUNG="Developer ID Application" HENRY_NOTAR_PROFIL=henry-notar scripts/app_verpacken.sh
@@ -158,6 +161,15 @@ fi
 rm -rf "$ZIEL" "$ABLEITUNG"
 mkdir -p "$ZIEL"
 
+# Nach dem Verpacken bleibt keine Henry.app im Projektordner: Spotlight findet jede, und der Programmstarter des
+# Macs zeigt sie neben der installierten (24.12.2026 nach dem Bau von 0.3.2: drei „Henry“ mit denselben Daten).
+# Weg kommen der Bauordner, die Bühne des DMG und die lose App. Läuft am Ende und bei jedem Abbruch.
+aufraeumen() {
+    rm -rf "$ABLEITUNG" "$ZIEL/dmg"
+    if [ "${HENRY_APP_BEHALTEN:-}" != "1" ]; then rm -rf "$ZIEL/Henry.app"; fi
+}
+trap aufraeumen EXIT
+
 # Fremde Pakete frisch auflösen, wie die CI: Eine Package.resolved aus einem früheren Lauf (von Git ignoriert, nicht
 # eingecheckt) hielte sonst die Versionen von damals fest. Nur die Merkdatei direkt im Paketordner, nichts in .build;
 # eine eingecheckte bliebe stehen. Für die Erweiterung reicht das allein nicht, siehe `swift package update` unten.
@@ -294,6 +306,8 @@ fi
 (cd "$ZIEL" && shasum -a 256 Henry-*.dmg Henry-*.zip Henry-Connector-*.mcpb > SHA256SUMS.txt)
 rm -f "$ZIEL"/notar-*.json
 
+aufraeumen
 echo "Fertig in $ZIEL:"
 ls -l "$ZIEL"
+if [ "${HENRY_APP_BEHALTEN:-}" != "1" ]; then echo "Lose App und Bauordner sind entfernt; die App steckt im DMG und im ZIP."; fi
 if [ -z "$IDENT" ]; then echo "Hinweis: ad-hoc signiert, nicht notarisiert. Für Tester gilt Doc 51, Abschnitt Gatekeeper."; fi

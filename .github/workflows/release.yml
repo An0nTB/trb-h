@@ -116,7 +116,10 @@ jobs:
           echo "HENRY_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "Version: ${VERSION:-aus project.yml}"
 
+      # Die lose App bleibt hier liegen: Die beiden Schritte danach prüfen sie. Auf dem Mac räumt das Skript sie weg.
       - name: App und Connector verpacken
+        env:
+          HENRY_APP_BEHALTEN: "1"
         run: scripts/app_verpacken.sh
 
       # Die Fassung für Nutzer bleibt „Henry“ mit der Bundle-ID der installierten App (nur Debug ist „Henry Dev“).
