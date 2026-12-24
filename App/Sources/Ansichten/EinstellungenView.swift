@@ -258,6 +258,7 @@ struct ClaudeFelder: View {
                     .foregroundStyle(thema.textSchwach)
             }
             ClaudeProjektFeld() // Frag Henry im Claude-Projekt (Tim 17.10.2026)
+            HandelsideenSchalter() // Handelsideen an oder aus (Doc 02 Nr. 96)
             // Verbindungsprüfung (Beta-Punkte 17 und 18, AP12): neu schreiben und in Claude nachsehen.
             Button("Jetzt exportieren") { modell.exportiere() }
             Text("In Claude Desktop die Vorlage „Henry-Status“ wählen oder „Henry-Status“ schreiben: Claude meldet, ob die Erweiterung diesen Export liest.")
