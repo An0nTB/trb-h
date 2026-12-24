@@ -118,10 +118,21 @@ private func export(regeln: Handelsregeln? = nil, mitKurs: Bool = false) throws 
 
     let sauber = try Anfrage.lies(["kw": "2025-W21"], export: try export(regeln: Handelsregeln(propFirm: firma)))
     #expect(Ausgabe.auswertung(sauber).contains("Prop-Firm-Regeln: kein Verstoß im Zeitraum (1 Trades geprüft)."))
-    // In fremder Währung bleibt der Hinweis auf die App.
+    // In fremder Währung stand bis Erweiterung 0.42.0 nur der Hinweis auf die App. Seit der vierten ChatGPT-Prüfung
+    // (24.12.2026, E14) prüft die Erweiterung wie die App über das ganze Konto in Kontowährung: mit EZB-Kurs steht
+    // das Urteil an den Trades der Antwort, ohne Kurs sagt die Zeile, dass nichts geprüft ist.
     let regeln = Handelsregeln(propFirm: firma)
     let usd = try Anfrage.lies(["kw": "2025-W19", "waehrung": "USD"], export: try export(regeln: regeln))
-    #expect(Ausgabe.auswertung(usd).contains("ihre Prüfung zeigt die App"))
+    #expect(Ausgabe.auswertung(usd).contains("Prop-Firm-Regeln: nicht geprüft. Kein Trade dieser Antwort hat einen "
+        + "EZB-Kurs am Schlusstag; die Grenzen der Firma lauten auf EUR."))
+    #expect(!Ausgabe.auswertung(usd).contains("ihre Prüfung zeigt die App"))
+    let mitKurs = try Anfrage.lies(["kw": "2025-W19", "waehrung": "USD"],
+                                   export: try export(regeln: regeln, mitKurs: true))
+    #expect(mitKurs.bericht().propFirmVerstoesse.isEmpty)
+    // Der Trade ohne Stop steht in EUR; die Antwort in USD zeigt ihn nicht und nennt ihn als weiteren.
+    #expect(Ausgabe.auswertung(mitKurs).contains("Prop-Firm-Regeln: kein Verstoß an den 1 geprüften Trades dieser "
+        + "Antwort. Geprüft wie in der App in der Kontowährung EUR über alle Trades des Kontos. Im Zeitraum tragen "
+        + "weitere Trades des Kontos einen Verstoß, die diese Antwort nicht zeigt: 1."))
 }
 
 @Test func wochenvorlageOhneDatumNimmtDieLetzteAbgeschlosseneWoche() {

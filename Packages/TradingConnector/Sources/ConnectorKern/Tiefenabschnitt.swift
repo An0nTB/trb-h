@@ -222,6 +222,14 @@ extension Ausgabe {
         hinweis += "dazwischen linear, außerhalb gekappt. Beschreibt den Zeitraum, keine Prognose."
         if regeltreue == nil { hinweis += " Ohne Regeltreue: keine Handelsregeln und keine Journalangabe dazu." }
         t.append(hinweis)
+        // Gilt nur eine Betragsgrenze und fehlt der Kurs, ist kein Trade messbar; die Regeltreue stünde ohne den
+        // Satz als geprüft da.
+        let ohneKurs = anfrage.ohneKursGezeigt(trades).count
+        if regeltreue != nil, ohneKurs > 0 {
+            t.append("\(ohneKurs) Trades dieser Antwort ohne EZB-Kurs am Schlusstag sind an Betragsgrenzen nicht "
+                + "geprüft; die Regeltreue zählt sie wie in der App als regeltreu, solange sie keine andere Regel "
+                + "verletzen.")
+        }
         if !anfrage.inKontowaehrung {
             t.append("Gerechnet in \(anfrage.konto.waehrung), der Währung dieser Antwort, nur mit ihren Trades. Die App "
                 + "rechnet den Score in der Kontowährung \(anfrage.kontowaehrung) über alle Trades: Payoff, Profitfaktor "
