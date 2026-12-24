@@ -18,6 +18,11 @@ import Foundation
 /// keiner Grenze geprüft (Tages- und Monatsverlust, „Stopp nach Verlusten“, offene Positionen, offenes Risiko).
 /// Im Bestand bleibt er: Seine Position zählt als offen, und was je Trade gilt (Risiko je Trade, Journal,
 /// Haltedauer), wird am Trade weiter geprüft (Tim 23.12.2026, Doc 02 Nr. 88).
+/// Bleibt nach einem Verkauf nur ein Rest unter der Restschwelle, ist die Position mit ihm zu. Er trägt die Käufe
+/// der Stücke im Rest (`Trade.rest`): Sie sind Einstiege und zählen bis dahin zu Bestand und Risiko. Ein späterer
+/// Verkauf nur aus dem Rest (`Trade.ausRest`) ist kein Einstieg, steht bei offenen Positionen und offenem Risiko
+/// in keiner Position und wird nicht an der Haltedauer gemessen: Was später mit dem Rest geschieht, ändert kein
+/// Urteil über die Zeit davor (vierte ChatGPT-Prüfung 24.12.2026, E2).
 public enum Regelpruefung {
     /// Ein Einstieg: ein Kauf hinter einem geschlossenen Trade, ein Ticket oder eine noch offene Position.
     struct Einstieg {
@@ -40,6 +45,10 @@ public enum Regelpruefung {
         /// Stelle des Trades in der geprüften Liste, `nil` bei einer offenen Position. Was je Trade gilt (Risiko,
         /// Journal, Haltedauer), wird je Trade einmal geprüft; die Stelle trennt auch zwei Trades gleicher Kennung.
         var tradeNummer: Int?
+        /// Zählt als Einstieg: mit Nummer am Tag und geprüft an den Grenzen. Nicht so ein Kauf ohne eigene
+        /// Entscheidung (`automatisch`) und der Kauf hinter einem Verkauf nur aus dem Rest (`Trade.ausRest`): Den
+        /// trägt schon der Verkauf, der die Position schloss (`Trade.rest`, E2).
+        var zaehlt: Bool { !automatisch && trade?.ausRest != true }
 
         init(_ t: Trade, zeit: Date, nurDatum: Bool, automatisch: Bool = false, nummer: Int) {
             id = t.id
@@ -70,13 +79,13 @@ public enum Regelpruefung {
         func tag(_ kalender: Calendar) -> Date { Trade.tagesbeginn(openTime, nurDatum: nurDatum, kalender: kalender) }
 
         /// Einstiege aller Trades und offenen Positionen nach Zeit: je Kauf hinter einem Trade aus Ausführungen
-        /// einer (`Trade.kaufzeiten`), sonst die Eröffnung. Zur selben Zeit steht ein Kauf nur mit Datum vor einem
-        /// mit Uhrzeit: So bleibt die Reihenfolge dieselbe, wenn die Erweiterung das Datum auf den Tagesbeginn des
-        /// Nutzers rückt.
+        /// einer, auch für die Stücke, die nach ihm als Rest blieben (`Trade.kaufzeitenMitRest`), sonst die
+        /// Eröffnung. Zur selben Zeit steht ein Kauf nur mit Datum vor einem mit Uhrzeit: So bleibt die Reihenfolge
+        /// dieselbe, wenn die Erweiterung das Datum auf den Tagesbeginn des Nutzers rückt.
         static func alle(_ trades: [Trade], offene: [OffenerTrade]) -> [Einstieg] {
             var alle = offene.map { Einstieg($0) }
             for (n, t) in trades.enumerated() {
-                alle += t.kaufzeiten.map {
+                alle += t.kaufzeitenMitRest.map {
                     Einstieg(t, zeit: $0.zeit, nurDatum: $0.nurDatum, automatisch: $0.automatisch, nummer: n)
                 }
             }
@@ -145,9 +154,10 @@ public enum Regelpruefung {
             for e in jeTag[tag]! {
                 let erster = e.tradeNummer.map { jeTradeGeprueft.insert($0).inserted } ?? false
                 var arten: [Regelverstoss.Art] = []
-                // Sparplan-Ausführung oder Gutschrift: kein Einstieg, also keine Nummer am Tag und keine Prüfung an
-                // einer Grenze. Was je Trade gilt, wird unten weiter geprüft (Doc 02 Nr. 88).
-                if !e.automatisch {
+                // Sparplan-Ausführung, Gutschrift oder Kauf hinter einem Verkauf nur aus dem Rest: kein Einstieg, also
+                // keine Nummer am Tag und keine Prüfung an einer Grenze (`Einstieg.zaehlt`). Was je Trade gilt, wird
+                // unten weiter geprüft (Doc 02 Nr. 88).
+                if e.zaehlt {
                     if !eroeffnungen.contains(e.schluessel) { eroeffnungen.append(e.schluessel) }
                     let nummer = eroeffnungen.firstIndex(of: e.schluessel)!
                     let vorher = geschlossenVor(e, in: geschlossenJeTag[tag] ?? [], kalender: kalender)
@@ -172,7 +182,7 @@ public enum Regelpruefung {
                     if manuell.contains(t.id) { arten.append(.manuell) }
                 }
                 if let k = karte(e.id) {
-                    if !e.automatisch {
+                    if e.zaehlt {
                         let schluessel = Setup.schluessel(k.name)
                         var eigene = jeSetup[schluessel, default: []]
                         if !eigene.contains(e.schluessel) { eigene.append(e.schluessel) }
@@ -181,8 +191,9 @@ public enum Regelpruefung {
                             arten.append(.tradesJeSetup)
                         }
                     }
-                    // Die Haltedauer offener Positionen läuft bis `jetzt`, siehe unten.
-                    if let t = e.trade, erster, let h = k.haltedauer,
+                    // Die Haltedauer offener Positionen läuft bis `jetzt`, siehe unten. Ein Verkauf nur aus dem Rest
+                    // wird nicht gemessen: Der Rest zählt bei den Regeln nicht als offen (E2).
+                    if let t = e.trade, erster, t.ausRest != true, let h = k.haltedauer,
                        verletzt(h, von: t.openTime, bis: t.closeTime, nurDatum: t.nurDatum, kalender: kalender) {
                         arten.append(.haltedauer)
                     }
@@ -260,7 +271,7 @@ public enum Regelpruefung {
         let verstoesse = pruefe(trades, regeln: regeln, zeitzone: zeitzone, manuell: manuell, ohneBetrag: ohneBetrag,
                                 setups: setups, playbook: playbook, offene: offene, jetzt: jetzt)
         let alle = Einstieg.alle(trades, offene: offene)
-        let jeTag = Dictionary(grouping: alle.filter { !$0.automatisch }) { $0.tag(kalender) }
+        let jeTag = Dictionary(grouping: alle.filter(\.zaehlt)) { $0.tag(kalender) }
         let ohneEinstiegJeTag = Dictionary(grouping: alle.filter(\.automatisch)) { $0.tag(kalender) }
         let geschlossenJeTag = schlussJeTag(trades, kalender: kalender)
         let ergebnis = folgeergebnis(trades, ohneBetrag: ohneBetrag)

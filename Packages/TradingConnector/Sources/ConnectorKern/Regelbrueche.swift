@@ -120,9 +120,12 @@ extension Anfrage {
     /// offen, warum ein Tag mit vielen Käufen keinen Verstoß „Trades am Tag“ trägt. Die offenen Käufe zählen zum
     /// Stand des Exports wie die Zeile „Jetzt offen“, nicht zum abgefragten Zeitraum; deshalb heißt es „jetzt“.
     /// `nil` ohne solche Käufe und bei Dateien einer App vor Rechenkern 0.43.0: Dort fehlt das Merkmal, und jeder
-    /// Kauf zählt wie bisher.
+    /// Kauf zählt wie bisher. Ein solcher Kauf, dessen Stücke beim Schluss der Position als Rest blieben
+    /// (`Trade.rest`), zählt an dem Trade, der sie schloss: Dort steht er für die Regelprüfung (E2).
     func hinweisOhneEinstieg(_ trades: [Trade]) -> String? {
-        let geschlossen = trades.filter { ($0.lose ?? []).contains { $0.automatisch == true } }.count
+        let geschlossen = trades.filter { trade in
+            ((trade.lose ?? []) + (trade.rest ?? [])).contains { $0.automatisch == true }
+        }.count
         let offene = offen.filter { $0.automatisch == true }.count
         guard geschlossen + offene > 0 else { return nil }
         return "Sparplan-Ausführungen und Gutschriften (Staking, Erträge) sind keine Einstiege: Sie zählen nicht bei "

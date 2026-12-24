@@ -138,7 +138,9 @@ extension Fehlermuster {
 
     /// Einstiege je Tag für „Überhandeln“: gezählt über alle Trades des Kontos, gemeldet für die geprüften.
     /// Sparplan-Ausführungen und Gutschriften sind keine Einstiege (`Regelpruefung.Einstieg.automatisch`, Doc 02
-    /// Nr. 88): Sie bekommen keine Nummer, und ein Tag nur mit ihnen ist kein Tag mit Trades.
+    /// Nr. 88): Sie bekommen keine Nummer, und ein Tag nur mit ihnen ist kein Tag mit Trades. Gezählt wird wie in
+    /// der Regelprüfung (`Regelpruefung.Einstieg.zaehlt`): Ein Nachkauf, dessen Stücke als Rest liegen blieben,
+    /// zählt an dem Verkauf, der die Position schloss, und beim späteren Verkauf des Rests nicht noch einmal (E2).
     struct Tageszaehlung {
         /// Tage, an denen ein geprüfter Trade einen Einstieg hat, mit allen Einstiegen des Kontos an dem Tag.
         var jeTag: [Date: Int]
@@ -149,7 +151,7 @@ extension Fehlermuster {
             let geprueft = Set(trades.map(\.id))
             var nummernJeTag: [Date: [String: Int]] = [:]
             var tage: Set<Date> = []
-            for e in Regelpruefung.Einstieg.alle(konto, offene: []) where !e.automatisch {
+            for e in Regelpruefung.Einstieg.alle(konto, offene: []) where e.zaehlt {
                 let tag = e.tag(kalender)
                 let nummer = nummernJeTag[tag]?[e.schluessel] ?? (nummernJeTag[tag]?.count ?? 0) + 1
                 nummernJeTag[tag, default: [:]][e.schluessel] = nummer

@@ -70,6 +70,20 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// Teile einer Position in einer Währung zusammen, wenn einem von ihnen der Wechselkurs fehlt
     /// (`Regelpruefung.folgeergebnis`; vierte ChatGPT-Prüfung 24.12.2026, E3). Nicht im Export, kein init-Parameter.
     public var nettoVorAngleich: Decimal?
+    /// Stücke der Position, die nach diesem Verkauf als Rest unter der Restschwelle im Bestand blieben
+    /// (`Positionsbildung.Restregel`): je Kauf die Zeit, die Stückzahl und der Einstand je Stück. Mit diesem Verkauf
+    /// ist die Position zu. Für die Regelprüfung gehören die Stücke bis dahin zu ihr: Ihre Käufe sind Einstiege,
+    /// sie zählen im Bestand und im offenen Risiko, und einen Verstoß ihres Kaufs trägt dieser Trade. Was später
+    /// mit dem Rest geschieht, ändert daran nichts (vierte ChatGPT-Prüfung 24.12.2026, E2). Ergebnis, Stückzahl
+    /// und Kennzahlen des Trades bleiben ohne den Rest. `nil` an jedem anderen Trade und in Dateien einer App vor
+    /// 0.46.0. Kein init-Parameter.
+    public var rest: [Einstiegslos]?
+    /// Verkauf aus dem Rest einer Position, die schon unter der Restschwelle geschlossen war. Ergebnis und
+    /// Krypto-Haltefrist zählen wie bei jedem Trade, und er gehört zur alten Position (`positionsschluessel`). Für
+    /// die Regelprüfung ist er kein Teil von ihr mehr: Sie endete mit dem Verkauf, der den Rest ließ (`rest`), und
+    /// dort stehen seine Käufe als Einstiege. Der Rest zählt bei den Regeln nicht als offen, auch nicht für die
+    /// Haltedauer einer Karte (E2). `nil` heißt nein, so auch in Dateien einer App vor 0.46.0. Kein init-Parameter.
+    public var ausRest: Bool?
 
     public init(id: String, symbol: String, side: Side, lots: Decimal, openTime: Date, closeTime: Date,
                 openPrice: Decimal, closePrice: Decimal, stopLoss: Decimal? = nil, takeProfit: Decimal? = nil,
@@ -151,9 +165,24 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// zuerst (ChatGPT-Prüfung 23.12.2026, D10). `automatisch`: Sparplan-Ausführung oder Gutschrift, kein Einstieg
     /// (`Einstiegslos.automatisch`); neben einem gewöhnlichen Kauf zur selben Zeit bleibt sie ein eigener Kauf.
     public var kaufzeiten: [(zeit: Date, nurDatum: Bool, automatisch: Bool)] {
+        let kaeufe = kaufstellen(lose ?? [])
+        return kaeufe.isEmpty ? [(zeit: openTime, nurDatum: nurDatum, automatisch: false)] : kaeufe
+    }
+
+    /// Käufe, die für die Regelprüfung an diesem Trade stehen: seine eigenen (`kaufzeiten`) und die der Stücke, die
+    /// nach ihm als Rest blieben (`rest`). Mit ihm schloss ihre Position, also trägt er ihre Einstiege: Ein Nachkauf
+    /// in die laufende Position bleibt ein Einstieg, auch wenn seine Stücke danach als Rest liegen (E2).
+    var kaufzeitenMitRest: [(zeit: Date, nurDatum: Bool, automatisch: Bool)] {
+        guard let rest, !rest.isEmpty else { return kaufzeiten }
+        // Ohne bekannte eigene Käufe bleibt die Eröffnung stehen, die Käufe im Rest kommen dazu.
+        guard let lose, !lose.isEmpty else { return kaufzeiten + kaufstellen(rest) }
+        return kaufstellen(lose + rest)
+    }
+
+    /// Je Kauf (Zeit, Genauigkeit, Art) eine Stelle, nach Zeit; zur selben Zeit nach `Einstiegslos.stufe`.
+    private func kaufstellen(_ kaeufe: [Einstiegslos]) -> [(zeit: Date, nurDatum: Bool, automatisch: Bool)] {
         var gesehen: Set<String> = []
-        let kaeufe = (lose ?? [])
-            .map { (zeit: $0.zeit, nurDatum: ohneUhrzeit($0), automatisch: $0.automatisch == true) }
+        return kaeufe.map { (zeit: $0.zeit, nurDatum: ohneUhrzeit($0), automatisch: $0.automatisch == true) }
             .filter {
                 gesehen.insert("\($0.zeit.timeIntervalSinceReferenceDate)|\($0.nurDatum)|\($0.automatisch)").inserted
             }
@@ -161,7 +190,6 @@ public struct Trade: Sendable, Equatable, Identifiable {
                 ($0.zeit, Einstiegslos.stufe(nurDatum: $0.nurDatum, automatisch: $0.automatisch))
                     < ($1.zeit, Einstiegslos.stufe(nurDatum: $1.nurDatum, automatisch: $1.automatisch))
             }
-        return kaeufe.isEmpty ? [(zeit: openTime, nurDatum: nurDatum, automatisch: false)] : kaeufe
     }
 
     /// Hat den Trade ein Kauf ohne eigene Entscheidung eröffnet: Steht zu seiner Eröffnung nur eine

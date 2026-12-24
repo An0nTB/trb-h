@@ -67,10 +67,7 @@ extension JournalExport {
     }
 
     static func tageslage(_ trade: Trade, _ zone: TimeZone) -> Trade {
-        guard trade.nurDatum else { return trade }
-        var t = trade
-        if trade.schlussOhneUhrzeit { t.closeTime = tagesanfang(trade.closeTime, zone) }
-        t.lose = trade.lose?.map { kauf in
+        func gerueckt(_ kauf: Einstiegslos) -> Einstiegslos {
             guard trade.ohneUhrzeit(kauf) else { return kauf }
             var k = kauf
             k.zeit = tagesanfang(kauf.zeit, zone)
@@ -79,6 +76,14 @@ extension JournalExport {
             if k.zeit != kauf.zeit { k.nurDatum = true }
             return k
         }
+        var t = trade
+        // Die Käufe der Stücke im Rest (`Trade.rest`) rücken wie die der verkauften: Sonst stünde derselbe Kauf an
+        // zwei Stellen und zählte als zwei Einstiege. Ein Kauf im Rest kann auch hinter einem Trade mit Uhrzeit nur
+        // ein Datum tragen (vierte ChatGPT-Prüfung 24.12.2026, E2).
+        t.rest = trade.rest?.map(gerueckt)
+        guard trade.nurDatum else { return t }
+        if trade.schlussOhneUhrzeit { t.closeTime = tagesanfang(trade.closeTime, zone) }
+        t.lose = trade.lose?.map(gerueckt)
         // Die Eröffnung rückt mit ihrem Kauf: dem ersten in der Reihenfolge der App.
         if trade.kaufzeiten[0].nurDatum { t.openTime = tagesanfang(trade.openTime, zone) }
         // Der Schlüssel der Position bleibt bei der Zeit aus der App: Der offene Rest trägt ihn fertig gerechnet.

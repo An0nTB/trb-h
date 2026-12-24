@@ -137,7 +137,7 @@ extension Regelpruefung {
     /// Grenze vorher schon erreicht hatte. Gezählt wird wie beim Tagesverlust nur, was sicher vorher geschlossen
     /// war; der Monat zählt nach dem Schlusstag. Einmal erreicht, gilt die Grenze bis Monatsende, auch wenn ein
     /// späterer Gewinn den Saldo wieder hebt (`tiefststand`). Offene Positionen und Nachkäufe sind Einstiege,
-    /// Sparplan-Ausführungen und Gutschriften nicht (`Einstieg.automatisch`).
+    /// Sparplan-Ausführungen, Gutschriften und Käufe hinter einem Verkauf nur aus dem Rest nicht (`Einstieg.zaehlt`).
     static func monatsverstoesse(_ einstiege: [Einstieg], trades: [Trade], regeln: Handelsregeln, kalender: Calendar,
                                  ohneBetrag: Set<String>, stand: (Date) -> Decimal?) -> [Regelverstoss] {
         guard regeln.maxMonatsverlust != nil || regeln.maxMonatsverlustProzent != nil else { return [] }
@@ -146,7 +146,7 @@ extension Regelpruefung {
             .sorted { ($0.closeTime, $0.id) < ($1.closeTime, $1.id) }
         let geschlossenJeMonat = Dictionary(grouping: nachSchluss) { monat($0.schlusstag(kalender)) }
         var verstoesse: [Regelverstoss] = []
-        for e in einstiege where !e.automatisch {
+        for e in einstiege where e.zaehlt {
             let tag = e.tag(kalender)
             let beginn = monat(tag)
             guard let max = Handelsregeln.grenze(betrag: regeln.maxMonatsverlust,
@@ -199,6 +199,10 @@ extension Regelpruefung {
     /// Positionen für die Prüfung der offenen Positionen: Teile mit gleichem `positionsschluessel` sind eine. Der
     /// offene Rest einer teils verkauften Position und ein noch offener Nachkauf gehören zu ihr: Sie ist dann noch
     /// offen. Nach Eröffnung sortiert. Zeitpunkte im Kalender `kalender` (`Regelposition`).
+    /// Ein Verkauf nur aus dem Rest (`Trade.ausRest`) steht in keiner Position: Seine Stücke stehen am Verkauf, der
+    /// die Position schloss (`Trade.rest`), und sind seit ihm zu. Vorher war er ein Teil der Position und hielt sie
+    /// rückwirkend offen, bis der Rest verkauft war: Ein Einstieg dazwischen trug nachträglich einen Verstoß (vierte
+    /// ChatGPT-Prüfung 24.12.2026, E2).
     static func regelpositionen(_ nachEroeffnung: [Trade], offene: [OffenerTrade],
                                 ohneBetrag: Set<String>, kalender: Calendar) -> [Regelposition] {
         var teile: [[Regelposition.Teil]] = []
@@ -211,7 +215,7 @@ extension Regelpruefung {
             if let schluessel { index[schluessel] = teile.count }
             teile.append([teil])
         }
-        for t in nachEroeffnung {
+        for t in nachEroeffnung where t.ausRest != true {
             nimm(Regelposition.Teil(t, ohneBetrag: ohneBetrag.contains(t.id), kalender: kalender), t.positionsschluessel)
         }
         for o in offene { nimm(Regelposition.Teil(o, kalender: kalender), o.positionsschluessel) }
