@@ -16247,6 +16247,16 @@
         }
       }
     },
+    "Ohne Stop rechnet Henry mit dem geplanten Risiko des Trades: %@ (angenommen)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without a stop, Henry uses the trade's planned risk: %@ (assumed)."
+          }
+        }
+      }
+    },
     "Ohne Stop rechnet Henry mit dem Standard-Risiko des Kontos: %@ (angenommen)." : {
       "localizations" : {
         "en" : {
