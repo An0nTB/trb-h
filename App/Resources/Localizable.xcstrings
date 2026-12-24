@@ -254,6 +254,16 @@
         }
       }
     },
+    "%@ (ATR 14)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (ATR 14)"
+          }
+        }
+      }
+    },
     "%@ (in %@)" : {
       "localizations" : {
         "en" : {
@@ -270,6 +280,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ (no prices)"
+          }
+        }
+      }
+    },
+    "%@ (Spanne des Vortags)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (previous day's range)"
           }
         }
       }
@@ -443,6 +463,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ of losers with risk"
+          }
+        }
+      }
+    },
+    "%@ für den %@; Vortag ist der %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ for %2$@; the previous day is %3$@."
           }
         }
       }
@@ -865,6 +895,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld frühere Ideen warten auf die Bilanz." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld earlier ideas are waiting for the review."
           }
         }
       }
@@ -2991,12 +3031,42 @@
         }
       }
     },
+    "Analyse holen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get analysis"
+          }
+        }
+      }
+    },
     "Analysieren" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Analyse"
+          }
+        }
+      }
+    },
+    "änderbar bis %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "can change until %@"
+          }
+        }
+      }
+    },
+    "anderer Wert" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "other symbol"
           }
         }
       }
@@ -3381,6 +3451,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose from Photos"
+          }
+        }
+      }
+    },
+    "Aus Tageskerzen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From daily candles"
           }
         }
       }
@@ -4195,6 +4275,16 @@
         }
       }
     },
+    "Bitte einen Namen eingeben." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Please enter a name."
+          }
+        }
+      }
+    },
     "Bitte einen Trade wählen." : {
       "localizations" : {
         "en" : {
@@ -4469,6 +4559,16 @@
         }
       }
     },
+    "Chance zu Risiko %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reward to risk %@"
+          }
+        }
+      }
+    },
     "Chat-Projekt %@. Auswertungen öffnen dort, die Frage liegt in der Zwischenablage. Die Kursanalyse bleibt ohne Projekt. Nur auf diesem Mac gespeichert." : {
       "localizations" : {
         "en" : {
@@ -4629,6 +4729,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Claude in the browser (claude.ai), open the project there and copy the address from the address bar. A Claude Code project looks like this: claude.ai/code/project/chan_…, a chat project like this: claude.ai/project/…. Paste it here, nothing more is needed. The “Henry” extension must be installed in Claude Desktop, otherwise Claude sees no figures in the project. Leaving it empty means: Ask Henry opens a new chat as before."
+          }
+        }
+      }
+    },
+    "Claude liest das Marktbild über die Erweiterung in Claude Desktop, und die gibt es nur am Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude reads the market picture through the extension in Claude Desktop, which is only available on the Mac."
           }
         }
       }
@@ -5222,6 +5332,16 @@
         }
       }
     },
+    "Der Handelstag hat gewechselt. Bitte das Blatt schließen und neu öffnen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The trading day has changed. Please close this sheet and open it again."
+          }
+        }
+      }
+    },
     "Der Import läuft am Mac. Hier siehst du, was dort schon eingelesen wurde." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5259,6 +5379,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The price chart only loads daily candles when prices are switched on in Settings."
+          }
+        }
+      }
+    },
+    "Der Name darf höchstens 40 Zeichen haben." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The name may have at most 40 characters."
+          }
+        }
+      }
+    },
+    "Der Name darf kein „|“ enthalten." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The name must not contain “|”."
+          }
+        }
+      }
+    },
+    "Der Name darf keinen Zeilenumbruch enthalten." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The name must not contain a line break."
           }
         }
       }
@@ -5410,6 +5560,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Germany"
+          }
+        }
+      }
+    },
+    "Devisen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forex"
           }
         }
       }
@@ -5796,6 +5956,16 @@
         }
       }
     },
+    "Die Kerzen stammen von einem anderen Wert (%@). Sie zählen nur neben Niveaus von Hand." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The candles come from another symbol (%@). They only count next to levels entered by hand."
+          }
+        }
+      }
+    },
     "Die Kurse bleiben auf diesem Gerät unter Application Support. Ein erneuter Import desselben Zeitraums ersetzt die gespeicherten Kerzen." : {
       "localizations" : {
         "en" : {
@@ -5823,6 +5993,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The last candle is the current day."
+          }
+        }
+      }
+    },
+    "Die letzte Tageskerze ist vom %@, nicht vom Handelstag davor; sie zählt nicht." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The last daily candle is from %@, not from the previous trading day; it does not count."
           }
         }
       }
@@ -5915,6 +6095,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The values must increase from row to row and must not be negative."
+          }
+        }
+      }
+    },
+    "Die Zahlen aus deiner Plattform, in den Kursen dieses Werts. Sie gelten nur für diesen Handelstag." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The numbers from your platform, in the prices of this symbol. They apply to this trading day only."
+          }
+        }
+      }
+    },
+    "Die Zahlen passen nicht zusammen: Hoch nicht unter Tief, Schluss dazwischen, alles über null, Nacht Hoch nicht unter Nacht Tief." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The numbers do not fit together: high not below low, close in between, everything above zero, overnight high not below overnight low."
           }
         }
       }
@@ -6128,6 +6328,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This month"
+          }
+        }
+      }
+    },
+    "Dieser Wert steht schon in der Liste." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This symbol is already in the list."
           }
         }
       }
@@ -6618,6 +6828,36 @@
         }
       }
     },
+    "Einschalten" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch on"
+          }
+        }
+      }
+    },
+    "Einschalten unter Einstellungen › Claude. Dann rechnet Henry das Marktbild und zeigt die geprüften Ideen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch on under Settings › Claude. Henry then calculates the market picture and shows the checked ideas."
+          }
+        }
+      }
+    },
+    "Einschätzungen von Claude sind keine Anlageberatung und können falsch sein." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assessments by Claude are not investment advice and can be wrong."
+          }
+        }
+      }
+    },
     "Einstellungen" : {
       "localizations" : {
         "en" : {
@@ -7099,6 +7339,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Appearance"
+          }
+        }
+      }
+    },
+    "Erst einen Export-Ordner wählen, sonst sieht Claude das Marktbild nicht." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose an export folder first, otherwise Claude cannot see the market picture."
           }
         }
       }
@@ -8296,6 +8546,16 @@
         }
       }
     },
+    "Folgetag" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next day"
+          }
+        }
+      }
+    },
     "Fonds oder ETF" : {
       "localizations" : {
         "en" : {
@@ -8632,6 +8892,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No report could be created for this month."
+          }
+        }
+      }
+    },
+    "Für diesen Wert kennt Henry keinen Handelstag in den nächsten 14 Tagen. Börse prüfen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henry knows no trading day for this symbol in the next 14 days. Check the exchange."
+          }
+        }
+      }
+    },
+    "Für diesen Wert kennt Henry keinen Handelstag. Börse prüfen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henry knows no trading day for this symbol. Check the exchange."
           }
         }
       }
@@ -9701,6 +9981,36 @@
         }
       }
     },
+    "Handelsideen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trade ideas"
+          }
+        }
+      }
+    },
+    "Handelsideen gibt es vorerst nur am Mac" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trade ideas are only available on the Mac for now"
+          }
+        }
+      }
+    },
+    "Handelsideen sind ausgeschaltet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trade ideas are switched off"
+          }
+        }
+      }
+    },
     "Handelsregeln" : {
       "localizations" : {
         "en" : {
@@ -10117,6 +10427,16 @@
         }
       }
     },
+    "Höchstens acht Werte, damit ein Lauf lesbar bleibt." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At most eight symbols, so that a run stays readable."
+          }
+        }
+      }
+    },
     "Höchstens Lots je Trade" : {
       "localizations" : {
         "en" : {
@@ -10284,6 +10604,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "IBKR statement without account number: please enter it in the sheet."
+          }
+        }
+      }
+    },
+    "Ideen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ideas"
           }
         }
       }
@@ -10774,6 +11104,16 @@
         }
       }
     },
+    "Index" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index"
+          }
+        }
+      }
+    },
     "Index-CFD, 1 je Punkt" : {
       "localizations" : {
         "en" : {
@@ -11223,6 +11563,26 @@
         }
       }
     },
+    "Kauf, wenn der Kurs auf %@ fällt, %@ bis %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buy if the price falls to %1$@, %2$@ to %3$@"
+          }
+        }
+      }
+    },
+    "Kauf, wenn der Kurs auf %@ steigt, %@ bis %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buy if the price rises to %1$@, %2$@ to %3$@"
+          }
+        }
+      }
+    },
     "Kaufkurs des Scheins" : {
       "localizations" : {
         "en" : {
@@ -11530,6 +11890,16 @@
         }
       }
     },
+    "Kein Trade: %@ am %@. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No trade: %1$@ on %2$@. %3$@"
+          }
+        }
+      }
+    },
     "Kein Wochenende" : {
       "localizations" : {
         "en" : {
@@ -11556,6 +11926,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No goal touches this month."
+          }
+        }
+      }
+    },
+    "Kein Zugriff auf den Export-Ordner, bitte in den Einstellungen neu wählen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No access to the export folder, please choose it again in Settings."
           }
         }
       }
@@ -11810,6 +12190,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No headlines about this security in the last 14 days."
+          }
+        }
+      }
+    },
+    "Keine Niveaus: Für diesen Wert hat Henry keine Tageskerzen. Bitte die Niveaus von Hand eintragen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No levels: Henry has no daily candles for this symbol. Please enter the levels by hand."
           }
         }
       }
@@ -12313,6 +12703,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Compact market clock with countdown or full view"
+          }
+        }
+      }
+    },
+    "Konfidenz hoch" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confidence high"
+          }
+        }
+      }
+    },
+    "Konfidenz mittel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confidence medium"
+          }
+        }
+      }
+    },
+    "Konfidenz niedrig" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confidence low"
           }
         }
       }
@@ -13333,6 +13753,16 @@
         }
       }
     },
+    "Letzter Kurs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last price"
+          }
+        }
+      }
+    },
     "Letzter Trade darin: %@" : {
       "localizations" : {
         "en" : {
@@ -13570,6 +14000,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "General market"
+          }
+        }
+      }
+    },
+    "Marktbild für Claude geschrieben: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Market picture for Claude written: %@"
+          }
+        }
+      }
+    },
+    "Marktbild nicht geschrieben: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Market picture not written: %@"
           }
         }
       }
@@ -14652,6 +15102,36 @@
         }
       }
     },
+    "Nacht Hoch (freiwillig)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overnight high (optional)"
+          }
+        }
+      }
+    },
+    "Nacht Hoch, Tief" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overnight high, low"
+          }
+        }
+      }
+    },
+    "Nacht Tief (freiwillig)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overnight low (optional)"
+          }
+        }
+      }
+    },
     "nah an der Grenze" : {
       "localizations" : {
         "en" : {
@@ -14668,6 +15148,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Approximation"
+          }
+        }
+      }
+    },
+    "Näherung: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Approximation: %@"
           }
         }
       }
@@ -15264,6 +15754,36 @@
         }
       }
     },
+    "Niveaus von Hand" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Levels by hand"
+          }
+        }
+      }
+    },
+    "Niveaus von Hand …" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Levels by hand …"
+          }
+        }
+      }
+    },
+    "Niveaus von Hand, Spanne und Schnitte als Näherung: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Levels by hand, range and averages as an approximation: %@"
+          }
+        }
+      }
+    },
     "noch %lld Tage" : {
       "localizations" : {
         "en" : {
@@ -15332,6 +15852,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No custom calendar yet. A calendar applies in addition to an exchange’s holidays; the assignment is set at the exchange under “Set up”."
+          }
+        }
+      }
+    },
+    "Noch kein Export-Ordner: Claude sieht das Marktbild erst, wenn einer gewählt ist." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No export folder yet: Claude sees the market picture only once one is chosen."
           }
         }
       }
@@ -15546,6 +16076,16 @@
         }
       }
     },
+    "Noch keine Ideen. „Analyse holen“ öffnet Claude; Henry prüft jede Idee, bevor sie hier steht." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No ideas yet. “Get analysis” opens Claude; Henry checks every idea before it appears here."
+          }
+        }
+      }
+    },
     "Noch keine Kurse gespeichert. „Kurse abrufen“ holt Minutenkurse für Krypto und US-Aktien. Für CFDs und Devisen gibt es keine freien Kurse; dafür am Mac den MetaTrader-Export (Verlaufszentrum, M1) importieren." : {
       "localizations" : {
         "en" : {
@@ -15643,6 +16183,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No sales in this account yet."
+          }
+        }
+      }
+    },
+    "Noch keine Werte. Der Vorschlag nimmt die Werte deiner Trades der letzten 30 Tage, offene Positionen und die Merkliste, höchstens acht." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No symbols yet. The suggestion takes the symbols of your trades from the last 30 days, open positions and the watchlist, at most eight."
           }
         }
       }
@@ -16009,6 +16559,16 @@
         }
       }
     },
+    "Öffnet Claude mit der Bitte um Handelsideen. Claude liest das Marktbild über die Erweiterung, Henry prüft jede Idee." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens Claude with a request for trade ideas. Claude reads the market picture through the extension, Henry checks every idea."
+          }
+        }
+      }
+    },
     "Öffnet dein Claude-Projekt. Die Frage liegt dann in der Zwischenablage: mit ⌘V einfügen und abschicken." : {
       "localizations" : {
         "en" : {
@@ -16065,6 +16625,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Without an exit time the trade counts by date only; time-of-day and holding-time analyses leave it out."
+          }
+        }
+      }
+    },
+    "ohne Börse" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no exchange"
           }
         }
       }
@@ -16527,6 +17097,16 @@
         }
       }
     },
+    "Pivot, R1, S1" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pivot, R1, S1"
+          }
+        }
+      }
+    },
     "Plan eingehalten" : {
       "localizations" : {
         "en" : {
@@ -16603,6 +17183,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Private sales; tax-free after more than one year of holding, breakdown on page 2."
+          }
+        }
+      }
+    },
+    "Probe, noch nicht bewertet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trial, not yet assessed"
+          }
+        }
+      }
+    },
+    "Probe, noch nicht bewertet: Bis 50 ausgelöste Ideen aufgelöst sind oder bis 31.03.2027 sind die Ideen ein Versuch auf Papier. Liegt der Erwartungswert dann bei 0 R oder darunter, zeigt Henry keine Einstiege mehr." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trial, not yet assessed: Until 50 triggered ideas are resolved or until 31 March 2027, the ideas are a paper trial. If the expectancy is then 0 R or below, Henry shows no more entries."
           }
         }
       }
@@ -17141,6 +17741,16 @@
         }
       }
     },
+    "Reiter unter Markt: Henry rechnet das Marktbild, Claude schreibt Ideen, Henry prüft jede Idee, bevor sie erscheint. Ausgeschaltet nimmt Henry keine Ideen an." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tab under Market: Henry calculates the market picture, Claude writes ideas, Henry checks every idea before it appears. Switched off, Henry accepts no ideas."
+          }
+        }
+      }
+    },
     "Rest" : {
       "localizations" : {
         "en" : {
@@ -17331,6 +17941,16 @@
         }
       }
     },
+    "Rohstoff" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commodity"
+          }
+        }
+      }
+    },
     "RSS: %@" : {
       "localizations" : {
         "en" : {
@@ -17357,6 +17977,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Review of past prices, candle by candle without slippage. If a candle touches both stop and target, the stop counts. The upper bound is the exit exactly at the best price, which nobody knows in advance."
+          }
+        }
+      }
+    },
+    "Rücklauf" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pullback"
           }
         }
       }
@@ -17609,6 +18239,16 @@
         }
       }
     },
+    "Schluss spätestens %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close by %@ at the latest"
+          }
+        }
+      }
+    },
     "Schlüssel fehlt" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17660,6 +18300,16 @@
         }
       }
     },
+    "Schnitt 20 und 50 Tage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "20 and 50 day average"
+          }
+        }
+      }
+    },
     "Schon bekannt" : {
       "localizations" : {
         "en" : {
@@ -17686,6 +18336,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "already imported, nothing changed"
+          }
+        }
+      }
+    },
+    "Schreib den Namen so wie in deinem Journal. Niveaus von Hand haben Vorrang vor Tageskerzen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write the name as in your journal. Levels entered by hand take precedence over daily candles."
           }
         }
       }
@@ -18265,6 +18925,16 @@
         }
       }
     },
+    "Spanne" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Range"
+          }
+        }
+      }
+    },
     "Später" : {
       "localizations" : {
         "en" : {
@@ -18478,6 +19148,16 @@
         }
       }
     },
+    "steht fest" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fixed"
+          }
+        }
+      }
+    },
     "steigend" : {
       "localizations" : {
         "en" : {
@@ -18674,6 +19354,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stop"
+          }
+        }
+      }
+    },
+    "Stop %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop %@"
           }
         }
       }
@@ -19322,6 +20012,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Loading daily candles"
+          }
+        }
+      }
+    },
+    "Tagesspanne" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily range"
           }
         }
       }
@@ -20196,6 +20896,16 @@
         }
       }
     },
+    "Umkehr" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reversal"
+          }
+        }
+      }
+    },
     "Umrechnung in %@" : {
       "localizations" : {
         "en" : {
@@ -20835,6 +21545,16 @@
         }
       }
     },
+    "Verfällt, wenn: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expires if: %@"
+          }
+        }
+      }
+    },
     "Verfassung" : {
       "localizations" : {
         "en" : {
@@ -20891,6 +21611,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A sale within one year after acquisition is taxable, after that tax-free; gains of a year below €1,000 stay tax-free (exemption limit, not an allowance; § 23 EStG, legal status 2026). FIFO per account and coin. End of period: day after the anniversary in German time (assessment). Lots in USD, USDT or USDC without a daily rate count only as a gap (decision S2)."
+          }
+        }
+      }
+    },
+    "Verkauf, wenn der Kurs auf %@ fällt, %@ bis %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sell if the price falls to %1$@, %2$@ to %3$@"
+          }
+        }
+      }
+    },
+    "Verkauf, wenn der Kurs auf %@ steigt, %@ bis %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sell if the price rises to %1$@, %2$@ to %3$@"
           }
         }
       }
@@ -21479,6 +22219,16 @@
         }
       }
     },
+    "vorbei, Ergebnis folgt mit der Bilanz" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "over, result follows with the review"
+          }
+        }
+      }
+    },
     "Vorbörslich" : {
       "localizations" : {
         "en" : {
@@ -21632,12 +22382,62 @@
         }
       }
     },
+    "Vorschlag übernehmen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use suggestion"
+          }
+        }
+      }
+    },
     "Vorschläge aus dem Journal" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suggestions from the journal"
+          }
+        }
+      }
+    },
+    "Vortag Hoch" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous day high"
+          }
+        }
+      }
+    },
+    "Vortag Hoch, Tief, Schluss" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous day high, low, close"
+          }
+        }
+      }
+    },
+    "Vortag Schluss" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous day close"
+          }
+        }
+      }
+    },
+    "Vortag Tief" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous day low"
           }
         }
       }
@@ -21930,6 +22730,16 @@
         }
       }
     },
+    "Wert, etwa DE40" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Symbol, e.g. DE40"
+          }
+        }
+      }
+    },
     "Werte" : {
       "localizations" : {
         "en" : {
@@ -21956,6 +22766,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Values come from own trades, open positions, the watchlist and the price chart."
+          }
+        }
+      }
+    },
+    "Wertklasse" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asset class"
           }
         }
       }
@@ -22546,6 +23366,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Target"
+          }
+        }
+      }
+    },
+    "Ziel %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Target %@"
+          }
+        }
+      }
+    },
+    "Ziel 2 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Target 2 %@"
           }
         }
       }
