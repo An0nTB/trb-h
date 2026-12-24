@@ -285,6 +285,44 @@ private func pruefe(_ vorschlaege: [Ideenvorschlag], bestand: [Handelsidee] = []
     #expect(abgelehnt.map(\.vorschlag.symbol) == [" TESTINDEX "])
 }
 
+@Test func spielraumNenntDieGrenzenDerPruefungInKurspunkten() throws {
+    typealias Spielraum = Ideenpruefung.Spielraum
+    // Tagesspanne 20, Bezug ist der Vortagesschluss 1000.
+    #expect(Ideenpruefung.spielraum(H.bild())
+        == Spielraum(kleinsterStop: H.d("0.4"), groessterStop: 20, tiefstesNiveau: 960, hoechstesNiveau: 1040))
+    // Der letzte Kurs verschiebt den Bezug, die mittlere Tagesspanne ersetzt die Spanne des Vortags.
+    #expect(Ideenpruefung.spielraum(H.bild(letzterKurs: 1004, atr: 30))
+        == Spielraum(kleinsterStop: H.d("0.6"), groessterStop: 30, tiefstesNiveau: 944, hoechstesNiveau: 1064))
+    var grenzen = Ideenpruefung.Grenzen()
+    grenzen.maxStopInTagesspannen = H.d("0.5")
+    grenzen.minStopInTagesspannen = H.d("0.1")
+    grenzen.maxAbstandInTagesspannen = 1
+    #expect(Ideenpruefung.spielraum(H.bild(), grenzen: grenzen)
+        == Spielraum(kleinsterStop: 2, groessterStop: 10, tiefstesNiveau: 980, hoechstesNiveau: 1020))
+    // Ohne Tagesspanne gibt es keinen Spielraum.
+    let flach = Marktbild(symbol: "TESTINDEX", klasse: .index, handelstag: H.handelstag, quelle: .hand,
+                          vortagHoch: 1000, vortagTief: 1000, vortagSchluss: 1000)
+    #expect(Ideenpruefung.spielraum(flach) == nil)
+    #expect(gruende(H.vorschlag(), bild: flach) == [.keineTagesspanne])
+    // Die Prüfung misst an denselben Zahlen: genau auf der Grenze angenommen, einen Schritt dahinter nicht.
+    // Größter Stop 20 und höchstes Niveau 1040.
+    #expect(gruende(H.vorschlag(ausloeser: 1010, stop: 990, ziel1: 1040)).isEmpty)
+    #expect(gruende(H.vorschlag(ausloeser: 1010, stop: 990, ziel1: H.d("1040.01")))
+        == [.niveauZuWeit(.ziel1, tagesspannen: H.d("2.01"))])
+    #expect(gruende(H.vorschlag(ausloeser: 1009, stop: H.d("988.99"), ziel1: 1040))
+        == [.stopZuWeit(tagesspannen: H.d("1.01"))])
+    // Kleinster Stop 0.4.
+    #expect(gruende(H.vorschlag(ausloeser: 1005, stop: H.d("1004.6"), ziel1: 1006)).isEmpty)
+    #expect(gruende(H.vorschlag(ausloeser: 1005, stop: H.d("1004.61"), ziel1: 1006))
+        == [.stopZuNah(mindestabstand: H.d("0.4"), grenzeInTagesspannen: H.d("0.02"))])
+    // Tiefstes Niveau 960, mit einer Short-Idee.
+    let short = H.vorschlag(richtung: .short, bedingung: .faelltAuf, ausloeser: 990, stop: 1000, ziel1: 960)
+    #expect(gruende(short).isEmpty)
+    var zuTief = short
+    zuTief.ziel1 = H.d("959.99")
+    #expect(gruende(zuTief) == [.niveauZuWeit(.ziel1, tagesspannen: H.d("2.01"))])
+}
+
 @Test func gruendeStehenAlsSaetzeBereit() {
     typealias Grund = Ideenpruefung.Grund
     #expect(Grund.chanceRisikoZuKlein(H.d("1.4")).text == "Chance zu Risiko ist 1.4 und damit zu klein.")

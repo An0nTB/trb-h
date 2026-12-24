@@ -57,7 +57,7 @@ public struct Ideenbilanz: Sendable, Equatable {
         public init() {}
     }
 
-    public enum Probestand: String, Sendable, CaseIterable {
+    public enum Probestand: String, Sendable, Codable, CaseIterable {
         /// Weder Zahl noch Stichtag erreicht, oder das Urteil wartet noch auf offene Ideen (`wartetAuf`).
         case laeuft
         /// Erwartungswert nach Kosten über null.
