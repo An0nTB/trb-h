@@ -1,5 +1,6 @@
 import Foundation
 import TradingCore
+import TradingIdeas
 
 // Baut die Exportdatei für den Connector aus MetaTrader-4-Auszügen, ohne App.
 // Zum Testen des Connectors, solange die App die Datei noch nicht schreibt.
@@ -7,6 +8,9 @@ import TradingCore
 // `--trades-je-tag` setzt eine eigene Handelsregel für alle Konten, damit CI den Regelabschnitt prüft.
 // `--beispielkurse SYMBOL` legt erfundene Tageskerzen (Montag bis Freitag, 400 Tage bis 06.06.2025) für SYMBOL an,
 // damit CI `hole_kursanalyse` mit Kursen prüft; die Kurse sind gerechnet, keine Marktdaten.
+// `--beispielmarktbild SYMBOL` legt daneben die Marktbild-Datei der Handelsideen an, wie sie sonst die App schreibt:
+// ein erfundener Krypto-Wert für heute mit Niveaus von Hand, damit CI `hole_marktbild` und `speichere_handelsideen`
+// prüft. Krypto, weil der Wert keinen Handelsschluss hat und die Probe so zu jeder Tageszeit läuft.
 // Trades aus Tages- und Monatsauszügen zählen einmal (Konto plus Ticket, wie im Journal).
 
 /// Gerechnete Kerzen: Welle um 100 mit leichtem Anstieg, Spanne 1 um den Schluss, nur Werktage.
@@ -34,6 +38,7 @@ var waehrung = "EUR"
 var serverzeit = 3
 var tradesJeTag: Int?
 var beispielkurse: String?
+var beispielmarktbild: String?
 var dateien: [String] = []
 var argumente = CommandLine.arguments.dropFirst().makeIterator()
 while let arg = argumente.next() {
@@ -43,6 +48,7 @@ while let arg = argumente.next() {
     case "--serverzeit": serverzeit = argumente.next().flatMap { Int($0) } ?? serverzeit
     case "--trades-je-tag": tradesJeTag = argumente.next().flatMap { Int($0) }
     case "--beispielkurse": beispielkurse = argumente.next()
+    case "--beispielmarktbild": beispielmarktbild = argumente.next()
     default: dateien.append(arg)
     }
 }
@@ -80,6 +86,20 @@ do {
         print("\(export.kurzname(k)): \(k.trades.count) Trades, \(k.geloeschteOrders.count) gelöschte Orders")
     }
     print("Geschrieben: \(pfad.path)")
+    if let symbol = beispielmarktbild {
+        // Hoch 105, Tief 95, Schluss 100: Tagesspanne 10, gerechnet wie in der App über `Marktbild.berechne`.
+        let jetzt = Date()
+        let heute = Journaltag(jetzt, zeitzone: Ideenpruefung.Grenzen().zeitzone)
+        let hand = Handniveaus(handelstag: heute, vortagHoch: 105, vortagTief: 95, vortagSchluss: 100)
+        guard let bild = Marktbild.berechne(symbol: symbol, klasse: .krypto, handelstag: heute, tageskerzen: [],
+                                            hand: hand) else {
+            print("Fehler: Das Beispiel-Marktbild ließ sich nicht rechnen.")
+            exit(1)
+        }
+        let datei = URL(filePath: ziel, directoryHint: .isDirectory).appending(path: Marktbilddatei.dateiname)
+        try Marktbilddatei(geschrieben: jetzt, werte: [bild]).daten().write(to: datei, options: .atomic)
+        print("Geschrieben: \(datei.path)")
+    }
 } catch {
     print("Fehler: \(error)")
     exit(1)

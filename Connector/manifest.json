@@ -2,8 +2,8 @@
   "manifest_version": "0.3",
   "name": "trading-buddy",
   "display_name": "Henry",
-  "version": "0.37.0",
-  "description": "Henry führt Buch über deine Trades. Kennzahlen, Fehlermuster und Wochen- oder Monatsauswertung aus deinem Journal. Nur lesend, die Daten bleiben auf deinem Mac. In den Export-Ordner schreibt die Erweiterung nur eine kleine Statusdatei mit ihrer Version, damit Henry eine veraltete Erweiterung erkennt.",
+  "version": "0.38.0",
+  "description": "Henry führt Buch über deine Trades. Kennzahlen, Fehlermuster und Wochen- oder Monatsauswertung aus deinem Journal, dazu Handelsideen als Probe: Claude schlägt vor, Henry prüft und zählt nach. Die Daten bleiben auf deinem Mac. Trades, Regeln und Konten liest die Erweiterung nur. In den Export-Ordner schreibt sie zwei kleine Dateien: ihre Version, damit Henry eine veraltete Erweiterung erkennt, und die geprüften Handelsideen.",
   "author": {
     "name": "Tim Bock"
   },
@@ -54,6 +54,14 @@
     {
       "name": "hole_tiefenanalyse",
       "description": "Tiefenanalyse eines Zeitraums wie die Seite Auswertung der App: Ergebnis in R, Wochentag und Uhrzeit, Stärken und Schwächen, Kosten der Fehlermuster, Rückgang, Leistungsscore und Best-Exit."
+    },
+    {
+      "name": "hole_marktbild",
+      "description": "Marktbild für Handelsideen (Probe): Niveaus je Wert, wie Henry sie gerechnet hat, wichtige Termine, Ideen, die schon stehen, und was Henrys Prüfung zulässt."
+    },
+    {
+      "name": "speichere_handelsideen",
+      "description": "Übergibt Handelsideen an Henry (Probe). Henry prüft jede und schreibt nur angenommene in die Datei der Handelsideen im Export-Ordner; sonst schreibt das Werkzeug nichts."
     }
   ],
   "prompts_generated": true,
