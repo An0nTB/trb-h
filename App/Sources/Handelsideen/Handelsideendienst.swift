@@ -5,8 +5,8 @@ import TradingCore
 import TradingIdeas
 import TradingQuotes
 
-/// Handelsideen in der App (Paket H3, Doc 74): hält Schalter, Werteliste und Handeingaben, schreibt jede Minute die
-/// Marktbild-Datei neben den Export und liest die Ideen-Datei der Erweiterung. Die App schreibt nur die Marktbild-
+/// Handelsideen in der App (Paket H3, Doc 74): hält Schalter, Werteliste und Handeingaben, rechnet jede Minute die
+/// Marktbild-Datei für den Export-Ordner und liest die Ideen-Datei der Erweiterung. Die App schreibt nur die Marktbild-
 /// Datei, die Erweiterung nur die Ideen-Datei (Doc 76 Festlegung 1). Henry ruft Claude nie selbst auf.
 @Observable @MainActor
 final class Handelsideendienst {
@@ -37,16 +37,23 @@ final class Handelsideendienst {
     private(set) var ideenfehler: String?
     /// Stand der Marktbild-Datei für die Zeile im Reiter.
     private(set) var dateistand: String?
-    private var laeuft = false
-    /// Inhalt der zuletzt geschriebenen Datei ohne Schreibzeit: Gleiches wird nicht noch einmal geschrieben.
-    private var zuletztGeschrieben: Data?
+    /// Welcher Aufruf von `laufe` gerade rechnet; jedes Hauptfenster ruft es, nur einer arbeitet.
+    private var fuehrer: UUID?
+    /// Inhalt der zuletzt geschriebenen Datei ohne Schreibzeit und wann: Gleiches wird erst nach
+    /// `auffrischen` wieder geschrieben, damit die Schreibzeit der Datei zeigt, dass Henry läuft.
+    private var zuletztGeschrieben: (inhalt: Data, um: Date)?
+    static let auffrischen: TimeInterval = 15 * 60
+    /// Unter den App-Tests (⌘U startet die App) kein Lauf: kein Schreiben in den Export-Ordner des Nutzers (G27).
+    static let unterTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     init(speicher: UserDefaults = .standard) {
         self.speicher = speicher
         eingeschaltet = speicher.object(forKey: Self.schluesselAn) as? Bool ?? true
-        werte = speicher.data(forKey: Self.schluesselWerte).flatMap { try? JSONDecoder().decode([Ideenwert].self, from: $0) }
+        let gespeichert = speicher.data(forKey: Self.schluesselWerte)
+            .flatMap { try? JSONDecoder().decode([Ideenwert].self, from: $0) }
         hand = speicher.data(forKey: Self.schluesselHand)
             .flatMap { try? JSONDecoder().decode([String: Handniveaus].self, from: $0) } ?? [:]
+        werte = gespeichert.map(Marktbildbau.bereinigt)
     }
 
     // MARK: Einstellungen
@@ -58,21 +65,15 @@ final class Handelsideendienst {
 
     /// Übernimmt eine Liste; ungültige Namen und Doppel fallen weg, höchstens `Marktbildbau.hoechstensWerte`.
     func setzeWerte(_ neu: [Ideenwert]) {
-        var gesehen: Set<String> = []
-        var liste: [Ideenwert] = []
-        for var wert in neu {
-            wert.symbol = wert.symbol.trimmingCharacters(in: .whitespaces)
-            guard Marktbildbau.pruefeName(wert.symbol) == nil, gesehen.insert(wert.symbol).inserted else { continue }
-            liste.append(wert)
-        }
-        werte = Array(liste.prefix(Marktbildbau.hoechstensWerte))
-        if let daten = try? JSONEncoder().encode(werte) { speicher.set(daten, forKey: Self.schluesselWerte) }
+        let liste = Marktbildbau.bereinigt(neu)
+        werte = liste
+        if let daten = try? JSONEncoder().encode(liste) { speicher.set(daten, forKey: Self.schluesselWerte) }
         hand = hand.filter { eintrag in liste.contains { $0.symbol == eintrag.key } }
         speichereHand()
     }
 
     func nimmAuf(_ eingabe: String) -> Aufnahme {
-        let name = eingabe.trimmingCharacters(in: .whitespaces)
+        let name = Marktbildbau.vereinheitlicht(eingabe)
         if let fehler = Marktbildbau.pruefeName(name) { return .name(fehler) }
         let liste = werte ?? []
         if liste.contains(where: { $0.symbol == name }) { return .doppelt }
@@ -102,18 +103,22 @@ final class Handelsideendienst {
 
     // MARK: Rechnen und Schreiben
 
-    /// Rechnet die Marktbilder neu, schreibt die Marktbild-Datei, wenn sich ihr Inhalt geändert hat, und liest die
+    /// Rechnet die Marktbilder neu, schreibt die Marktbild-Datei (nur bei neuem Inhalt oder nach 15 Minuten), liest die
     /// Ideen-Datei. Ohne Export-Ordner bleibt es beim Rechnen; der Reiter sagt dann, dass Claude nichts sieht.
     func aktualisiere(_ modell: AppModell, jetzt: Date = Date()) {
         let liste = werte ?? []
         ergebnisse = liste.map { ergebnis($0, modell: modell, jetzt: jetzt) }
-        let tage = ergebnisse.compactMap { $0.plan?.handelstag }
-        let termine = Marktbildbau.termine(modell.termine.termine, handelstage: tage,
+        #if os(macOS)
+        let termine = Marktbildbau.termine(modell.termine.termine, handelstage: Marktbildbau.termintage(ergebnisse),
                                            waehrungen: Marktbildbau.terminwaehrungen(liste))
         let datei = Marktbildbau.datei(ergebnisse, termine: termine, eingeschaltet: eingeschaltet, jetzt: jetzt)
-        #if os(macOS)
         schreibe(datei, jetzt: jetzt)
         #endif
+    }
+
+    /// Ergebnis eines Werts im letzten Lauf, etwa für den Handelstag im Blatt der Handeingabe.
+    func letztesErgebnis(fuer symbol: String) -> Marktbildbau.Ergebnis? {
+        ergebnisse.first { $0.wert.symbol == symbol }
     }
 
     private func ergebnis(_ wert: Ideenwert, modell: AppModell, jetzt: Date) -> Marktbildbau.Ergebnis {
@@ -134,28 +139,34 @@ final class Handelsideendienst {
 
     /// Jede Minute rechnen und schreiben, solange die App läuft: Der Handelstag wechselt um 22:00, der letzte Kurs
     /// gilt 30 Minuten (`Marktbilddatei.hoechstesKursalter`). Tageskerzen lädt der Kursdienst wie für die Analyse,
-    /// höchstens alle 20 Stunden und nur bei eingeschalteten Kursen. Läuft je Programm einmal.
+    /// höchstens alle 20 Stunden und nur bei eingeschalteten Kursen. Jedes Hauptfenster ruft das; es rechnet nur
+    /// eines, und schließt dieses Fenster, übernimmt ein anderes binnen einer Minute.
     func laufe(_ modell: AppModell) async {
-        guard !laeuft else { return }
-        laeuft = true
-        defer { laeuft = false }
+        guard !Self.unterTests else { return }
+        let ich = UUID()
+        defer { if fuehrer == ich { fuehrer = nil } }
         while !Task.isCancelled {
-            if eingeschaltet, let liste = werte, !liste.isEmpty {
-                // Dieselben Werte wie die Analyse dazu, damit deren Kerzen beim Erneuern nicht wegfallen.
-                let andere = AnalyseWerte.liste(
-                    trades: modell.alleTrades.map(\.symbol), positionen: modell.offenePositionen.map(\.symbol),
-                    merkliste: modell.nachrichten.aktiveEintraege.filter { $0.art == .symbol }.map(\.begriff),
-                    chartwerte: modell.kurse.chartwerte)
-                await modell.kurse.ladeVerlaeufe(fuer: andere + liste.map(\.symbol))
-            }
-            aktualisiere(modell)
+            if fuehrer == nil { fuehrer = ich }
+            if fuehrer == ich { await arbeite(modell) }
             try? await Task.sleep(for: .seconds(60))
         }
     }
 
+    private func arbeite(_ modell: AppModell) async {
+        if eingeschaltet, let liste = werte, !liste.isEmpty {
+            // Dieselben Werte wie die Analyse dazu, damit deren Kerzen beim Erneuern nicht wegfallen.
+            let andere = AnalyseWerte.liste(
+                trades: modell.alleTrades.map(\.symbol), positionen: modell.offenePositionen.map(\.symbol),
+                merkliste: modell.nachrichten.aktiveEintraege.filter { $0.art == .symbol }.map(\.begriff),
+                chartwerte: modell.kurse.chartwerte)
+            await modell.kurse.ladeVerlaeufe(fuer: andere + liste.map(\.symbol))
+        }
+        aktualisiere(modell)
+    }
+
     #if os(macOS)
     private func schreibe(_ datei: Marktbilddatei, jetzt: Date) {
-        guard let ordner = ExportOrdner.gemerkterOrdner() else {
+        guard !Self.unterTests, let ordner = ExportOrdner.gemerkterOrdner() else {
             dateistand = nil
             anzeige = .leer
             ideenfehler = nil
@@ -163,6 +174,8 @@ final class Handelsideendienst {
         }
         guard ordner.startAccessingSecurityScopedResource() else {
             dateistand = String(localized: "Kein Zugriff auf den Export-Ordner, bitte in den Einstellungen neu wählen.")
+            anzeige = .leer
+            ideenfehler = nil
             return
         }
         defer { ordner.stopAccessingSecurityScopedResource() }
@@ -170,10 +183,12 @@ final class Handelsideendienst {
         ohneZeit.geschrieben = Date(timeIntervalSince1970: 0)
         let vergleich = try? ohneZeit.daten()
         let ziel = ordner.appending(path: Marktbilddatei.dateiname)
-        if vergleich == nil || vergleich != zuletztGeschrieben || !FileManager.default.fileExists(atPath: ziel.path) {
+        let gleich = vergleich != nil && vergleich == zuletztGeschrieben?.inhalt
+            && jetzt.timeIntervalSince(zuletztGeschrieben?.um ?? .distantPast) < Self.auffrischen
+        if !gleich || !FileManager.default.fileExists(atPath: ziel.path) {
             do {
                 try datei.daten().write(to: ziel, options: .atomic)
-                zuletztGeschrieben = vergleich
+                zuletztGeschrieben = vergleich.map { ($0, jetzt) }
                 dateistand = String(localized: "Marktbild für Claude geschrieben: \(Format.uhrzeit(jetzt))")
             } catch {
                 zuletztGeschrieben = nil

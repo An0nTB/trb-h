@@ -86,6 +86,12 @@ struct HandniveausBlatt: View {
 
     private func sichere(_ plan: Marktbildbau.Tagesplan) {
         guard let hoch, let tief, let schluss else { return }
+        // Blieb das Blatt über 22:00 offen, gälte die Eingabe für einen vergangenen Handelstag und zählte still nicht.
+        dienst.aktualisiere(modell)
+        if let aktuell = dienst.letztesErgebnis(fuer: wert.symbol)?.plan?.handelstag, aktuell != plan.handelstag {
+            fehler = String(localized: "Der Handelstag hat gewechselt. Bitte das Blatt schließen und neu öffnen.")
+            return
+        }
         let niveaus = Handniveaus(handelstag: plan.handelstag, vortagHoch: hoch, vortagTief: tief,
                                   vortagSchluss: schluss, nachtHoch: nachtHoch, nachtTief: nachtTief)
         guard niveaus.istStimmig else {

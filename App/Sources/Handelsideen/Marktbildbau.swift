@@ -46,14 +46,32 @@ enum Marktbildbau {
         case leer, zeilenumbruch, senkrechterStrich, zuLang
     }
 
+    /// Name ohne Leerraum am Rand und mit einfachen Leerzeichen dazwischen, so wie die Erweiterung ihn zeigt
+    /// (`Format.kurz` fasst Leerraum zusammen); sonst ließe sich ein Wert mit doppeltem Leerzeichen nicht ansprechen.
+    static func vereinheitlicht(_ roh: String) -> String {
+        roh.components(separatedBy: .whitespaces).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     static func pruefeName(_ roh: String) -> Namensfehler? {
-        let name = roh.trimmingCharacters(in: .whitespaces)
+        let name = vereinheitlicht(roh)
         if name.isEmpty { return .leer }
         let steuerzeichen = CharacterSet.newlines.union(.controlCharacters)
         if name.unicodeScalars.contains(where: steuerzeichen.contains) { return .zeilenumbruch }
         if name.contains("|") { return .senkrechterStrich }
         if name.count > laengsterName { return .zuLang }
         return nil
+    }
+
+    /// Liste mit vereinheitlichten Namen, ohne ungültige und doppelte, höchstens `hoechstensWerte`.
+    static func bereinigt(_ neu: [Ideenwert]) -> [Ideenwert] {
+        var gesehen: Set<String> = []
+        var liste: [Ideenwert] = []
+        for var wert in neu {
+            wert.symbol = vereinheitlicht(wert.symbol)
+            guard pruefeName(wert.symbol) == nil, gesehen.insert(wert.symbol).inserted else { continue }
+            liste.append(wert)
+        }
+        return Array(liste.prefix(hoechstensWerte))
     }
 
     // MARK: Vorschläge
@@ -63,10 +81,10 @@ enum Marktbildbau {
         (["DE40", "GER40", "DE30", "GER30", "DAX"], "xetra"),
         (["US500", "SPX500", "SPX", "US30", "DJ30", "NAS100", "US100", "USTEC", "NDX"], "nyse"),
         (["UK100", "FTSE"], "lse"),
-        (["FRA40", "CAC40"], "euronext_paris"),
-        (["SUI20", "SMI20"], "six"),
-        (["JP225", "JPN225", "NIKKEI"], "tokio"),
-        (["HK50", "HSI"], "hongkong")
+        (["FRA40", "CAC40"], "xpar"),
+        (["SUI20", "SWI20", "SMI20", "SMI"], "xswx"),
+        (["JP225", "JPN225", "NIKKEI"], "xtks"),
+        (["HK50", "HSI"], "xhkg")
     ]
     static let rohstoffe = ["XAU", "XAG", "GOLD", "SILVER", "OIL", "WTI", "BRENT", "NATGAS", "COPPER"]
     static let waehrungen: Set<String> = ["EUR", "USD", "GBP", "JPY", "CHF", "AUD", "NZD", "CAD", "SEK", "NOK",
@@ -75,7 +93,7 @@ enum Marktbildbau {
     /// Wertklasse und Börse für einen Namen aus dem Journal. Krypto und US-Aktien erkennt die Kurszuordnung, Indizes
     /// die Liste `indizes`; ohne Treffer „sonstiges“ ohne Börse.
     static func vorschlag(_ symbol: String) -> Ideenwert {
-        let name = symbol.trimmingCharacters(in: .whitespaces)
+        let name = vereinheitlicht(symbol)
         let gross = name.uppercased()
         let kern = gross.split(separator: ".").first.map(String.init) ?? gross
         if let index = indizes.first(where: { $0.kuerzel.contains(kern) }) {
@@ -108,7 +126,7 @@ enum Marktbildbau {
         var gesehen: Set<String> = []
         var liste: [String] = []
         for roh in neu + positionen + merkliste {
-            let name = roh.trimmingCharacters(in: .whitespaces)
+            let name = vereinheitlicht(roh)
             guard pruefeName(name) == nil, gesehen.insert(name).inserted else { continue }
             liste.append(name)
             if liste.count == hoechstensWerte { break }
@@ -128,7 +146,8 @@ enum Marktbildbau {
     /// Mit Börse: der erste Tag mit Kernhandel ab heute, an dem der späteste Schluss (22:00 deutscher Zeit) noch
     /// nicht vorbei ist; um 22:15 ist das also der nächste Handelstag (Abendlauf, Doc 02 Nr. 93). Ohne Börse
     /// dasselbe mit Montag bis Freitag. Krypto: der heutige Kalendertag, ohne Eröffnung. Tage zählen in deutscher
-    /// Zeit, eine Sitzung gehört zum Tag ihres Beginns. `nil`, wenn die Börse in 14 Tagen nicht handelt.
+    /// Zeit, eine Sitzung gehört zum Tag ihres Beginns. `nil`, wenn die Börse in 14 Tagen nicht handelt. Eine Börse
+    /// ohne Tagessitzungen (Krypto rund um die Uhr, Forex als eine Sitzung über die Woche) zählt wie keine Börse.
     static func tagesplan(_ wert: Ideenwert, boerse: Boerse?, jetzt: Date) -> Tagesplan? {
         let heute = Journaltag(jetzt, zeitzone: zone)
         if wert.klasse == .krypto {
@@ -137,7 +156,7 @@ enum Marktbildbau {
         func offen(_ tag: Journaltag) -> Bool {
             tag > heute || jetzt < Ideenpruefung.spaetesterSchluss(handelstag: tag, klasse: wert.klasse, angenommen: jetzt)
         }
-        guard let boerse else {
+        guard let boerse, taugt(boerse, um: jetzt) else {
             guard let tag = (0..<14).lazy.map({ heute.um(tage: $0) }).first(where: { istWerktag($0) && offen($0) }),
                   let vortag = (1..<14).lazy.map({ tag.um(tage: -$0) }).first(where: istWerktag)
             else { return nil }
@@ -153,6 +172,13 @@ enum Marktbildbau {
         // Die erste Sitzung des Tages ist die Eröffnung (Hongkong hat zwei Sitzungen am Tag).
         let eroeffnung = jeTag.first { $0.tag == gewaehlt.tag }?.beginn
         return Tagesplan(handelstag: gewaehlt.tag, vortag: vortag.tag, eroeffnung: eroeffnung)
+    }
+
+    /// Ob die Börse Handelstage liefert: nicht rund um die Uhr und keine Sitzung über einen Tag (Forex 24/5).
+    static func taugt(_ boerse: Boerse, um jetzt: Date) -> Bool {
+        guard !boerse.durchgehend else { return false }
+        return boerse.sitzungen(von: jetzt, bis: jetzt.addingTimeInterval(7 * 86_400))
+            .allSatisfy { $0.ende.timeIntervalSince($0.beginn) <= 86_400 }
     }
 
     static func istWerktag(_ tag: Journaltag) -> Bool {
@@ -184,22 +210,26 @@ enum Marktbildbau {
         var luecke: Luecke?
     }
 
-    /// Marktbild eines Werts. Kerzen zählen nur, wenn die letzte abgeschlossene der Handelstag davor ist (Krypto: der
-    /// Kalendertag davor oder der Tag davor, weil die Kerze in Weltzeit schließt); so verlangt es die Marktbild-Datei.
-    /// Kerzen und letzter Kurs eines anderen Werts (Näherung) zählen nur neben einer Handeingabe; dort prüft
-    /// `Marktbild.berechne`, ob sie im Maßstab passen. Die Handeingabe gilt nur für ihren Handelstag.
+    /// Größte Abweichung eines Näherungskurses vom Schluss der Handeingabe, wie bei den Kerzen in
+    /// `Marktbild.berechne` (dort `groessteAbweichungZurHand`, 20 %): weiter weg ist es ein anderer Maßstab.
+    static let groessteAbweichungZurHand = Decimal(2) / 10
+
+    /// Marktbild eines Werts. Kerzen zählen nur, wenn die letzte abgeschlossene, die das Marktbild nimmt, der
+    /// Handelstag davor ist (Krypto: der Kalendertag davor oder der Tag davor, weil die Kerze in Weltzeit schließt);
+    /// so verlangt es die Marktbild-Datei. Kerzen eines anderen Werts (Näherung) zählen nur neben einer Handeingabe;
+    /// dort prüft `Marktbild.berechne` den Maßstab. Ein letzter Kurs eines anderen Werts zählt nur neben einer
+    /// Handeingabe und nur nahe an ihrem Schluss. Die Handeingabe gilt nur für ihren Handelstag.
     static func ergebnis(_ wert: Ideenwert, boerse: Boerse?, kurse: Ideenkurse, hand: Handniveaus?,
                          jetzt: Date) -> Ergebnis {
         guard let plan = tagesplan(wert, boerse: boerse, jetzt: jetzt) else {
             return Ergebnis(wert: wert, plan: nil, bild: nil, luecke: .keinHandelstag)
         }
         let handHeute = hand.flatMap { $0.handelstag == plan.handelstag && $0.istStimmig ? $0 : nil }
-        let alle = kurse.kerzen.compactMap(kerze)
-        let abgeschlossen = alle.filter { !$0.laufend && $0.tag < plan.handelstag }
+        let alle = kurse.kerzen.compactMap { kerze($0, jetzt: jetzt) }
+        let erlaubt = wert.klasse == .krypto ? [plan.vortag, plan.vortag.um(tage: -1)] : [plan.vortag]
         var luecke: Luecke?
         var kerzen = alle
-        if let letzte = abgeschlossen.map(\.tag).max() {
-            let erlaubt = wert.klasse == .krypto ? [plan.vortag, plan.vortag.um(tage: -1)] : [plan.vortag]
+        if let letzte = alle.filter({ !$0.laufend && $0.tag < plan.handelstag }).map(\.tag).max() {
             if !erlaubt.contains(letzte) {
                 luecke = .kerzenVeraltet(bis: letzte)
                 kerzen = []
@@ -208,22 +238,39 @@ enum Marktbildbau {
                 kerzen = []
             }
         }
-        let kursZaehlt = kurse.kursNaeherung == nil || handHeute != nil
-        let bild = Marktbild.berechne(symbol: wert.symbol, klasse: wert.klasse, handelstag: plan.handelstag,
-                                      tageskerzen: kerzen, naeherung: kerzen.isEmpty ? nil : kurse.kerzenNaeherung,
-                                      hand: handHeute,
-                                      letzterKurs: kursZaehlt ? kurse.letzterKurs : nil,
-                                      letzterKursUm: kursZaehlt ? kurse.letzterKursUm : nil,
-                                      eroeffnung: plan.eroeffnung)
+        var letzterKurs = kurse.letzterKurs
+        if kurse.kursNaeherung != nil {
+            let passt = handHeute.map { hand in
+                letzterKurs.map { abs($0 - hand.vortagSchluss) <= hand.vortagSchluss * groessteAbweichungZurHand }
+                    ?? false
+            } ?? false
+            if !passt { letzterKurs = nil }
+        }
+        func rechne(_ kerzen: [Kerze]) -> Marktbild? {
+            Marktbild.berechne(symbol: wert.symbol, klasse: wert.klasse, handelstag: plan.handelstag,
+                               tageskerzen: kerzen, naeherung: kerzen.isEmpty ? nil : kurse.kerzenNaeherung,
+                               hand: handHeute, letzterKurs: letzterKurs,
+                               letzterKursUm: letzterKurs == nil ? nil : kurse.letzterKursUm,
+                               eroeffnung: plan.eroeffnung)
+        }
+        var bild = rechne(kerzen)
+        // `berechne` lässt unbrauchbare Kerzen weg; war das die des Vortags, wäre die letzte genommene zu alt.
+        if let bis = bild?.kerzenBis, !erlaubt.contains(bis) {
+            luecke = .kerzenVeraltet(bis: bis)
+            bild = rechne([])
+        }
         if bild == nil, luecke == nil { luecke = .keineNiveaus }
         return Ergebnis(wert: wert, plan: plan, bild: bild, luecke: luecke)
     }
 
-    /// Tageskerze der Kursquelle als Kerze des Rechenkerns; `nil` bei unlesbarem Tag.
-    static func kerze(_ k: Tageskerze) -> Kerze? {
+    /// Tageskerze der Kursquelle als Kerze des Rechenkerns; `nil` bei unlesbarem Tag. Abgeschlossen ist sie auch,
+    /// wenn seit ihrem Beginn ein Tag vergangen ist: Der Kursdienst setzt das Kennzeichen nur beim Laden, und er
+    /// lädt höchstens alle 20 Stunden neu (`Verlaufslader.zuErneuern`).
+    static func kerze(_ k: Tageskerze, jetzt: Date) -> Kerze? {
         guard let tag = Journaltag(k.handelstag) else { return nil }
+        let abgeschlossen = k.abgeschlossen || k.zeit.addingTimeInterval(86_400) <= jetzt
         return Kerze(tag: tag, open: k.eroeffnung, high: k.hoch, low: k.tief, close: k.schluss, volumen: k.volumen,
-                     laufend: !k.abgeschlossen)
+                     laufend: !abgeschlossen)
     }
 
     // MARK: Datei
@@ -241,11 +288,33 @@ enum Marktbildbau {
             .map { Ideentermin(zeit: $0.beginn, titel: einzeilig($0.titel)) }
     }
 
-    /// Währungen, deren Termine für die Werte zählen (wie die Kalender-Seite, `Terminkalender.waehrungen`); Krypto
-    /// zusätzlich US-Dollar, weil US-Daten auch Krypto bewegen (Einschätzung, nicht belegt).
+    /// Handelstage, deren Termine in die Datei gehören. Eine Krypto-Idee darf bis 24 Stunden nach der Annahme laufen
+    /// (`Ideenpruefung.spaetesterSchluss`), also zählt bei Krypto der Tag danach mit.
+    static func termintage(_ ergebnisse: [Ergebnis]) -> [Journaltag] {
+        ergebnisse.flatMap { e -> [Journaltag] in
+            guard let tag = e.plan?.handelstag else { return [] }
+            return e.wert.klasse == .krypto ? [tag, tag.um(tage: 1)] : [tag]
+        }
+    }
+
+    /// Währung der Börsen, deren Termine für Aktien und Indizes dort zählen (aus den Börsen der Börsenuhr).
+    static let boersenwaehrung = [
+        "xetra": "EUR", "xpar": "EUR", "nyse": "USD", "nasdaq": "USD", "lse": "GBP", "xswx": "CHF", "xtks": "JPY",
+        "xhkg": "HKD", "xtse": "CAD", "xasx": "AUD", "xshg": "CNY", "xkrx": "KRW", "xbom": "INR", "xses": "SGD",
+        "xtai": "TWD", "bvmf": "BRL"
+    ]
+
+    /// Währungen, deren Termine für die Werte zählen: aus dem Namen wie die Kalender-Seite
+    /// (`Terminkalender.waehrungen`), sonst aus der Börse („AAPL“ an der NYSE: USD). Krypto zusätzlich US-Dollar,
+    /// weil US-Daten auch Krypto bewegen (Einschätzung, nicht belegt).
     static func terminwaehrungen(_ werte: [Ideenwert]) -> Set<String> {
-        var menge = werte.reduce(into: Set<String>()) { $0.formUnion(Terminkalender.waehrungen(symbol: $1.symbol)) }
-        if werte.contains(where: { $0.klasse == .krypto }) { menge.insert("USD") }
+        var menge = Set<String>()
+        for wert in werte {
+            let ausName = Terminkalender.waehrungen(symbol: wert.symbol)
+            menge.formUnion(ausName)
+            if ausName.isEmpty, let id = wert.boerse, let waehrung = boersenwaehrung[id] { menge.insert(waehrung) }
+            if wert.klasse == .krypto { menge.insert("USD") }
+        }
         return menge
     }
 

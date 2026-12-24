@@ -46,6 +46,27 @@ struct HandelsideenMarktbildTests {
         #expect(Marktbildbau.pruefeName("DE\n40") == .zeilenumbruch)
         #expect(Marktbildbau.pruefeName("DE\u{7}40") == .zeilenumbruch)
         #expect(Marktbildbau.pruefeName("DE40|US500") == .senkrechterStrich)
+        #expect(Marktbildbau.pruefeName("DE40\u{2028}") == .zeilenumbruch)
+    }
+
+    @Test("Namen und Liste: Leerraum wie in der Erweiterung, ohne Doppel, höchstens acht")
+    func bereinigt() {
+        #expect(Marktbildbau.vereinheitlicht(" DE40 \u{00A0} Cash\u{2003}") == "DE40 Cash")
+        #expect(Marktbildbau.vorschlag("DE40  Cash").symbol == "DE40 Cash")
+        let roh = ["DE40", " DE40 ", "A|B", "US500", String(repeating: "X", count: 41)]
+            + (1...10).map { "W\($0)" }
+        let liste = Marktbildbau.bereinigt(roh.map { Ideenwert(symbol: $0, klasse: .sonstiges) })
+        #expect(liste.map(\.symbol) == ["DE40", "US500", "W1", "W2", "W3", "W4", "W5", "W6"])
+        #expect(Marktbildbau.einzeilig("A\r\nB\tC\u{2028}D") == "A B C D")
+    }
+
+    @Test("Vorschlag: Jede Börse der Index-Liste und der Terminwährungen gibt es in der Börsenuhr")
+    func boersenGibtEs() throws {
+        let ids = Set(try Boersenuhr.mitgelieferteBoersen().map(\.id))
+        for index in Marktbildbau.indizes { #expect(ids.contains(index.boerse), "\(index.boerse)") }
+        for id in Marktbildbau.boersenwaehrung.keys { #expect(ids.contains(id), "\(id)") }
+        #expect(Marktbildbau.vorschlag("SUI20").boerse == "xswx")
+        #expect(Marktbildbau.vorschlag("JP225").boerse == "xtks")
     }
 
     @Test("Vorschlag: Wertklasse und Börse aus dem Namen")
@@ -69,6 +90,9 @@ struct HandelsideenMarktbildTests {
         let liste = Marktbildbau.vorschlagsliste(trades: trades.map { (symbol: $0.0, zeit: $0.1) },
                                                  positionen: ["BTC/EUR", "US500"], merkliste: ["EURUSD"], jetzt: jetzt)
         #expect(liste == ["US500", "DE40", "BTC/EUR", "EURUSD"])
+        let lang = Marktbildbau.vorschlagsliste(trades: [], positionen: [String(repeating: "L", count: 41), "OK"],
+                                                merkliste: [], jetzt: jetzt)
+        #expect(lang == ["OK"])
         let viele = (1...12).map { (symbol: "W\($0)", zeit: tage(Double($0) / 10)) }
         let gekuerzt = Marktbildbau.vorschlagsliste(trades: viele, positionen: [], merkliste: [], jetzt: jetzt)
         #expect(gekuerzt == (1...8).map { "W\($0)" })
@@ -110,6 +134,27 @@ struct HandelsideenMarktbildTests {
         let btc = Ideenwert(symbol: "BTC/EUR", klasse: .krypto, boerse: nil)
         let krypto = try #require(Marktbildbau.tagesplan(btc, boerse: nil, jetzt: Self.um(2026, 12, 26, 23, 30)))
         #expect(krypto == .init(handelstag: Self.tag("2026-12-26"), vortag: Self.tag("2026-12-25"), eroeffnung: nil))
+    }
+
+    @Test("Börsen ohne Tagessitzungen zählen wie keine Börse; Hongkong eröffnet mit der ersten Sitzung")
+    func besondereBoersen() throws {
+        let jetzt = Self.um(2026, 12, 26, 10)
+        let euro = Ideenwert(symbol: "EURUSD", klasse: .devisen, boerse: "forex")
+        let forex = try Self.boerse("forex")
+        #expect(!Marktbildbau.taugt(forex, um: jetzt))
+        #expect(Marktbildbau.tagesplan(euro, boerse: forex, jetzt: jetzt)
+            == Marktbildbau.tagesplan(euro, boerse: nil, jetzt: jetzt))
+        let rundUm = try Self.boerse("krypto")
+        let index = Ideenwert(symbol: "DE40", klasse: .index, boerse: "krypto")
+        #expect(!Marktbildbau.taugt(rundUm, um: jetzt))
+        #expect(Marktbildbau.tagesplan(index, boerse: rundUm, jetzt: jetzt)
+            == Marktbildbau.tagesplan(index, boerse: nil, jetzt: jetzt))
+        let xhkg = try Self.boerse("xhkg")
+        #expect(Marktbildbau.taugt(xhkg, um: jetzt))
+        let hk = Ideenwert(symbol: "HK50", klasse: .index, boerse: "xhkg")
+        let plan = try #require(Marktbildbau.tagesplan(hk, boerse: xhkg, jetzt: Self.um(2026, 12, 30, 1)))
+        #expect(plan.handelstag == Self.tag("2026-12-30"))
+        #expect(plan.eroeffnung == Self.um(2026, 12, 30, 2, 30)) // 09:30 Hongkong, nicht 13:00
     }
 
     // MARK: Marktbild je Wert
@@ -170,6 +215,28 @@ struct HandelsideenMarktbildTests {
         #expect(mit.luecke == .kerzenVeraltet(bis: Self.tag("2026-12-22")))
     }
 
+    @Test("Kerzen: eine Tageskerze ist nach einem Tag abgeschlossen; eine unbrauchbare Vortageskerze macht alt")
+    func kerzenAlter() throws {
+        let xetra = try Self.boerse("xetra")
+        let wert = Ideenwert(symbol: "DE40", klasse: .index, boerse: "xetra")
+        let jetzt = Self.um(2026, 12, 28, 8)
+        var kerzen = Self.kerzen(["2026-12-22", "2026-12-23"])
+        kerzen[1].abgeschlossen = false // beim Laden am 23. noch laufend, seitdem nicht neu geladen
+        let e = Marktbildbau.ergebnis(wert, boerse: xetra, kurse: Ideenkurse(kerzen: kerzen), hand: nil, jetzt: jetzt)
+        let bild = try #require(e.bild)
+        #expect(e.luecke == nil)
+        #expect(bild.kerzenBis == Self.tag("2026-12-23"))
+        // Fünf Tage alt nimmt die Erweiterung an (Xetra über Weihnachten).
+        let datei = Marktbildbau.datei([e], termine: [], eingeschaltet: true, jetzt: jetzt)
+        #expect(try Marktbilddatei.lies(datei.daten()).sicht(jetzt: jetzt).brauchbar.map(\.symbol) == ["DE40"])
+        kerzen[1].abgeschlossen = true
+        kerzen[1].tief = 0
+        let kaputt = Marktbildbau.ergebnis(wert, boerse: xetra, kurse: Ideenkurse(kerzen: kerzen), hand: nil,
+                                           jetzt: jetzt)
+        #expect(kaputt.bild == nil)
+        #expect(kaputt.luecke == .kerzenVeraltet(bis: Self.tag("2026-12-22")))
+    }
+
     @Test("Handeingabe gilt nur für ihren Handelstag; ohne Niveaus kein Marktbild")
     func handNurFuerIhrenTag() {
         let wert = Ideenwert(symbol: "DE40", klasse: .index, boerse: nil)
@@ -214,6 +281,12 @@ struct HandelsideenMarktbildTests {
         #expect(ohneKurs.quelle == .kerzen)
         #expect(ohneKurs.letzterKurs == nil)
         #expect(ohneKurs.letzterKursUm == nil)
+        // Näherungskurs in anderem Maßstab (ETF statt Index): zählt auch neben der Handeingabe nicht.
+        let zehntel = Ideenkurse(letzterKurs: 101, letzterKursUm: jetzt, kursNaeherung: "SPY")
+        let massstab = try #require(Marktbildbau.ergebnis(wert, boerse: nil, kurse: zehntel, hand: hand,
+                                                          jetzt: jetzt).bild)
+        #expect(massstab.letzterKurs == nil)
+        #expect(massstab.letzterKursUm == nil)
     }
 
     // MARK: Termine und Datei
@@ -241,6 +314,20 @@ struct HandelsideenMarktbildTests {
         let alleWaehrungen = Marktbildbau.termine(alle, handelstage: tage, waehrungen: [])
         #expect(alleWaehrungen.map(\.titel) == ["Termin", "US-Inflation Dezember"])
         #expect(Marktbildbau.termine(alle, handelstage: [], waehrungen: []).isEmpty)
+    }
+
+    @Test("Termine: Krypto bis zum Ende des Folgetags; Währungen aus Name, Börse und Krypto")
+    func terminwaehrungenUndTage() {
+        let jetzt = Self.um(2026, 12, 29, 8)
+        let btc = Ideenwert(symbol: "BTC/EUR", klasse: .krypto, boerse: nil)
+        let dax = Ideenwert(symbol: "DE40", klasse: .index, boerse: nil)
+        let e = [btc, dax].map { Marktbildbau.ergebnis($0, boerse: nil, kurse: Ideenkurse(), hand: nil, jetzt: jetzt) }
+        #expect(Marktbildbau.termintage(e) == [Self.tag("2026-12-29"), Self.tag("2026-12-30"), Self.tag("2026-12-29")])
+        #expect(Marktbildbau.termintage([e[1]]) == [Self.tag("2026-12-29")])
+        #expect(Marktbildbau.terminwaehrungen([btc]) == ["EUR", "USD"])
+        #expect(Marktbildbau.terminwaehrungen([dax]) == ["EUR"])
+        #expect(Marktbildbau.terminwaehrungen([Ideenwert(symbol: "AAPL", klasse: .aktie, boerse: "nyse")]) == ["USD"])
+        #expect(Marktbildbau.terminwaehrungen([Ideenwert(symbol: "XYZ", klasse: .sonstiges)]).isEmpty)
     }
 
     @Test("Datei: Die Erweiterung nimmt die Marktbilder der App an; ausgeschaltet stehen keine Werte darin")

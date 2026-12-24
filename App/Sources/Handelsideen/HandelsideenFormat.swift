@@ -10,8 +10,8 @@ enum HandelsideenFormat {
         + "auf und folge dem Rezept am Ende der Werkzeugantwort."
 
     static func tag(_ tag: Journaltag) -> String {
-        // Mittag in deutscher Zeit, damit der Tag in jeder Zeitzone derselbe bleibt.
-        Format.datum(tag.beginn(in: Marktbildbau.zone).addingTimeInterval(12 * 3600))
+        // Mittag dieses Tages in der Zeitzone des Macs, in der `Format.datum` zeigt; so bleibt es derselbe Tag.
+        Format.datum(tag.beginn(in: .current).addingTimeInterval(12 * 3600))
     }
 
     static func klasse(_ k: Wertklasse) -> String {
@@ -27,7 +27,9 @@ enum HandelsideenFormat {
 
     static func quelle(_ bild: Marktbild) -> String {
         switch bild.quelle {
-        case .hand: return String(localized: "Niveaus von Hand")
+        case .hand:
+            guard let herkunft = bild.naeherung else { return String(localized: "Niveaus von Hand") }
+            return String(localized: "Niveaus von Hand, Spanne und Schnitte als Näherung: \(herkunft)")
         case .kerzen: return String(localized: "Aus Tageskerzen")
         case .naeherung:
             let herkunft = bild.naeherung ?? String(localized: "anderer Wert")

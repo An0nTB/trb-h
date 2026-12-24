@@ -18,13 +18,18 @@ struct HandelsideenView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Abstand.kachelAbstand) {
                 Kopfzeile("Handelsideen", untertitel: untertitel) {
-                    if dienst.eingeschaltet { analyseKnopf }
+                    if dienst.eingeschaltet && Self.amMac { analyseKnopf }
                 }
                 HandelsideenHinweis()
-                if let meldung {
+                if !Self.amMac {
+                    Platzhalter(titel: "Handelsideen gibt es vorerst nur am Mac", symbol: Bereich.handelsideen.symbol,
+                                text: "Claude liest das Marktbild über die Erweiterung in Claude Desktop, und die gibt es nur am Mac.")
+                } else if let meldung {
                     Text(verbatim: meldung).font(.callout).foregroundStyle(thema.textSchwach)
                 }
-                if dienst.eingeschaltet {
+                if !Self.amMac {
+                    EmptyView()
+                } else if dienst.eingeschaltet {
                     eingeschaltet
                 } else {
                     Platzhalter(titel: "Handelsideen sind ausgeschaltet", symbol: Bereich.handelsideen.symbol,
@@ -42,6 +47,16 @@ struct HandelsideenView: View {
             HandniveausBlatt(wert: wert, plan: dienst.ergebnisse.first { $0.wert.symbol == wert.symbol }?.plan)
         }
     }
+
+    /// Am iPhone und iPad gibt es weder Export-Ordner noch Erweiterung (H3 nur am Mac). Als Wert und nicht als
+    /// `#if`, damit die Texte im macOS-Bau stehen und der Textkatalog sie kennt.
+    static let amMac: Bool = {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }()
 
     private var untertitel: String? {
         let tage = Set(dienst.ergebnisse.compactMap { $0.plan?.handelstag })
@@ -96,7 +111,11 @@ struct HandelsideenView: View {
         }
     }
 
-    private var boersen: [Boerse] { modell.boersen.verfuegbar?.boersen ?? [] }
+    /// Nur Börsen mit Handelstagen; Krypto rund um die Uhr und Forex als Wochensitzung zählen wie „ohne Börse“.
+    private var boersen: [Boerse] {
+        let jetzt = Date()
+        return (modell.boersen.verfuegbar?.boersen ?? []).filter { Marktbildbau.taugt($0, um: jetzt) }
+    }
 
     private var vorschlag: [String] {
         Marktbildbau.vorschlagsliste(
