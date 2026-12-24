@@ -165,9 +165,21 @@ struct TradeEntwurf: Equatable {
         return abstand * trade.groesse
     }
 
-    /// Ergebnis in R mit eigenem Risiko, sonst mit dem Standard-Risiko aus Setup oder Konto (Nr. 64, „angenommen“).
+    /// Plan des Trades, der mit ihm gespeichert wird (`risikoEinstieg`), wenn kein Stop gilt: Dann rechnet das
+    /// Journal R mit diesem Plan, vor dem Standard-Risiko von Setup und Konto (Nr. 64). `nil` mit eigenem Risiko
+    /// aus dem Stop und ohne Plan.
+    var planRisiko: Decimal? {
+        guard eigenesRisiko == nil, let plan = risikoEinstieg.map({ abs($0) }), plan > 0 else { return nil }
+        return plan
+    }
+
+    /// Ergebnis in R mit eigenem Risiko, sonst mit dem Plan des Trades (`planRisiko`), sonst mit dem Standard-Risiko
+    /// aus Setup oder Konto (Nr. 64, „angenommen“): dieselbe Reihenfolge wie im Journal nach dem Speichern. Vorher
+    /// fehlte der Plan. Stand am Trade ein Risiko von 20 und wurde der Stop-Kurs beim Bearbeiten geleert, zeigte die
+    /// Vorschau 2 R nach dem Standard der Karte (50), gespeichert wurden 5 R nach dem Plan (vierte ChatGPT-Prüfung
+    /// 24.12.2026, E15).
     func rWert(standardRisiko: Decimal?) -> Decimal? {
-        guard let netto, let risiko = eigenesRisiko ?? standardRisiko, risiko > 0 else { return nil }
+        guard let netto, let risiko = eigenesRisiko ?? planRisiko ?? standardRisiko, risiko > 0 else { return nil }
         return netto / risiko
     }
 

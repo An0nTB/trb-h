@@ -57,7 +57,8 @@ public struct Zeitraumbericht: Sendable {
     ///   - kontowaehrung: alle Summen lauten darauf; Trades in anderer Währung rechnet `kurse` um
     ///     (`Waehrungsangleich`), ohne Kurs fehlen sie und zählen in `ohneKurs`.
     ///   - setups, playbook, offene, jetzt: wie bei `Regelpruefung.pruefe`, damit der Bericht Setup-Grenzen,
-    ///     Haltedauer und offene Positionen prüft wie die App (Codex-Review 17.10.2026).
+    ///     Haltedauer und offene Positionen prüft wie die App (Codex-Review 17.10.2026). Aus `setups` (alle
+    ///     Journaleinträge des Kontos) und `playbook` kommen auch die Namen, unter denen `verpasste` je Setup zählt.
     ///   - waehrungOhneAngabe: Währung der Trades ohne eigene Angabe, wenn es nicht `kontowaehrung` ist: Zeigt die
     ///     Erweiterung nur eine fremde Währung, lautet der Bericht auf sie, und die Trades ohne Angabe im Umfeld
     ///     stehen weiter in der Währung des Kontos. „Verbilligen“ vergleicht Kurse nur in einer Währung (E11).
@@ -112,7 +113,9 @@ public struct Zeitraumbericht: Sendable {
         steuerBisEnde = Steuerorientierung.toepfe(trades.filter { zeitraum.bisEndeGeschlossen($0, kalender: kalender) },
                                                   kontowaehrung: kontowaehrung, jahr: jahr, kurse: kurse)
         planwirkung = Planwirkung(trades: imZeitraum, notizen: notizen, zeitzone: zeitzone)
-        verpasste = VerpassteAuswertung(verpasst.filter { zeitraum.enthaelt($0.zeit) })
+        // Verpasste Trades heißen je Setup wie das Konto: nach der Karte, sonst nach dem Journal (E18).
+        let setupnamen = Setupnamen(journal: setups.values, karten: playbook.map(\.name))
+        verpasste = VerpassteAuswertung(verpasst.filter { zeitraum.enthaelt($0.zeit) }, namen: setupnamen)
         beste = auswertung.beste(topAnzahl)
         schlechteste = auswertung.schlechteste(topAnzahl)
         let original = Dictionary(trades.map { ($0.id, $0.waehrung(kontowaehrung: kontowaehrung)) },

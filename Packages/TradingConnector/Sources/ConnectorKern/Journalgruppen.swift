@@ -28,6 +28,17 @@ public enum Journalgruppe: String, Sendable, CaseIterable {
     }
 
     static let ohneAngabe = "ohne Angabe"
+
+    /// Name der Gruppe in der Antwort: „ohne Angabe“ für die Trades ohne Angabe. Eine Angabe, die selbst so heißt
+    /// (auch groß geschrieben oder schon in Anführungszeichen), steht in Anführungszeichen: So tragen zwei Gruppen
+    /// nie denselben Namen. Vorher standen ein Setup „ohne Angabe“ und die Trades ohne Setup als zwei Zeilen mit
+    /// einem Namen da (vierte ChatGPT-Prüfung 24.12.2026, E16).
+    static func gruppenname(_ schluessel: String?) -> String {
+        guard let schluessel else { return ohneAngabe }
+        var kern = Substring(schluessel)
+        while kern.hasPrefix("„"), kern.hasSuffix("“") { kern = kern.dropFirst().dropLast() }
+        return Setup.schluessel(String(kern)) == ohneAngabe.lowercased() ? "„\(schluessel)“" : schluessel
+    }
 }
 
 /// Was `hole_aufschluesselung` als `dimension` annimmt: Merkmale des Rechenkerns oder des Journals.
@@ -64,7 +75,7 @@ extension Anfrage {
         Setupnamen(journal: konto.journal.values.compactMap(\.setup), karten: (export.playbook ?? []).map(\.name))
     }
 
-    /// Kennzahlen je Gruppe; „ohne Angabe“ zuletzt, sonst alphabetisch.
+    /// Kennzahlen je Gruppe; „ohne Angabe“ zuletzt, sonst alphabetisch. Namen nach `Journalgruppe.gruppenname`.
     func gruppen(_ trades: [Trade], nach gruppe: Journalgruppe) -> [(name: String, kennzahlen: Kennzahlen)] {
         let setups = setupnamen
         return Dictionary(grouping: trades) { gruppe.schluessel(journal($0), setups: setups) }
@@ -75,7 +86,7 @@ extension Anfrage {
                 case (nil, _): return false
                 }
             }
-            .map { (name: $0.key ?? Journalgruppe.ohneAngabe, kennzahlen: Kennzahlen(trades: $0.value)) }
+            .map { (name: Journalgruppe.gruppenname($0.key), kennzahlen: Kennzahlen(trades: $0.value)) }
     }
 
     /// Wie viele Trades eine Angabe haben: (Setup, Regeltreue, Zustand, Grund).

@@ -168,7 +168,12 @@ final class TagModell {
         return Planwirkung(trades: trades, notizen: notizen, zeitzone: zeitzone)
     }
 
-    var verpassteAuswertung: VerpassteAuswertung { VerpassteAuswertung(verpasstImMonat) }
+    /// Verpasste Trades im Monat des gewählten Tages. `namen` sind die Setup-Namen des gewählten Kontos
+    /// (`AppModell.setupnamen`): Ein Setup heißt hier wie in der Auswertung und in jedem Monat gleich. Vorher nahm
+    /// die Karte die Schreibweise der verpassten Trades des Monats (vierte ChatGPT-Prüfung 24.12.2026, E18).
+    func verpassteAuswertung(namen: Setupnamen) -> VerpassteAuswertung {
+        VerpassteAuswertung(verpasstImMonat, namen: namen)
+    }
 }
 
 extension VerpassterTrade.Grund {
