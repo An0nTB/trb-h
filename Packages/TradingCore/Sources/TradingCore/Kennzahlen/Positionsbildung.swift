@@ -220,23 +220,30 @@ public enum Positionsbildung {
             // Kleine Gutschrift auf den Rest: Die Position bleibt zu. Die Gutschrift gehört zum Rest und trägt seine
             // Kaufzeit; sonst wäre sie beim Verkauf des Rests nachträglich ein Einstieg in die geschlossene Position.
             reste = kaeufe.count + 1
-            kauf.zeit = letzter.zeit
-            kauf.nurDatum = letzter.nurDatum
+            kauf = alsKauf(kauf, wie: letzter)
         } else if phase?.zu == true {
             // Der Kauf hebt den Bestand wieder über die Schwelle: Hier beginnt eine neue Position. Der Rest bleibt
             // Rest und trägt ab jetzt die Zeit dieses Kaufs; sein Einstand bleibt. Sonst trüge der Verkauf, der ihn
             // aufbraucht, die Kaufzeit der alten Position und zählte als Teil von ihr.
             phase = neu
-            kaeufe = kaeufe.map { alt in
-                var rest = alt
-                rest.zeit = a.zeit
-                rest.nurDatum = a.nurDatum
-                return rest
-            }
+            kaeufe = kaeufe.map { alsKauf($0, wie: a) }
         }
         kaeufe.append(kauf)
         let bisher = phase?.groesster ?? 0
         phase?.groesster = max(bisher, kaeufe.map(\.menge).reduce(0, +))
+    }
+
+    /// `a` als Teil des Kaufs `b`: mit dessen Zeit und Genauigkeit und mit dessen Art (Sparplan, Gutschrift). Stück
+    /// und Einstand bleiben. Ein Rest, den eine Sparplan-Ausführung über die Schwelle hebt, ist so kein Einstieg an
+    /// ihrem Tag, und eine kleine Gutschrift auf den Rest eines gewöhnlichen Kaufs bleibt Teil dieses Kaufs (Doc 02
+    /// Nr. 88).
+    private static func alsKauf(_ a: Ausfuehrung, wie b: Ausfuehrung) -> Ausfuehrung {
+        var teil = a
+        teil.zeit = b.zeit
+        teil.nurDatum = b.nurDatum
+        teil.sparplan = b.sparplan
+        teil.ertrag = b.ertrag
+        return teil
     }
 
     /// Bleibt der Bestand einer unter der Restschwelle geschlossenen Position mit dem Kauf `a` ein Rest? Bewertet
@@ -304,28 +311,34 @@ public enum Positionsbildung {
         // Nur wenn die Position vor dem ersten Kauf dieses Verkaufs begann (Nachkauf, späterer Teilverkauf).
         if let phase, phase.beginn != trade.openTime { trade.positionsbeginn = phase.beginn }
         // Je Kauf (Zeit und Genauigkeit) die Stückzahl und der Einstand je Stück, den der Verkauf daraus nahm. Ein
-        // Kauf nur mit Datum und einer mit Uhrzeit zur selben Zeit bleiben zwei Käufe.
+        // Kauf nur mit Datum und einer mit Uhrzeit zur selben Zeit bleiben zwei Käufe, ebenso eine
+        // Sparplan-Ausführung oder Gutschrift neben einem gewöhnlichen Kauf: Nur der gewöhnliche ist ein Einstieg.
         var jeKauf: [Kaufstelle: (menge: Decimal, einstand: Decimal)] = [:]
         for teil in anteile {
-            let stelle = Kaufstelle(zeit: teil.zeit, nurDatum: teil.nurDatum)
+            let stelle = Kaufstelle(zeit: teil.zeit, nurDatum: teil.nurDatum, automatisch: teil.automatisch)
             let bisher = jeKauf[stelle] ?? (menge: 0, einstand: 0)
             jeKauf[stelle] = (menge: bisher.menge + teil.menge, einstand: bisher.einstand - teil.betrag)
         }
-        let nachZeit = jeKauf.sorted { ($0.key.zeit, $0.key.nurDatum ? 0 : 1) < ($1.key.zeit, $1.key.nurDatum ? 0 : 1) }
+        let nachZeit = jeKauf.sorted { ($0.key.zeit, $0.key.stufe) < ($1.key.zeit, $1.key.stufe) }
         trade.lose = nachZeit.map { stelle, kauf in
             // Die Genauigkeit steht nur dabei, wo die Regel ohne Angabe (`Trade.ohneUhrzeit`) nicht stimmt.
             let nachRegel = Trade.ohneUhrzeit(stelle.zeit, imTrade: trade.nurDatum)
             return Einstiegslos(zeit: stelle.zeit, menge: kauf.menge,
                                 preis: kauf.menge > 0 ? kauf.einstand / kauf.menge : nil,
-                                nurDatum: stelle.nurDatum == nachRegel ? nil : stelle.nurDatum)
+                                nurDatum: stelle.nurDatum == nachRegel ? nil : stelle.nurDatum,
+                                automatisch: stelle.automatisch ? true : nil)
         }
         return trade
     }
 
-    /// Ein Kauf hinter einem Trade: seine Zeit und ob sie nur ein Datum ist.
+    /// Ein Kauf hinter einem Trade: seine Zeit, ob sie nur ein Datum ist und ob er ohne eigene Entscheidung kam
+    /// (`Ausfuehrung.automatisch`).
     private struct Kaufstelle: Hashable {
         var zeit: Date
         var nurDatum: Bool
+        var automatisch: Bool
+
+        var stufe: Int { Einstiegslos.stufe(nurDatum: nurDatum, automatisch: automatisch) }
     }
 }
 

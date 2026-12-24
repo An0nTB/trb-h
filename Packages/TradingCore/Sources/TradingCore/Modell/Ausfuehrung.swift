@@ -25,13 +25,19 @@ public struct Ausfuehrung: Sendable, Equatable {
     public var steuer: Decimal
     public var waehrung: String
     public var sparplan: Bool
+    /// Gutschrift ohne eigene Order: Staking, Belohnung, Ertrag in Stücken. Der Importer bucht sie als Kauf zum
+    /// Marktwert und stellt eine Geldbewegung gleicher Höhe daneben (`Kontobewegungen.ertragskennung`). Das
+    /// Merkmal wird nicht gespeichert: Beim Laden erkennt der Speicher den Ertrag an dieser Geldbewegung
+    /// (`Kontobewegungen.kennzeichneErtraege`), auch bei Daten aus einer älteren App.
+    public var ertrag: Bool
     public var produktart: Produktart
     /// Zelltexte der Originalzeile (Regel 9: Rohzeile aufbewahren).
     public var rohzeile: [String]
 
     public init(id: String, zeit: Date, nurDatum: Bool = false, kennung: String, name: String, seite: Side,
                 menge: Decimal, preis: Decimal, betrag: Decimal, gebuehr: Decimal = 0, steuer: Decimal = 0,
-                waehrung: String, sparplan: Bool = false, produktart: Produktart = .unbekannt, rohzeile: [String] = []) {
+                waehrung: String, sparplan: Bool = false, ertrag: Bool = false, produktart: Produktart = .unbekannt,
+                rohzeile: [String] = []) {
         self.id = id
         self.zeit = zeit
         self.nurDatum = nurDatum
@@ -45,7 +51,14 @@ public struct Ausfuehrung: Sendable, Equatable {
         self.steuer = steuer
         self.waehrung = waehrung
         self.sparplan = sparplan
+        self.ertrag = ertrag
         self.produktart = produktart
         self.rohzeile = rohzeile
     }
+
+    /// Kauf ohne eigene Entscheidung am Tag der Buchung: Sparplan-Ausführung oder Gutschrift. Er ist kein Einstieg:
+    /// Er zählt nicht bei „Trades je Tag“ und der Setup-Grenze, wird an keiner Grenze geprüft und zählt nicht beim
+    /// Fehlermuster „Überhandeln“. Im Bestand und unter den offenen Positionen bleibt er (Tim 23.12.2026, Doc 02
+    /// Nr. 88).
+    public var automatisch: Bool { sparplan || ertrag }
 }

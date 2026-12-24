@@ -80,7 +80,7 @@ extension Trade: Codable {
 /// Stückzahl und Einstand je Stück als Text wie die Beträge des Trades.
 extension Einstiegslos: Codable {
     private enum CodingKeys: String, CodingKey {
-        case zeit, menge, preis, nurDatum
+        case zeit, menge, preis, nurDatum, automatisch
     }
 
     public init(from decoder: any Decoder) throws {
@@ -88,9 +88,11 @@ extension Einstiegslos: Codable {
         // Der Einstand fehlt in Dateien vor 0.36.0; unlesbar kostet er nur das Feld, nicht den Kauf.
         // Die Genauigkeit je Kauf steht nur dabei, wo die Regel ohne Angabe nicht stimmt (`Trade.ohneUhrzeit`,
         // ab 0.40.0).
+        // Ab 0.43.0, nur wenn wahr: Sparplan-Ausführung oder Gutschrift, kein Einstieg (Doc 02 Nr. 88).
         self.init(zeit: try c.decode(Date.self, forKey: .zeit), menge: try c.betrag(.menge),
                   preis: try? c.optionalerBetrag(.preis),
-                  nurDatum: try? c.decodeIfPresent(Bool.self, forKey: .nurDatum))
+                  nurDatum: try? c.decodeIfPresent(Bool.self, forKey: .nurDatum),
+                  automatisch: (try? c.decodeIfPresent(Bool.self, forKey: .automatisch)) == true ? true : nil)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -99,6 +101,7 @@ extension Einstiegslos: Codable {
         try c.encode(menge.description, forKey: .menge)
         try c.encodeIfPresent(preis?.description, forKey: .preis)
         try c.encodeIfPresent(nurDatum, forKey: .nurDatum)
+        if automatisch == true { try c.encode(true, forKey: .automatisch) }
     }
 }
 

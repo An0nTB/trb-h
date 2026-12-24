@@ -190,14 +190,18 @@ extension Fehlermuster {
     /// Die Regel mit den Standardschwellen.
     var regeltext: String {
         switch self {
-        case .revancheTrade: "eröffnet bis 15 Minuten nach einem Verlust, mit mehr Lots als üblich"
+        case .revancheTrade:
+            "eröffnet bis 15 Minuten nach einem Verlust, mit mehr Lots als üblich (nicht durch Sparplan oder Gutschrift)"
         case .ueberhandeln:
             "Einstiege eines Tages über dem üblichen Maß (Median der Einstiege je Tag plus 2; ein Nachkauf zählt "
-                + "als eigener Einstieg), geprüft erst ab \(Fehlermuster.Schwellen().ueberhandelnMindestTage) Tagen mit Trades"
+                + "als eigener Einstieg, Sparplan-Ausführungen und Gutschriften zählen nicht), geprüft erst ab "
+                + "\(Fehlermuster.Schwellen().ueberhandelnMindestTage) Tagen mit Trades"
         case .stopNichtEingehalten: "Verlust größer als 1,2 R, nur Trades mit R aus dem Stop"
         case .gewinneZuFrueh: "Gewinner, die weniger als die Hälfte des Wegs zum Ziel mitgenommen haben"
         case .verliererLaufenLassen: "Verlierer im Schnitt mehr als 1,5-mal so lange gehalten wie Gewinner"
-        case .verbilligen: "Nachkauf in gleicher Richtung zu schlechterem Kurs, während die erste Position offen ist"
+        case .verbilligen:
+            "Nachkauf in gleicher Richtung zu schlechterem Kurs, während die erste Position offen ist (nicht durch "
+                + "Sparplan oder Gutschrift)"
         case .ohneStop: "Trade ohne Stop-Loss"
         case .schwankendeGroesse: "Risiko je Trade stark gestreut (Variationskoeffizient über 0,5)"
         case .groesseNachGewinnserie: "nach zwei Gewinnen in Folge mehr als 1,5-mal das übliche Risiko"

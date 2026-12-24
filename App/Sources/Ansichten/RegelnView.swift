@@ -122,7 +122,13 @@ struct RegelAmpelKarte: View {
                                            trades: modell.trades(eroeffnetAm: stand.tag), waehrung: waehrung,
                                            bezug: modell.ampelbezug(stand))
             let betroffen = Set(amTag.map(\.trade)).count
-            return (String(localized: "Handelstag \(Format.datum(stand.tag)): \(stand.trades) Trades, \(Format.geld(stand.netto, waehrung)) netto, \(betroffen) mit Verstoß."), lampen)
+            var kopf = String(localized: "Handelstag \(Format.datum(stand.tag)): \(stand.trades) Trades, \(Format.geld(stand.netto, waehrung)) netto, \(betroffen) mit Verstoß.")
+            // Sparplan-Ausführungen und Gutschriften des Tages sind keine Einstiege (Doc 02 Nr. 88): Der Kopf sagt,
+            // wie viele Käufe deshalb in der Zahl davor fehlen.
+            if stand.ohneEinstieg > 0 {
+                kopf += " " + String(localized: "Nicht als Einstieg gezählt: \(stand.ohneEinstieg) aus Sparplan oder Gutschrift.")
+            }
+            return (kopf, lampen)
         }
         let bezug = modell.offenerAmpelbezug
         guard !bezug.offene.isEmpty else { return nil }

@@ -22,10 +22,15 @@ public struct OffenerTrade: Sendable, Equatable, Codable {
     /// Er steht auch den schon verkauften Stücken ohne eigenes Risiko zu (ChatGPT-Prüfung 23.12.2026, D6). Fehlt in
     /// Exporten vor 0.40.0 und ohne Plan.
     public var plan: Decimal?
+    /// Offener Kauf ohne eigene Entscheidung: Sparplan-Ausführung oder Gutschrift (`Ausfuehrung.automatisch`). Er
+    /// ist kein Einstieg: keine Nummer bei „Trades je Tag“, keine Prüfung an einer Grenze. Als offene Position und
+    /// beim offenen Risiko zählt er weiter (Tim 23.12.2026, Doc 02 Nr. 88). `nil` heißt nein; fehlt in Exporten vor
+    /// 0.43.0.
+    public var automatisch: Bool?
 
     public init(id: String, openTime: Date, nurDatum: Bool = false, risiko: Decimal? = nil,
                 positionsschluessel: String? = nil, menge: Decimal? = nil, risikoAngenommen: Bool? = nil,
-                plan: Decimal? = nil) {
+                plan: Decimal? = nil, automatisch: Bool? = nil) {
         self.id = id
         self.openTime = openTime
         self.nurDatum = nurDatum
@@ -34,6 +39,7 @@ public struct OffenerTrade: Sendable, Equatable, Codable {
         self.menge = menge
         self.risikoAngenommen = risikoAngenommen
         self.plan = plan
+        self.automatisch = automatisch
     }
 
     /// Position dieses Eintrags für Zählungen: `positionsschluessel`, ohne ihn der Eintrag selbst.
@@ -71,7 +77,7 @@ public struct OffenerTrade: Sendable, Equatable, Codable {
             OffenerTrade(id: k.kauf.id, openTime: k.kauf.zeit, nurDatum: k.kauf.nurDatum, risiko: geplant(k.kauf.id),
                          positionsschluessel: Trade.positionsschluessel(symbol: k.symbol, side: .buy,
                                                                         openTime: k.positionsbeginn),
-                         menge: k.kauf.menge, risikoAngenommen: true)
+                         menge: k.kauf.menge, risikoAngenommen: true, automatisch: k.kauf.automatisch ? true : nil)
         }
         let vonHand = hand.map { h in
             let ausStop = stopRisiko(h.trade)
@@ -128,7 +134,8 @@ extension Regelpruefung {
     /// Monatsverlust (E3): Ein Einstieg verstößt, wenn der realisierte Nettoverlust im selben Kalendermonat die
     /// Grenze vorher schon erreicht hatte. Gezählt wird wie beim Tagesverlust nur, was sicher vorher geschlossen
     /// war; der Monat zählt nach dem Schlusstag. Einmal erreicht, gilt die Grenze bis Monatsende, auch wenn ein
-    /// späterer Gewinn den Saldo wieder hebt (`tiefststand`). Offene Positionen und Nachkäufe sind Einstiege.
+    /// späterer Gewinn den Saldo wieder hebt (`tiefststand`). Offene Positionen und Nachkäufe sind Einstiege,
+    /// Sparplan-Ausführungen und Gutschriften nicht (`Einstieg.automatisch`).
     static func monatsverstoesse(_ einstiege: [Einstieg], trades: [Trade], regeln: Handelsregeln, kalender: Calendar,
                                  ohneBetrag: Set<String>, stand: (Date) -> Decimal?) -> [Regelverstoss] {
         guard regeln.maxMonatsverlust != nil || regeln.maxMonatsverlustProzent != nil else { return [] }
@@ -137,7 +144,7 @@ extension Regelpruefung {
             .sorted { ($0.closeTime, $0.id) < ($1.closeTime, $1.id) }
         let geschlossenJeMonat = Dictionary(grouping: nachSchluss) { monat($0.schlusstag(kalender)) }
         var verstoesse: [Regelverstoss] = []
-        for e in einstiege {
+        for e in einstiege where !e.automatisch {
             let tag = e.tag(kalender)
             let beginn = monat(tag)
             guard let max = Handelsregeln.grenze(betrag: regeln.maxMonatsverlust,
@@ -262,6 +269,9 @@ extension Regelpruefung {
     /// Teile, hinter denen der Kauf steht: der Verkauf dieser Stücke und ihr offener Rest, nicht ein Teil, der vor
     /// dem Nachkauf schon verkauft war. Der Tag des Verstoßes ist der Tag des Kaufs im Kalender des Nutzers; eine
     /// Buchung nur mit Datum zählt ab dem Beginn ihres Buchungstags (`Regelposition`, D9).
+    /// Eine Sparplan-Ausführung oder Gutschrift ist kein Einstieg und wird an keiner der beiden Grenzen geprüft,
+    /// weder als Eröffnung noch als Nachkauf. Ihre Position zählt aber als offen und mit ihrem Risiko, wenn ein
+    /// gewöhnlicher Einstieg geprüft wird (Tim 23.12.2026, Doc 02 Nr. 88).
     static func offenVerstoesse(_ nachEroeffnung: [Trade], offene: [OffenerTrade], regeln: Handelsregeln,
                                 kalender: Calendar, ohneBetrag: Set<String>,
                                 stand: (Date) -> Decimal?) -> [Regelverstoss] {
@@ -281,17 +291,18 @@ extension Regelpruefung {
             let offenDabei = positionen[..<n].filter { $0.offen(nach: p.openTime) }
             let tag = kalender.startOfDay(for: p.openTime)
             var treffer: [(art: Regelverstoss.Art, tag: Date, kauf: Date)] = []
-            if let max = regeln.maxOffenePositionen, offenDabei.count >= max {
+            let eroeffnet = !p.automatisch(bei: p.openTime)
+            if eroeffnet, let max = regeln.maxOffenePositionen, offenDabei.count >= max {
                 treffer.append((.offenePositionen, tag, p.openTime))
             }
-            if let max = risikogrenze(tag) {
+            if eroeffnet, let max = risikogrenze(tag) {
                 let andere = offenDabei.map { $0.risiko(bei: p.openTime) }
                 if andere.reduce(p.risiko(bei: p.openTime, eigene: true), +) > max {
                     treffer.append((.offenesRisiko, tag, p.openTime))
                 }
             }
             // Nachkäufe: Die Position ist größer geworden; daneben zählt alles, was dann offen ist.
-            for zeit in p.nachkaeufe {
+            for zeit in p.nachkaeufe where !p.automatisch(bei: zeit) {
                 let nachkauftag = kalender.startOfDay(for: zeit)
                 if let max = regeln.maxOffenePositionen {
                     let schonOffen = positionen.enumerated().filter {

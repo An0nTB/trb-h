@@ -38,8 +38,9 @@ extension Journal {
                 }
                 return trade
             }
-            let ausfuehrungen = try AusfuehrungZeile.filter(Column("kontoId") == kontoId)
-                .order(Column("zeit"), Column("vorgangId")).fetchAll(db).map { try $0.modell() }
+            // Mit dem Merkmal „Ertrag“ wie bei den offenen Käufen: Eine Gutschrift bleibt auch hinter dem
+            // geschlossenen Trade ein Kauf ohne Einstieg (Doc 02 Nr. 88).
+            let ausfuehrungen = try AusfuehrungZeile.desKontos(db, kontoId: kontoId)
             let massnahmen = try KapitalmassnahmeZeile.filter(Column("kontoId") == kontoId)
                 .order(Column("zeit"), Column("vorgangId")).fetchAll(db).map { try $0.modell() }
             trades += Positionsbildung.bilde(ausfuehrungen, kapitalmassnahmen: massnahmen).trades
