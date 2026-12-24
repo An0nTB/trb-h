@@ -343,6 +343,12 @@ struct TradeEintragenBlatt: View {
     }
 
     private var standardRisikoText: String {
+        // Der Plan am Trade gilt vor dem Standard von Setup und Konto, in der Vorschau wie im Journal danach (E15).
+        if let plan = entwurf.planRisiko {
+            let betrag = Format.betrag(plan, waehrung)
+            return String(
+                localized: "Ohne Stop rechnet Henry mit dem geplanten Risiko des Trades: \(betrag) (angenommen).")
+        }
         guard let standard = standardRisiko else {
             return String(localized: "Ohne Stop und ohne Standard-Risiko bleibt R offen.")
         }

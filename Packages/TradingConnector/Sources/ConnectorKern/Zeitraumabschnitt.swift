@@ -9,8 +9,11 @@ extension Anfrage {
     /// draußen wie in `lies`. Mit `waehrung` die Trades dieser Währung, auch wenn es die Kontowährung ist: Sonst
     /// zählte der Bericht Gleichgesetztes (USDC im USD-Konto) mit, das `lies` für dieselbe Antwort ausgeschlossen
     /// hat, und Kopf und Kennzahlen widersprächen sich (ChatGPT-Nachprüfung ab29cd3, N14). Die übrigen Trades des
-    /// Kontos gehen dann als Umfeld mit: Zählregeln, Regeltreue und Fehlermuster urteilen über das ganze Konto wie
-    /// der Abschnitt der Handelsregeln (`verstoesse`), sonst widerspräche sich die Antwort (dritte Prüfung, D12).
+    /// Kontos gehen dann als Umfeld mit: Fehlermuster urteilen über das ganze Konto (dritte Prüfung, D12). Derselbe
+    /// Zweig gilt ohne `waehrung`, wenn die Antwort in einer fremden Währung steht (kein Trade in Kontowährung). Regeln
+    /// und Prop-Firm-Grenzen prüft der Bericht dann über das ganze Konto in Kontowährung (`regelkonto`) wie der
+    /// Abschnitt der Handelsregeln (`verstoesse`) und wie die App: Regeltreue und Score der Antwort zählen dieselben
+    /// Verstöße (vierte ChatGPT-Prüfung 24.12.2026, E13 und E14).
     func bericht() -> Zeitraumbericht {
         let regeln = konto.regeln ?? Handelsregeln()
         let setups = konto.journal.compactMapValues(\.setup)
@@ -20,7 +23,7 @@ extension Anfrage {
                                    kontowaehrung: konto.waehrung, regeln: regeln, manuell: manuellVerletzt,
                                    setups: setups, playbook: playbookRegeln, offene: offen, jetzt: export.erstellt,
                                    ziele: konto.ziele, geloeschteOrders: konto.geloeschteOrders, musterAnzahl: .max,
-                                   waehrungOhneAngabe: waehrungOhneAngabe)
+                                   waehrungOhneAngabe: waehrungOhneAngabe, regelkonto: regelkonto)
         }
         return Zeitraumbericht(trades: alleTrades, zeitraum: zeitraum, zeitzone: zeitzone,
                                kontowaehrung: konto.waehrung, regeln: regeln, manuell: manuellVerletzt,
@@ -29,7 +32,8 @@ extension Anfrage {
                                musterAnzahl: .max)
     }
 
-    /// Antwortet die Anfrage in der Kontowährung? Nur dann gelten Prop-Firm-Grenzen und Steuer-Orientierung.
+    /// Antwortet die Anfrage in der Kontowährung? Nur dann gibt es die Steuer-Orientierung, und die Summen lassen
+    /// sich mit Zielen vergleichen. Regeln und Prop-Firm-Grenzen sind in jeder Antwort in Kontowährung geprüft.
     var inKontowaehrung: Bool { kontowaehrung.isEmpty || konto.waehrung == kontowaehrung }
 
     /// Abschnitt „Tage“ für Spannen bis 31 Tage (Woche, Monat, freie Tage): Ergebnis je Handelstag.
@@ -48,11 +52,38 @@ extension Anfrage {
                 "\(b.tage.count) Handelstage, davon \(plus) im Plus und \(minus) im Minus."]
     }
 
-    /// Prop-Firm-Verstöße wie in der App (`PropFirmPruefung`); `nil` ohne Prop-Firm-Regeln oder in fremder Währung.
+    /// Prop-Firm-Verstöße wie in der App (`PropFirmPruefung`); `nil` ohne Prop-Firm-Regeln. Geprüft ist immer das
+    /// ganze Konto in Kontowährung: Zeigt die Antwort nur einen Teil davon oder eine fremde Währung, sagt die Zeile
+    /// das. Trades ohne EZB-Kurs lassen sich an den Grenzen der Firma nicht messen; sie sind wie in der App nicht
+    /// geprüft, und die Zeile nennt ihre Zahl. Vorher fehlte die Zeile in fremder Währung, während die Regeltreue
+    /// derselben Antwort Verstöße zählte, gemessen an fremden Beträgen (vierte ChatGPT-Prüfung 24.12.2026, E14).
     func propFirmzeile(_ b: Zeitraumbericht) -> String? {
-        guard konto.regeln?.propFirm != nil, inKontowaehrung else { return nil }
+        guard let firma = konto.regeln?.propFirm else { return nil }
+        let gezeigt = b.auswertung.trades
+        let ohneKurs = ohneKursGezeigt(gezeigt).count
+        let pruefweg = teilantwort
+            ? " Geprüft wie in der App in der Kontowährung \(waehrungOhneAngabe) über alle Trades des Kontos." : ""
+        // Was außerhalb der Teilantwort liegt: Trades des Kontos mit Verstoß und Trades ohne Kurs. Ein Tagesverlust
+        // steht an einem Trade; zeigt die Antwort ihn nicht, hieße „kein Verstoß“ sonst: keiner im Konto.
+        var weitere = ""
+        if teilantwort {
+            let imKonto = PropFirmPruefung.pruefe(regelkonto.trades, regeln: firma, zeitzone: zeitzone).verstoesse
+            let satz = ausserhalb(imKonto.map(\.trade))
+            if !satz.isEmpty { weitere = " " + satz }
+        }
+        guard ohneKurs < gezeigt.count || gezeigt.isEmpty else {
+            return "Prop-Firm-Regeln: nicht geprüft. Kein Trade dieser Antwort hat einen EZB-Kurs am Schlusstag; "
+                + "die Grenzen der Firma lauten auf \(waehrungOhneAngabe)." + weitere
+        }
+        let ohneKursSonst = ohneKursNichtGezeigt
+        let ungeprueft = ohneKurs + ohneKursSonst == 0 ? ""
+            : " Ohne EZB-Kurs am Schlusstag nicht geprüft: \(ohneKurs) Trades dieser Antwort, \(ohneKursSonst) "
+                + "weitere im Konto; ihre Ergebnisse fehlen in den Salden."
         guard !b.propFirmVerstoesse.isEmpty else {
-            return "Prop-Firm-Regeln: kein Verstoß im Zeitraum (\(b.auswertung.trades.count) Trades geprüft)."
+            let geprueft = gezeigt.count - ohneKurs
+            let kein = teilantwort ? "kein Verstoß an den \(geprueft) geprüften Trades dieser Antwort."
+                                   : "kein Verstoß im Zeitraum (\(geprueft) Trades geprüft)."
+            return "Prop-Firm-Regeln: " + kein + pruefweg + weitere + ungeprueft
         }
         let teile = PropFirmPruefung.Art.allCases.compactMap { art -> String? in
             let n = Set(b.propFirmVerstoesse.filter { $0.art == art }.map(\.trade)).count
@@ -60,6 +91,7 @@ extension Anfrage {
         }
         return "Prop-Firm-Regeln, Trades mit Verstoß: " + teile.joined(separator: ", ") + ". Tages- und Gesamtverlust "
             + "nur auf realisierten Salden, offene Verluste fehlen; maßgeblich ist die Prüfung der Firma."
+            + pruefweg + weitere + ungeprueft
     }
 
     /// Abschnitt „Steuer-Orientierung“: Summen je Verlusttopf in Euro vom Beginn des Jahres bis zum Ende des

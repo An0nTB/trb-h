@@ -47,7 +47,8 @@ public enum PropFirmPruefung {
         public var saldo: Decimal
         /// Aktuelle Gesamtverlust-Grenze als Saldo; `nil` ohne Regel.
         public var gesamtverlustGrenze: Decimal?
-        /// Schlusszeit des Trades, mit dem das Gewinnziel erreicht wurde.
+        /// Schluss des Trades, mit dem das Gewinnziel erreicht wurde: seine Stelle im Kalender des Nutzers, wenn
+        /// `pruefe` die Zeitzone bekommt, sonst die gespeicherte Schlusszeit.
         public var gewinnzielErreicht: Date?
         public var handelstage: Int
         /// Bester Tag ÷ Bezug; `nil` ohne Gewinntag oder ohne positiven Bezug.
@@ -61,9 +62,19 @@ public enum PropFirmPruefung {
         public var tage: [Tagesstand]
     }
 
-    public static func pruefe(_ trades: [Trade], regeln r: PropFirmRegeln) -> Ergebnis {
+    /// - Parameter zeitzone: Zeitzone des Nutzers. Mit ihr steht ein Schluss oder eine Eröffnung nur mit Datum an
+    ///   ihrer Stelle im Kalender des Nutzers (`Trade.schlussstelle`), bevor der Handelstag der Firma bestimmt wird:
+    ///   westlich von UTC am Tagesbeginn des Nutzers, gleich ob das Datum noch auf 00:00 UTC steht (App) oder schon
+    ///   dorthin gerückt ist (Erweiterung). Sonst zählten beide denselben Verkauf an verschiedenen Stellen des Tages,
+    ///   und der Tagesverlust stand an einem anderen Trade. Ohne Angabe gelten die gespeicherten Zeiten.
+    public static func pruefe(_ trades: [Trade], regeln r: PropFirmRegeln, zeitzone: TimeZone? = nil) -> Ergebnis {
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = TimeZone(identifier: r.zeitzone) ?? TimeZone(secondsFromGMT: 0)!
+        let nutzer = zeitzone.map { Tiefenanalyse.kalender($0) }
+        func schluss(_ t: Trade) -> Date { nutzer.map { t.schlussstelle($0) } ?? t.closeTime }
+        func eroeffnung(_ t: Trade) -> Date {
+            nutzer.map { Trade.imKalender(t.openTime, nurDatum: t.kaufzeiten[0].nurDatum, kalender: $0) } ?? t.openTime
+        }
         func beginn(_ kalendertag: Date) -> Date {
             kalender.date(bySettingHour: r.tageswechselMinuten / 60, minute: r.tageswechselMinuten % 60, second: 0,
                           of: kalendertag)!
@@ -75,10 +86,12 @@ public enum PropFirmPruefung {
 
         var verstoesse: [Verstoss] = []
         for t in trades {
-            let schlusstag = tag(t.closeTime)
+            let schlusstag = tag(schluss(t))
             func melde(_ art: Art) { verstoesse.append(Verstoss(art: art, trade: t.id, tag: schlusstag)) }
-            if r.keinHaltenUeberTageswechsel, tag(t.openTime) != schlusstag { melde(.haltenUeberTageswechsel) }
-            if r.keinHaltenUeberWochenende, ueberSamstag(t, kalender) { melde(.haltenUeberWochenende) }
+            if r.keinHaltenUeberTageswechsel, tag(eroeffnung(t)) != schlusstag { melde(.haltenUeberTageswechsel) }
+            if r.keinHaltenUeberWochenende, ueberSamstag(von: eroeffnung(t), bis: schluss(t), kalender) {
+                melde(.haltenUeberWochenende)
+            }
             if let max = r.maxLotsJeTrade, t.lots > max { melde(.lotsJeTrade) }
             if r.stopPflicht, t.stopLoss == nil { melde(.ohneStop) }
         }
@@ -95,8 +108,8 @@ public enum PropFirmPruefung {
             guard r.gesamtverlustart == .nachgezogenTagesende else { return r.startkapital - max }
             return r.einfrierenBeiSaldo.map { min(hoch - max, $0) } ?? hoch - max
         }
-        for t in trades.sorted(by: { ($0.closeTime, $0.id) < ($1.closeTime, $1.id) }) {
-            let d = tag(t.closeTime)
+        for t in Trade.nachSchluss(trades, kalender: nutzer) {
+            let d = tag(schluss(t))
             if d != aktuellerTag {
                 if aktuellerTag != nil { hoch = max(hoch, saldo) }
                 tagesbeginn = saldo
@@ -117,13 +130,15 @@ public enum PropFirmPruefung {
                 verstoesse.append(Verstoss(art: .gesamtverlust, trade: t.id, tag: d))
                 gesamtVerletzt = true
             }
-            if zielErreicht == nil, let ziel = r.gewinnziel, saldo >= r.startkapital + ziel { zielErreicht = t.closeTime }
+            if zielErreicht == nil, let ziel = r.gewinnziel, saldo >= r.startkapital + ziel {
+                zielErreicht = schluss(t)
+            }
         }
         hoch = max(hoch, saldo)
 
         let tage: Int
         switch r.handelstagzaehlung {
-        case .eroeffnung: tage = Set(trades.map { tag($0.openTime) }).count
+        case .eroeffnung: tage = Set(trades.map { tag(eroeffnung($0)) }).count
         case .ergebnis: tage = tagesnetto.values.filter { $0 != 0 }.count
         case .gewinntag: tage = tagesnetto.values.filter { netto in r.mindestTagesgewinn.map { netto >= $0 } ?? (netto > 0) }.count
         }
@@ -148,11 +163,11 @@ public enum PropFirmPruefung {
     }
 
     /// Liegt ein Samstag 00:00 Ortszeit der Firma zwischen Eröffnung und Schluss?
-    static func ueberSamstag(_ t: Trade, _ kalender: Calendar) -> Bool {
-        var tag = kalender.startOfDay(for: t.openTime)
+    static func ueberSamstag(von: Date, bis: Date, _ kalender: Calendar) -> Bool {
+        var tag = kalender.startOfDay(for: von)
         for _ in 0..<400 {
             tag = kalender.date(byAdding: .day, value: 1, to: tag)!
-            if tag >= t.closeTime { return false }
+            if tag >= bis { return false }
             if kalender.component(.weekday, from: tag) == 7 { return true }
         }
         return true

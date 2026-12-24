@@ -13,7 +13,7 @@ struct TagAuswertungen: View {
             // In Kontowährung angeglichen wie Übersicht und Bericht, nicht roh (dritter Gegencheck G11).
             PlanwirkungKarte(wirkung: tagModell.planwirkung(modell.angleich.trades), waehrung: modell.waehrung,
                              ohneKurs: modell.angleich.ohneKurs.count)
-            VerpassteAuswertungKarte(auswertung: tagModell.verpassteAuswertung,
+            VerpassteAuswertungKarte(auswertung: tagModell.verpassteAuswertung(namen: modell.setupnamen),
                                      monat: tagModell.tag.beginn(in: tagModell.zeitzone))
         }
     }

@@ -9,22 +9,67 @@ extension Anfrage {
         Set(konto.journal.filter { $0.value.regeltreue == false }.keys)
     }
 
-    /// Verstöße der Trades in `trades`, geprüft über den ganzen Tag. Anzahl-Regeln („Trades je Tag“,
-    /// „Stopp nach Verlusten“) und Journal-Verstöße zählen alle Trades des Kontos in jeder Währung wie in der App;
-    /// Betragsgrenzen nur die Trades dieser Antwort, denn Beträge verschiedener Währungen gehören nicht in eine Summe.
-    /// Dieselbe Prüfung wie in der App über `ohneBetrag` (Rechenkern 0.22.0, Dritter Gegencheck G1 und G2).
+    /// Verstöße der Trades in `trades`, geprüft über das ganze Konto in Kontowährung wie in der App (`regelkonto`):
+    /// Anzahl-Regeln („Trades je Tag“, „Stopp nach Verlusten“) und Journal-Verstöße zählen alle Trades in jeder
+    /// Währung, Betragsgrenzen alle Beträge, die sich in die Kontowährung umrechnen lassen (Rechenkern 0.22.0,
+    /// Dritter Gegencheck G1 und G2). Das gilt auch, wenn die Antwort mit `waehrung` nur einen Teil des Kontos
+    /// zeigt. Vorher zählte ein Verlust in anderer Währung dann nicht mehr in den Tagesverlust, obwohl er einen
+    /// Kurs hatte, und in fremder Währung fehlten die Betragsgrenzen ganz (vierte ChatGPT-Prüfung 24.12.2026, E13).
     /// - Parameter ohneKurs: Trades ohne EZB-Kurs im selben Zeitraum; ihre Verstöße zählen mit wie in App und PDF.
     func verstoesse(_ trades: [Trade], ohneKurs: [Trade] = []) -> [Regelverstoss] {
         let ids = Set((trades + ohneKurs).map(\.id))
-        let andere = andereTrades
-        // Setup-Grenzen (E4, E5) aus den Playbookkarten, verbunden über das Setup im Journal; offene Positionen
-        // (E5, E6) aus der Datei, geprüft zum Zeitpunkt des Exports wie in der App (Codex-Review 17.10.2026).
-        return Regelpruefung.pruefe(konto.trades + andere, regeln: konto.regeln ?? Handelsregeln(),
-                                    zeitzone: zeitzone, manuell: manuellVerletzt, ohneBetrag: Set(andere.map(\.id)),
-                                    setups: konto.journal.compactMapValues(\.setup),
-                                    playbook: playbookRegeln, offene: offen, jetzt: export.erstellt)
-            .filter { ids.contains($0.trade) }
+        return kontoverstoesse.filter { ids.contains($0.trade) }
     }
+
+    /// Alle Verstöße des Kontos, an geschlossenen Trades und offenen Positionen.
+    /// Setup-Grenzen (E4, E5) aus den Playbookkarten, verbunden über das Setup im Journal; offene Positionen
+    /// (E5, E6) aus der Datei, geprüft zum Zeitpunkt des Exports wie in der App (Codex-Review 17.10.2026).
+    var kontoverstoesse: [Regelverstoss] {
+        Regelpruefung.pruefe(regelkonto, regeln: konto.regeln ?? Handelsregeln(), zeitzone: zeitzone,
+                             manuell: manuellVerletzt, setups: konto.journal.compactMapValues(\.setup),
+                             playbook: playbookRegeln, offene: offen, jetzt: export.erstellt)
+    }
+
+    /// Antwortet die Anfrage nur über einen Teil des Kontos oder in einer anderen Währung als der des Kontos? Dann
+    /// sagt sie, worüber die Regeln geprüft sind.
+    var teilantwort: Bool { nurEineWaehrungGewaehlt || !inKontowaehrung }
+
+    /// Trades dieser Antwort, die sich nicht in die Kontowährung umrechnen lassen: Sie zählen bei den Anzahl-Regeln
+    /// mit, an Betragsgrenzen und an denen der Prop-Firm sind sie nicht geprüft. Leer, wenn die Antwort das ganze
+    /// Konto in Kontowährung zeigt; dort stehen sie in `ohneKurs`.
+    func ohneKursGezeigt(_ trades: [Trade]) -> [Trade] {
+        guard teilantwort else { return [] }
+        let ohne = regelkonto.ohneKursIDs
+        return trades.filter { ohne.contains($0.id) }
+    }
+
+    /// Trades des Kontos im Zeitraum, die eine Teilantwort nicht zeigt: die der anderen Währungen. Geprüft ist das
+    /// ganze Konto, genannt sind nur die Verstöße an den Trades der Antwort. Damit „über alle Trades des Kontos
+    /// geprüft, kein Verstoß“ nicht wie ein Urteil über das Konto klingt, nennt die Antwort auch, wie viele dieser
+    /// Trades einen Verstoß tragen und wie vielen der Kurs fehlt. Leer, wenn die Antwort das ganze Konto zeigt.
+    var nichtGezeigt: [Trade] {
+        guard teilantwort else { return [] }
+        let kalender = kalender
+        return andereTrades.filter { zeitraum.enthaelt($0, kalender: kalender) }
+    }
+
+    /// Wie viele Trades aus `nichtGezeigt` keinen EZB-Kurs am Schlusstag haben: Ihre Beträge fehlen an den Grenzen,
+    /// auch für das Urteil über die gezeigten Trades (ein Verlust ohne Kurs zählt nicht in den Tagesverlust).
+    var ohneKursNichtGezeigt: Int {
+        let ohne = regelkonto.ohneKursIDs
+        return nichtGezeigt.filter { ohne.contains($0.id) }.count
+    }
+
+    /// Satz über Trades des Kontos mit Verstoß, die die Antwort nicht zeigt; leer ohne solche.
+    /// - Parameter mitVerstoss: die Trades aller Verstöße des Kontos.
+    func ausserhalb(_ mitVerstoss: [Trade.ID]) -> String {
+        let anzahl = Set(mitVerstoss).intersection(nichtGezeigt.map(\.id)).count
+        guard anzahl > 0 else { return "" }
+        return "Im Zeitraum tragen weitere Trades des Kontos einen Verstoß, die diese Antwort nicht zeigt: \(anzahl)."
+    }
+
+    /// Gibt es Regeln, deren Prüfung die Antwort nennt: Grenzen am Konto oder an einer Karte, die gilt?
+    var hatRegeln: Bool { konto.regeln != nil || !Self.setuptext(playbookRegeln).isEmpty }
 
     /// Setup-Grenzen der Playbookkarten für `Regelpruefung.pruefe`, nur die Karten, die gelten (`Setup.geltend`).
     /// Eine zweite Altkarte gleicher Schreibweise wendet die Prüfung nie an; vorher stand ihre Grenze trotzdem in
@@ -39,12 +84,7 @@ extension Anfrage {
     func offeneVerstoesse() -> [Regelverstoss] {
         guard !offen.isEmpty else { return [] }
         let ids = Set(offen.map(\.id))
-        let andere = andereTrades
-        return Regelpruefung.pruefe(konto.trades + andere, regeln: konto.regeln ?? Handelsregeln(),
-                                    zeitzone: zeitzone, manuell: manuellVerletzt, ohneBetrag: Set(andere.map(\.id)),
-                                    setups: konto.journal.compactMapValues(\.setup),
-                                    playbook: playbookRegeln, offene: offen, jetzt: export.erstellt)
-            .filter { ids.contains($0.trade) }
+        return kontoverstoesse.filter { ids.contains($0.trade) }
     }
 
     /// Abschnitt „Eigene Handelsregeln“; leer, wenn weder Regeln noch Journal-Verstöße vorliegen.
@@ -54,7 +94,9 @@ extension Anfrage {
     func regelabschnitt(_ trades: [Trade], propFirm: String? = nil) -> [String] {
         let kalender = kalender
         let ohneKurs = self.ohneKurs.filter { zeitraum.enthaelt($0, kalender: kalender) }
-        let verstoesse = verstoesse(trades, ohneKurs: ohneKurs)
+        let imKonto = kontoverstoesse
+        let gezeigt = Set((trades + ohneKurs).map(\.id))
+        let verstoesse = imKonto.filter { gezeigt.contains($0.trade) }
         let geprueft = trades.count + ohneKurs.count
         // Grenzen der Playbookkarten sind Regeln wie die des Kontos: Ohne Verstoß entfiele sonst der Abschnitt und die
         // Antwort meldete „keine Regeln eingetragen“ (ChatGPT-Gegenprüfung 22.12.2026, Befund 26).
@@ -66,7 +108,13 @@ extension Anfrage {
         var regeln = konto.regeln.map { Self.regeltext($0, zeitzone: zeitzone) }
             ?? (jeSetup.isEmpty ? "keine Grenzen eingetragen" : "keine Grenzen je Konto eingetragen")
         if !jeSetup.isEmpty { regeln += "; je Setup: " + jeSetup.joined(separator: "; ") }
-        t.append("Regeln: " + regeln + ".")
+        // Die Grenzen lauten auf die Kontowährung, auch unter einem Kopf „Beträge in USD“.
+        t.append("Regeln" + (inKontowaehrung ? "" : " (Beträge in \(waehrungOhneAngabe))") + ": " + regeln + ".")
+        if teilantwort {
+            t.append("Geprüft wie in der App über alle Trades des Kontos in der Kontowährung \(waehrungOhneAngabe): "
+                + "Beträge in anderer Währung zählen zum EZB-Kurs am Schlusstag an den Betragsgrenzen mit. Genannt "
+                + "sind die Verstöße an den Trades dieser Antwort; ihr Netto steht in \(konto.waehrung).")
+        }
         let zone = zeitzone
         let zeilen: [[String]] = Regelverstoss.Art.allCases.compactMap { art in
             let teil = verstoesse.filter { $0.art == art }
@@ -78,7 +126,8 @@ extension Anfrage {
             return [art.bezeichnung, "\(ids.count)", "\(tage.count) (\(tagtext))", Format.zahl(netto)]
         }
         if zeilen.isEmpty {
-            t.append("Kein Verstoß im Zeitraum (\(geprueft) Trades geprüft).")
+            t.append(teilantwort ? "Kein Verstoß an den \(geprueft) Trades dieser Antwort."
+                                 : "Kein Verstoß im Zeitraum (\(geprueft) Trades geprüft).")
         } else {
             t.append(Format.tabelle(["Regel", "Trades", "Tage", "Netto dieser Trades"], zeilen))
             let betroffen = Set(verstoesse.map(\.trade))
@@ -94,6 +143,14 @@ extension Anfrage {
             t.append("Mitgezählt wie in der App: \(ohneKurs.count) Trades in anderer Währung ohne EZB-Kurs am "
                 + "Schlusstag, davon \(mitVerstoss) mit Verstoß. Sie zählen bei Anzahl und Verstößen, ihre Beträge "
                 + "fehlen in Netto, Erwartungswert und Tagesverlust.")
+        }
+        let weitere = ausserhalb(imKonto.map(\.trade))
+        if !weitere.isEmpty { t.append(weitere) }
+        let ohneKursHier = ohneKursGezeigt(trades).count, ohneKursSonst = ohneKursNichtGezeigt
+        if ohneKursHier + ohneKursSonst > 0 {
+            t.append("Ohne EZB-Kurs am Schlusstag im Zeitraum: \(ohneKursHier) Trades dieser Antwort, "
+                + "\(ohneKursSonst) weitere im Konto. Sie zählen bei Anzahl und Verstößen mit; ihre Beträge fehlen an "
+                + "den Betragsgrenzen, etwa im Tagesverlust.")
         }
         if let hinweis = hinweisOhneEinstieg(trades + ohneKurs) { t.append(hinweis) }
         let offenVerletzt = offeneVerstoesse()

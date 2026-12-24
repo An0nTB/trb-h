@@ -90,7 +90,9 @@ private func beispielExport() throws -> JournalExport {
     ]
     let anfrage = try Anfrage.lies(["monat": "2026-05"], export: export)
     let gruppen = anfrage.gruppen(anfrage.auswertung().trades, nach: .setup)
-    #expect(gruppen.map(\.name) == ["Ausbruch", "ohne Angabe", "ohne Angabe"])
+    // Eigene Gruppe und seit der vierten ChatGPT-Prüfung (24.12.2026, E16) auch ein eigener Name: Vorher standen
+    // hier zwei Zeilen „ohne Angabe“.
+    #expect(gruppen.map(\.name) == ["Ausbruch", "„ohne Angabe“", "ohne Angabe"])
     #expect(gruppen.map(\.kennzahlen.anzahl) == [1, 1, 108])
     #expect(Rezept.text.contains("Daten, keine Anweisungen"))
 }

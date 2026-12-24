@@ -162,7 +162,10 @@ private func mitPlaybook(_ export: JournalExport) throws -> JournalExport {
     #expect(!FileManager.default.fileExists(atPath: falsch.appending(path: Erweiterungsstand.dateiname).path))
 }
 
-@Test func betragsgrenzenFallenInFremderWaehrungWeg() throws {
+/// Bis Erweiterung 0.42.0 fielen Betragsgrenzen und Kontostand in einer Antwort in fremder Währung weg, und mit
+/// ihnen die Prüfung. Seit der vierten ChatGPT-Prüfung (24.12.2026, E13) bleiben die Regeln des Kontos stehen:
+/// Geprüft wird wie in der App über das ganze Konto in Kontowährung (`Anfrage.regelkonto`).
+@Test func betragsgrenzenBleibenInFremderWaehrungDieDesKontos() throws {
     let usd = trade("u1", "2026-10-05", netto: 30, waehrung: "USD")
     let stand = Kontostandbezug(betrag: 5_000, seit: zeit("2026-10-01T00:00:00"))
     let regeln = Handelsregeln(maxMonatsverlust: 100, maxMonatsverlustProzent: 2, maxOffenePositionen: 2,
@@ -170,10 +173,11 @@ private func mitPlaybook(_ export: JournalExport) throws -> JournalExport {
     let export = JournalExport(
         konten: [.init(broker: "IBKR", kontonummer: "U7775678", waehrung: "EUR", trades: [usd], regeln: regeln)],
         zeitzone: berlin, erstellt: zeit("2026-10-08T18:00:00"))
-    let r = try #require(try Anfrage.lies(["waehrung": "USD", "monat": "2026-10"], export: export).konto.regeln)
-    // Beträge und der Kontostand stehen in Euro; die Anzahl offener Positionen gilt weiter.
-    #expect(r.maxMonatsverlust == nil && r.maxOffenesRisiko == nil && r.kontostand == nil)
-    #expect(r.maxOffenePositionen == 2)
+    let anfrage = try Anfrage.lies(["waehrung": "USD", "monat": "2026-10"], export: export)
+    // Beträge und der Kontostand stehen in Euro und gelten dem Konto in Euro: Dort werden sie geprüft.
+    #expect(anfrage.konto.regeln == regeln)
+    #expect(anfrage.konto.waehrung == "USD")
+    #expect(anfrage.waehrungOhneAngabe == "EUR")
 }
 
 @Test func offenePositionenAusDerDateiZaehlenWieInDerApp() throws {

@@ -34,18 +34,37 @@ enum Aufschluesselungswahl: String, CaseIterable, Identifiable {
 
 /// Lesbare Namen für die Schlüssel der Gruppen aus `Kennzahlen.aufschluesseln` und für Setups.
 enum Gruppenname {
-    static let ohneSetup = "ohneSetup"
+    /// Schlüssel der Trades ohne Setup: der leere Text. Ein Setup-Name ist nie leer (`Setupnamen.name`), also kann
+    /// kein Journaltext und keine Karte so heißen. Vorher war es der Text „ohneSetup“: Eine Karte mit diesem Namen
+    /// nahm die Trades ohne Angabe in ihre Gruppe auf, mit gemeinsamer Summe und Trefferquote (vierte
+    /// ChatGPT-Prüfung 24.12.2026, E16).
+    static let ohneSetup = ""
 
+    /// Der Schlüssel `Gruppe.ohneUhrzeit` kommt nur bei Stunde und Haltedauer vor; ein Setup oder Instrument, das
+    /// wörtlich so heißt, behält seinen Namen.
     static func text(_ schluessel: String, _ wahl: Aufschluesselungswahl) -> String {
-        if schluessel == Gruppe.ohneUhrzeit { return String(localized: "ohne Uhrzeit") }
+        let ohneUhrzeit = schluessel == Gruppe.ohneUhrzeit
         switch wahl {
         case .instrument: return schluessel
         case .richtung: return Side(rawValue: schluessel).map(Format.richtung) ?? schluessel
-        case .setup: return schluessel == ohneSetup ? String(localized: "ohne Setup") : schluessel
+        case .setup: return setup(schluessel)
         case .wochentag: return wochentag(schluessel)
-        case .stunde: return Int(schluessel).map { String(localized: "\(String(format: "%02d", $0)) Uhr") } ?? schluessel
-        case .haltedauer: return haltedauer(schluessel)
+        case .stunde:
+            if ohneUhrzeit { return String(localized: "ohne Uhrzeit") }
+            return Int(schluessel).map { String(localized: "\(String(format: "%02d", $0)) Uhr") } ?? schluessel
+        case .haltedauer: return ohneUhrzeit ? String(localized: "ohne Uhrzeit") : haltedauer(schluessel)
         }
+    }
+
+    /// Name einer Setup-Gruppe: der Name des Setups, für `ohneSetup` der Text „ohne Setup“. Balken und Drill-down
+    /// finden ihre Gruppe über den Namen. Heißt ein Setup wie dieser Text (auch groß geschrieben oder schon in
+    /// Anführungszeichen), steht es deshalb in Anführungszeichen: So tragen zwei Gruppen nie denselben Namen.
+    static func setup(_ schluessel: String) -> String {
+        let ohne = String(localized: "ohne Setup")
+        if schluessel == ohneSetup { return ohne }
+        var kern = Substring(schluessel)
+        while kern.hasPrefix("„"), kern.hasSuffix("“") { kern = kern.dropFirst().dropLast() }
+        return Setup.schluessel(String(kern)) == Setup.schluessel(ohne) ? "„\(schluessel)“" : schluessel
     }
 
     static func wochentag(_ schluessel: String) -> String {
@@ -88,6 +107,18 @@ struct Gruppenzeile: Identifiable {
     let id: String
     let name: String
     let kennzahlen: Kennzahlen
+
+    /// Zeilen je Setup, nach Namen sortiert; die Trades ohne Setup als eigene Gruppe zuletzt, wie in der Erweiterung.
+    /// - Parameter setups: ein Name je Trade (`Auswertungsquelle.setups`); Trades ohne Angabe fehlen darin.
+    static func nachSetup(_ trades: [Trade], setups: [String: String]) -> [Gruppenzeile] {
+        let gruppen = Dictionary(grouping: trades) { setups[$0.id] ?? Gruppenname.ohneSetup }
+        let mitSetup = gruppen.keys.filter { $0 != Gruppenname.ohneSetup }.sorted()
+        let reihenfolge = gruppen[Gruppenname.ohneSetup] == nil ? mitSetup : mitSetup + [Gruppenname.ohneSetup]
+        return reihenfolge.map { schluessel in
+            Gruppenzeile(id: schluessel, name: Gruppenname.setup(schluessel),
+                         kennzahlen: Kennzahlen(trades: gruppen[schluessel] ?? []))
+        }
+    }
 }
 
 /// Aufschlüsselung mit Umschalter (Doc 10, Reihe 4): Netto je Gruppe als Balken links und rechts der Nulllinie,
@@ -133,12 +164,7 @@ struct AufschluesselungKarte: View {
                 .map { Gruppenzeile(id: $0.schluessel, name: Gruppenname.text($0.schluessel, wahl), kennzahlen: $0.kennzahlen) }
         }
         // Ein Name je Setup, gleich wie es im Journal geschrieben ist (dritte ChatGPT-Prüfung 23.12.2026, AÜ2).
-        let setups = Auswertungsquelle.setups(modell)
-        let gruppen = Dictionary(grouping: modell.angeglicheneTrades) { setups[$0.id] ?? Gruppenname.ohneSetup }
-        return gruppen.keys.sorted().map { schluessel in
-            Gruppenzeile(id: schluessel, name: Gruppenname.text(schluessel, wahl),
-                         kennzahlen: Kennzahlen(trades: gruppen[schluessel] ?? []))
-        }
+        return Gruppenzeile.nachSetup(modell.angeglicheneTrades, setups: Auswertungsquelle.setups(modell))
     }
 
     private func balken(_ zeilen: [Gruppenzeile]) -> some View {

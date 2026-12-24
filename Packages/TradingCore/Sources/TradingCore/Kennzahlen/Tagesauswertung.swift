@@ -91,11 +91,18 @@ public struct VerpassteAuswertung: Sendable, Equatable {
     public var entgangenR: Decimal
     /// Nur Gründe, die vorkommen; nach Anzahl absteigend, bei Gleichstand in der Reihenfolge der Gründe.
     public var jeGrund: [JeGrund]
-    /// Anzahl je Setup; verpasste Trades ohne Setup fehlen hier. Je `Setup.schluessel` ein Eintrag unter der ersten
-    /// Schreibweise dieser Liste (`Setupnamen`): „Pullback“ und „pullback “ zählen zusammen.
+    /// Anzahl je Setup; verpasste Trades ohne Setup fehlen hier. Je `Setup.schluessel` ein Eintrag: „Pullback“ und
+    /// „pullback “ zählen zusammen. Er heißt wie das Setup im Konto (`namen`), sonst wie die erste Schreibweise
+    /// dieser Liste (`Setupnamen`).
     public var jeSetup: [String: Int]
 
-    public init(_ verpasst: [VerpassterTrade]) {
+    /// - Parameter namen: die Setup-Namen des Kontos aus allen Journaleinträgen und den Karten (`Setupnamen`), damit
+    ///   ein Setup hier heißt wie in Gruppen und Auswertungen: wie die geltende Karte, sonst wie die erste
+    ///   Schreibweise im Journal. Ohne sie nahm jede Auswertung die Schreibweise ihres Ausschnitts: Mit der Karte
+    ///   „Day“ stand im März „day“ und im April „DAY“, je nachdem, wie es am verpassten Trade eingetragen war
+    ///   (vierte ChatGPT-Prüfung 24.12.2026, E18). Ein Setup, das nur an verpassten Trades steht (keine Karte, kein
+    ///   Journaleintrag), heißt weiter wie die erste Schreibweise von `verpasst`.
+    public init(_ verpasst: [VerpassterTrade], namen: Setupnamen? = nil) {
         anzahl = verpasst.count
         gewollt = verpasst.filter { $0.grund == .regelSperre }.count
         entgangenR = verpasst.filter { $0.grund != .regelSperre }.compactMap(\.ergebnisR).reduce(0, +)
@@ -111,10 +118,12 @@ public struct VerpassteAuswertung: Sendable, Equatable {
         jeGrund = gruppen.enumerated()
             .sorted { ($1.element.anzahl, $0.offset) < ($0.element.anzahl, $1.offset) }
             .map(\.element)
-        let namen = Setupnamen(journal: verpasst.compactMap(\.setup))
+        let eigene = Setupnamen(journal: verpasst.compactMap(\.setup))
         var setups: [String: Int] = [:]
         for v in verpasst {
-            if let name = namen.name(v.setup) { setups[name, default: 0] += 1 }
+            guard let eigen = eigene.name(v.setup) else { continue }
+            let name = namen?.jeSchluessel[Setup.schluessel(eigen)] ?? eigen
+            setups[name, default: 0] += 1
         }
         jeSetup = setups
     }
