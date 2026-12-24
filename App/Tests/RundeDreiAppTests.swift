@@ -26,9 +26,14 @@ import TradingStore
                                              waehrung: "EUR")
     }
 
-    private func positionslampe(_ offene: [OffenerTrade], grenze: Int) -> Ampellampe? {
+    /// - Parameter verstoss: Die Prüfung meldet am letzten Eintrag einen Verstoß „offene Positionen“.
+    private func positionslampe(_ offene: [OffenerTrade], grenze: Int, verstoss: Bool = false) -> Ampellampe? {
         var bezug = Ampelbezug()
         bezug.offene = offene
+        if verstoss, let letzter = offene.last {
+            bezug.offeneVerstoesse = [Regelverstoss(art: .offenePositionen, trade: letzter.id,
+                                                    tag: T.zeit(2026, 3, 2))]
+        }
         return Ampellampe.erweiterteLampen(regeln: Handelsregeln(maxOffenePositionen: grenze), verstoesse: [],
                                            waehrung: "EUR", bezug: bezug)
             .first { $0.id == "offenePositionen" }
@@ -45,9 +50,12 @@ import TradingStore
                       OffenerTrade(id: "k2TEST", openTime: T.zeit(2026, 3, 2, 10), positionsschluessel: x)]
         #expect(positionslampe(kaeufe, grenze: 1)?.stufe == .gelb)
         #expect(positionslampe(kaeufe, grenze: 2)?.stufe == .gruen)
-        // Eine zweite Position daneben reißt die Grenze 1 und erreicht die Grenze 2.
+        // Eine zweite Position daneben reißt die Grenze 1 und erreicht die Grenze 2. Rot ist die Lampe seit der
+        // vierten ChatGPT-Prüfung (24.12.2026, E1) nur mit dem Verstoß der Prüfung; ohne ihn ist sie gelb
+        // (`RundeVierAmpelAppTests`).
         let y = OffenerTrade(id: "k3TEST", openTime: T.zeit(2026, 3, 2, 11), positionsschluessel: "TEST-Y|buy|0")
-        #expect(positionslampe(kaeufe + [y], grenze: 1)?.stufe == .rot)
+        #expect(positionslampe(kaeufe + [y], grenze: 1, verstoss: true)?.stufe == .rot)
+        #expect(positionslampe(kaeufe + [y], grenze: 1)?.stufe == .gelb)
         #expect(positionslampe(kaeufe + [y], grenze: 2)?.stufe == .gelb)
     }
 

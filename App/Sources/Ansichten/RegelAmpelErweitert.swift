@@ -138,8 +138,14 @@ extension Ampellampe {
             // Werts sind eine Position. Vorher stand hier „2 offen von 1“ und rot, wo der Kern keinen Verstoß sah
             // (ChatGPT-Prüfung 23.12.2026, D2).
             let anzahl = OffenerTrade.positionen(bezug.offene)
-            let stufe: Ampelstufe = anzahl > grenze || hat(.offenePositionen) ? .rot : anzahl == grenze ? .gelb : .gruen
-            let status = stufe == .rot ? verstoss : stufe == .gelb ? String(localized: "Grenze erreicht") : frei
+            // Rot nur, wenn ein Einstieg die Grenze gerissen hat, wie beim offenen Risiko. Mehr Positionen als
+            // erlaubt ohne einen solchen Einstieg gibt es durch Sparplan-Ausführungen und Gutschriften: Sie zählen
+            // als offen, sind aber keine Einstiege (Doc 02 Nr. 88 und 98). Vorher stand dann „Verstoß“, obwohl die
+            // Prüfung keinen meldet (vierte ChatGPT-Prüfung 24.12.2026, E1).
+            let verletzt = hat(.offenePositionen)
+            let stufe: Ampelstufe = verletzt ? .rot : anzahl >= grenze ? .gelb : .gruen
+            let status = verletzt ? verstoss : anzahl > grenze ? String(localized: "über der Grenze")
+                : stufe == .gelb ? String(localized: "Grenze erreicht") : frei
             lampen.append(Ampellampe(id: "offenePositionen", titel: String(localized: "Offene Positionen"),
                                      wert: String(localized: "\(anzahl) offen von \(grenze)"), status: status, stufe: stufe))
         }

@@ -931,13 +931,16 @@ final class AppModell {
                              setups: setupsJeTicket, playbook: playbook, offene: offeneRegelpositionen, jetzt: Date())
     }
 
-    /// Der letzte Handelstag im gewählten Zeitraum, Grundlage der Regel-Ampel.
+    /// Der letzte Handelstag im gewählten Zeitraum, Grundlage der Regel-Ampel: der letzte Tag mit eigenem Einstieg
+    /// oder Schluss. Einen Tagesstand, den es nur wegen eines Verstoßes an einer Sparplan-Ausführung oder Gutschrift
+    /// gibt, überspringt der Kern (`Regelpruefung.letzterHandelstag`). Vorher nahm die Ampel den letzten Stand und
+    /// zeigte einen solchen Tag mit 0 Trades statt des Handelstags davor (vierte ChatGPT-Prüfung 24.12.2026, E8).
     var letzterTagesstand: Regelpruefung.Tagesstand? {
         let kalender = self.kalender
         let staende = Regelpruefung.tagesstaende(angleich, regeln: regeln, zeitzone: zeitzone, manuell: manuellVerletzt,
                                                  setups: setupsJeTicket, playbook: playbook,
                                                  offene: offeneRegelpositionen, jetzt: Date())
-        return staende.last { stand in
+        return Regelpruefung.letzterHandelstag(staende) { stand in
             if case .monat(let monat) = zeitraum { return monatsanfang(stand.tag, kalender) == monat }
             return true
         }
