@@ -19,8 +19,8 @@ extension AppModell {
         bezug.haltedauerAktiv = Regelpruefung.haltedauerAktiv(playbook)
         let offene = offeneRegelpositionen
         bezug.offene = offene
-        bezug.offenesRisiko = Regelpruefung.offenesRisiko(angleich, offene: offene)
-        bezug.offeneOhneRisiko = Regelpruefung.offeneOhneRisiko(angleich, offene: offene)
+        bezug.offenesRisiko = Regelpruefung.offenesRisiko(angleich, offene: offene, zeitzone: zeitzone)
+        bezug.offeneOhneRisiko = Regelpruefung.offeneOhneRisiko(angleich, offene: offene, zeitzone: zeitzone)
         bezug.standHeute = regeln.kontostand?.stand(bei: kalender.startOfDay(for: Date()), trades: angleich.trades,
                                                     kalender: kalender)
         bezug.offeneVerstoesse = offeneVerstoesse(offene)

@@ -90,13 +90,13 @@ private func offene(_ bildung: Positionsbildung.Ergebnis, geplant: Decimal? = ni
     let zwei = Positionsbildung.bilde([kauf("K1", "2026-10-15T09:00:00Z", menge: 10, preis: 100),
                                        kauf("K2", "2026-10-15T10:00:00Z", menge: 10, preis: 110)])
     // Zwei offene Käufe einer Position ohne Stop und ohne Plan: eine Position ohne Risiko.
-    #expect(Regelpruefung.offeneOhneRisiko([], offene: offene(zwei), jetzt: jetzt) == 1)
-    #expect(Regelpruefung.offeneOhneRisiko([], offene: offene(zwei, geplant: 50), jetzt: jetzt) == 0)
+    #expect(Regelpruefung.offeneOhneRisiko([], offene: offene(zwei), zeitzone: utc, jetzt: jetzt) == 1)
+    #expect(Regelpruefung.offeneOhneRisiko([], offene: offene(zwei, geplant: 50), zeitzone: utc, jetzt: jetzt) == 0)
     // Plan nur am verkauften Teil: Er gilt für den offenen Rest (N6).
     let teil = Positionsbildung.bilde([kauf("K", "2026-10-15T09:00:00Z", menge: 10, preis: 100),
                                        verkauf("S", "2026-10-15T10:00:00Z", menge: 4, preis: 110)])
-    #expect(Regelpruefung.offeneOhneRisiko(teil.trades, offene: offene(teil), jetzt: jetzt) == 1)
+    #expect(Regelpruefung.offeneOhneRisiko(teil.trades, offene: offene(teil), zeitzone: utc, jetzt: jetzt) == 1)
     let mitPlan = teil.trades.map { $0.mitGeplantemRisiko(100) }
-    #expect(Regelpruefung.offeneOhneRisiko(mitPlan, offene: offene(teil), jetzt: jetzt) == 0)
-    #expect(Regelpruefung.offenesRisiko(mitPlan, offene: offene(teil), jetzt: jetzt) == 60)
+    #expect(Regelpruefung.offeneOhneRisiko(mitPlan, offene: offene(teil), zeitzone: utc, jetzt: jetzt) == 0)
+    #expect(Regelpruefung.offenesRisiko(mitPlan, offene: offene(teil), zeitzone: utc, jetzt: jetzt) == 60)
 }

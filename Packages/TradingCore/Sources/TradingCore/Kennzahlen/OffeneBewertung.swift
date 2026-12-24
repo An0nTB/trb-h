@@ -31,8 +31,7 @@ public enum OffeneBewertung {
     /// deshalb ohne Kontraktgrößen. Näherung bei Paaren, deren Gegenwährung nicht die Kontowährung ist:
     /// Der Umrechnungskurs zum Auszugszeitpunkt bleibt stehen.
     public static func bewerte(_ p: OpenPosition, kurs: Decimal) -> Ergebnis {
-        let alteBewegung = bewegung(p.side, von: p.openPrice, nach: p.currentPrice)
-        let wertJePunkt: Decimal? = alteBewegung == 0 ? nil : p.profit / alteBewegung
+        let wertJePunkt = wertJePunkt(p)
         let neueBewegung = bewegung(p.side, von: p.openPrice, nach: kurs)
         let brutto = wertJePunkt.map { (neueBewegung * $0).gerundet(2) }
         let unsicher = wertJePunkt != nil && abs(p.profit) < Decimal(string: "0.5")!
@@ -62,6 +61,13 @@ public enum OffeneBewertung {
             gesamt += netto
         }
         return gesamt
+    }
+
+    /// Wert einer Kurseinheit in Kontowährung aus dem Auszug selbst: Kursergebnis ÷ Kursbewegung seit dem Einstieg.
+    /// `nil`, solange der Kurs auf dem Einstieg steht.
+    static func wertJePunkt(_ p: OpenPosition) -> Decimal? {
+        let bisher = bewegung(p.side, von: p.openPrice, nach: p.currentPrice)
+        return bisher == 0 ? nil : p.profit / bisher
     }
 
     /// Kursbewegung in Gewinnrichtung: Kauf gewinnt bei steigendem, Verkauf bei fallendem Kurs.
