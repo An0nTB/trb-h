@@ -7,10 +7,32 @@ import Foundation
 /// zählt ein Kauf nur mit Datum ab dem Beginn seines Buchungstags dort, nicht ab 00:00 UTC am Vorabend
 /// (ChatGPT-Prüfung 23.12.2026, D9).
 struct Regelposition {
+    /// Stelle eines Kaufs in der Reihenfolge der Käufe: sein Zeitpunkt im Kalender des Nutzers und ob er nur ein
+    /// Datum trägt. Zur selben Zeit steht das Datum vor der Uhrzeit, wie bei den Einstiegen eines Tages
+    /// (`Regelpruefung.Einstieg.alle`). Westlich von UTC rückt ein Kauf nur mit Datum auf den Tagesbeginn des
+    /// Nutzers und kann dort auf einen Kauf mit Uhrzeit treffen: Verglichen nur nach der Zeit, galten beide als ein
+    /// Einstieg mit dem Risiko beider Käufe, und beide Verkäufe trugen den Verstoß (vierte ChatGPT-Prüfung
+    /// 24.12.2026, E4).
+    struct Kaufstelle: Hashable, Comparable {
+        var zeit: Date
+        var nurDatum: Bool
+
+        /// Ohne `nurDatum` ein Zeitpunkt mit Uhrzeit, auch einer ohne Kauf wie „jetzt“: Was bis dahin gekauft ist,
+        /// steht nicht dahinter.
+        init(_ zeit: Date, nurDatum: Bool = false) {
+            self.zeit = zeit
+            self.nurDatum = nurDatum
+        }
+
+        static func < (a: Kaufstelle, b: Kaufstelle) -> Bool {
+            (a.zeit, a.nurDatum ? 0 : 1) < (b.zeit, b.nurDatum ? 0 : 1)
+        }
+    }
+
     struct Teil {
         var id: String
         /// Erster Kauf des Teils, bei Tickets und offenen Positionen die Eröffnung.
-        var beginn: Date
+        var beginn: Kaufstelle
         /// `nil`: noch offen. Ein Schluss nur mit Datum steht am Beginn seines Buchungstags (`Trade.imKalender`): Für
         /// andere Positionen ist der Teil ab dann zu, denn wann er an dem Tag schloss, ist nicht bekannt (im Zweifel
         /// kein Verstoß).
@@ -28,8 +50,8 @@ struct Regelposition {
         /// Stückzahl in der Zählung des offenen Rests: Ein Split nach dem Verkauf ist eingerechnet
         /// (`Trade.splitfaktor`), sonst mischten sich alte und neue Stücke (N6).
         var menge: Decimal?
-        /// Käufe hinter dem Teil mit ihrem Zeitpunkt im Kalender des Nutzers; leer heißt: alles zur Eröffnung der
-        /// Position.
+        /// Käufe hinter dem Teil mit ihrem Zeitpunkt im Kalender des Nutzers und dem Merkmal „nur Datum“ je Kauf
+        /// (`Trade.ohneUhrzeit`); leer heißt: alles zur Eröffnung der Position.
         var lose: [Einstiegslos]
         /// Risiko aus dem Stop je Kauf in Kontowährung, in der Reihenfolge von `lose`; `nil` ohne Stop, ohne den
         /// Einstand je Kauf oder ohne Geldwert je Kurspunkt.
@@ -41,11 +63,13 @@ struct Regelposition {
         init(_ t: Trade, ohneBetrag: Bool, kalender: Calendar) {
             let kaeufe = (t.lose ?? []).map { kauf in
                 var k = kauf
+                k.nurDatum = t.ohneUhrzeit(kauf)
                 k.zeit = Trade.imKalender(kauf.zeit, nurDatum: t.ohneUhrzeit(kauf), kalender: kalender)
                 return k
             }
             id = t.id
-            beginn = kaeufe.map(\.zeit).min() ?? Trade.imKalender(t.openTime, nurDatum: t.nurDatum, kalender: kalender)
+            beginn = kaeufe.map(Self.stelle).min()
+                ?? Self.stelle(t.openTime, nurDatum: t.nurDatum, kalender: kalender)
             schluss = Trade.imKalender(t.closeTime, nurDatum: t.schlussOhneUhrzeit, kalender: kalender)
             tagesende = Trade.tagesende(t.closeTime, nurDatum: t.schlussOhneUhrzeit, kalender: kalender)
             menge = t.lots * (t.splitfaktor ?? 1)
@@ -57,15 +81,28 @@ struct Regelposition {
 
         init(_ o: OffenerTrade, kalender: Calendar) {
             id = o.id
-            beginn = Trade.imKalender(o.openTime, nurDatum: o.nurDatum, kalender: kalender)
+            beginn = Self.stelle(o.openTime, nurDatum: o.nurDatum, kalender: kalender)
             schluss = nil
             tagesende = nil
             menge = o.menge
             // Der offene Teil zählt ab seinem eigenen Kauf: Ein offener Nachkauf erhöht die Position nicht rückwirkend.
-            lose = [Einstiegslos(zeit: beginn, menge: 1, automatisch: o.automatisch)]
+            lose = [Einstiegslos(zeit: beginn.zeit, menge: 1, nurDatum: beginn.nurDatum, automatisch: o.automatisch)]
             ausStop = o.risikoAngenommen == true ? nil : o.risiko
             geplant = o.risikoAngenommen == true ? o.risiko : o.plan.flatMap { $0 > 0 ? $0 : nil }
             stoprisiken = nil
+        }
+
+        /// Stelle eines Kaufs aus `lose`.
+        static func stelle(_ kauf: Einstiegslos) -> Kaufstelle {
+            Kaufstelle(kauf.zeit, nurDatum: kauf.nurDatum == true)
+        }
+
+        /// Stelle einer Eröffnung ohne bekannte Käufe (Ticket, Hand-Trade, offene Position). Nur ein Datum trägt
+        /// sie, wenn die Zeit wirklich ein Datum ist (`Trade.tagesende`): Ein Hand-Trade ohne Ausstiegszeit trägt
+        /// das Merkmal auch und kennt seine Einstiegszeit.
+        static func stelle(_ zeit: Date, nurDatum: Bool, kalender: Calendar) -> Kaufstelle {
+            Kaufstelle(Trade.imKalender(zeit, nurDatum: nurDatum, kalender: kalender),
+                       nurDatum: Trade.tagesende(zeit, nurDatum: nurDatum, kalender: kalender) != nil)
         }
 
         /// Risiko aus dem Stop je Kauf in Kontowährung: Abstand des eigenen Kaufkurses zum Stop mal Stückzahl mal
@@ -83,23 +120,33 @@ struct Regelposition {
             return risiken
         }
 
-        /// Anteil der Stücke des Teils, die bis `zeit` gekauft waren: 1 ohne Nachkäufe.
-        func gekauft(bis zeit: Date) -> Decimal {
+        /// Anteil der Stücke des Teils, die bis `stelle` gekauft waren: 1 ohne Nachkäufe.
+        func gekauft(bis stelle: Kaufstelle) -> Decimal {
             let gesamt = lose.map(\.menge).reduce(0, +)
             guard gesamt > 0 else { return 1 }
-            return lose.filter { $0.zeit <= zeit }.map(\.menge).reduce(0, +) / gesamt
+            return lose.filter { Self.stelle($0) <= stelle }.map(\.menge).reduce(0, +) / gesamt
         }
 
-        /// Risiko aus dem Stop für die Stücke, die bis `zeit` gekauft waren, in Kontowährung. Jeder Kauf trägt den
-        /// Abstand seines eigenen Kurses zum Stop: Ein teurerer Nachkauf erhöht das Risiko erst ab seinem Kauf (N5),
-        /// und der erste Kauf trägt seines auch dann, wenn der Durchschnitt aller Käufe auf dem Stop liegt
+        /// Risiko aus dem Stop für die Stücke, die bis `stelle` gekauft waren, in Kontowährung. Jeder Kauf trägt
+        /// den Abstand seines eigenen Kurses zum Stop: Ein teurerer Nachkauf erhöht das Risiko erst ab seinem Kauf
+        /// (N5), und der erste Kauf trägt seines auch dann, wenn der Durchschnitt aller Käufe auf dem Stop liegt
         /// (ChatGPT-Prüfung 23.12.2026, D5). Ohne Einstand je Kauf verteilt sich das Risiko des Teils nach Stückzahl.
         /// `nil`: kein Risiko aus dem Stop, dann gilt der Plan. So auch, wenn die bis dahin gekauften Stücke am Stop
-        /// nichts verlören: Der Stop laut Export ist der letzte Stand und lag beim Kauf woanders.
-        func stopRisiko(bis zeit: Date) -> Decimal? {
-            guard let stoprisiken else { return ausStop.map { $0 * gekauft(bis: zeit) } }
-            let bisher = zip(lose, stoprisiken).filter { $0.0.zeit <= zeit }.map(\.1).reduce(0, +)
+        /// nichts verlören: Der Stop laut Export ist der letzte Stand und lag beim Kauf woanders. Das gilt ebenso
+        /// für ein offenes Ticket mit Stop am Einstand oder im Gewinn (Risiko 0): Vorher zählte es mit 0 und dasselbe
+        /// Ticket geschlossen mit dem Plan, das Urteil kippte mit dem Schließen (vierte ChatGPT-Prüfung 24.12.2026,
+        /// E6; Tim 24.12.2026).
+        func stopRisiko(bis stelle: Kaufstelle) -> Decimal? {
+            guard let stoprisiken else { return ausStop.flatMap { $0 > 0 ? $0 * gekauft(bis: stelle) : nil } }
+            let bisher = zip(lose, stoprisiken).filter { Self.stelle($0.0) <= stelle }.map(\.1).reduce(0, +)
             return bisher > 0 ? bisher : nil
+        }
+
+        /// Fehlt dem Teil an `stelle` jede Angabe aus dem Stop? Ein Stop am Einstand oder im Gewinn eines offenen
+        /// Tickets ist eine Angabe (Risiko 0): Ohne Plan trägt das Ticket 0 und steht nicht unter „ohne Stop und
+        /// Risiko“, denn einen Stop hat es.
+        func ohneStop(bis stelle: Kaufstelle) -> Bool {
+            stoprisiken == nil ? ausStop == nil : stopRisiko(bis: stelle) == nil
         }
 
         /// Stelle des Verkaufs in der Reihenfolge der eigenen Position: Zeitpunkt und Stufe gegenüber einem Kauf zur
@@ -107,16 +154,17 @@ struct Regelposition {
         /// Ein Schluss nur mit Datum steht am Ende seines Tags, vor den Käufen des Folgetags. `nil`: noch offen.
         var verkaufsstelle: (zeit: Date, stufe: Int)? {
             guard let schluss else { return nil }
-            let letzterKauf = lose.map(\.zeit).max() ?? beginn
+            let letzterKauf = lose.map(\.zeit).max() ?? beginn.zeit
             if let tagesende, tagesende > letzterKauf { return (tagesende, -1) }
             return (max(schluss, letzterKauf), 1)
         }
 
-        /// Ist der Teil zu `zeit` gekauft und noch nicht verkauft? Für eine andere Position zählt der Schluss
+        /// Ist der Teil an `stelle` gekauft und noch nicht verkauft? Für eine andere Position zählt der Schluss
         /// streng: zur selben Zeit geschlossen heißt nicht mehr offen. Beim Einstieg der eigenen Position zählt auch
         /// ein Teil, der zur selben Zeit oder nur mit Datum am selben Tag schließt.
-        func offen(bei zeit: Date, eigene: Bool) -> Bool {
-            guard beginn <= zeit else { return false }
+        func offen(bei stelle: Kaufstelle, eigene: Bool) -> Bool {
+            guard beginn <= stelle else { return false }
+            let zeit = stelle.zeit
             guard eigene else { return (schluss ?? .distantFuture) > zeit }
             guard let verkauf = verkaufsstelle else { return true }
             return verkauf.zeit > zeit || (verkauf.zeit == zeit && verkauf.stufe > 0)
@@ -125,22 +173,20 @@ struct Regelposition {
 
     var teile: [Teil]
     /// Frühester Einstieg ihrer Teile.
-    var openTime: Date
+    var eroeffnung: Kaufstelle
+    var openTime: Date { eroeffnung.zeit }
     /// Geplantes Risiko der Position: der höchste Betrag ihrer Tickets, auch der Teile mit Stop (D6).
     private var plan: Decimal?
     /// Größter Bestand über die Laufzeit der Position in Stück, wenn jeder Teil eine Stückzahl hat. Ohne Nachkauf
     /// nach einem Verkauf ist das die Summe der Teile.
     private var groessterBestand: Decimal?
-    /// Letzter Schluss ihrer Teile; `.distantFuture`, solange einer offen ist.
-    private var ende: Date
 
     /// - Parameter teile: mindestens einer.
     init(_ teile: [Teil]) {
         self.teile = teile
-        openTime = teile.map(\.beginn).min() ?? .distantPast
+        eroeffnung = teile.map(\.beginn).min() ?? Kaufstelle(.distantPast)
         plan = teile.compactMap(\.geplant).max()
         groessterBestand = Self.groessterBestand(teile)
-        ende = teile.map { $0.schluss ?? .distantFuture }.max() ?? .distantFuture
     }
 
     /// Bestand der Position Kauf für Kauf und Verkauf für Verkauf, davon der größte; `nil`, wenn einem Teil die
@@ -154,7 +200,7 @@ struct Regelposition {
             if gesamt > 0 {
                 schritte += teil.lose.map { (zeit: $0.zeit, stufe: 0, menge: menge * $0.menge / gesamt) }
             } else {
-                schritte.append((zeit: teil.beginn, stufe: 0, menge: menge))
+                schritte.append((zeit: teil.beginn.zeit, stufe: 0, menge: menge))
             }
             if let verkauf = teil.verkaufsstelle { schritte.append((zeit: verkauf.zeit, stufe: verkauf.stufe, menge: -menge)) }
         }
@@ -168,25 +214,27 @@ struct Regelposition {
         return groesster > 0 ? groesster : nil
     }
 
-    /// Teile, hinter denen der Kauf zu `zeit` steht: Sie tragen einen Verstoß dieses Einstiegs. Ein Teil, der zu
-    /// dieser Zeit nur eine Sparplan-Ausführung oder Gutschrift hat, trägt ihn nicht.
-    func ids(mitKauf zeit: Date) -> [String] {
+    /// Teile, hinter denen der Kauf an `stelle` steht: Sie tragen einen Verstoß dieses Einstiegs. Ein Teil, der
+    /// dort nur eine Sparplan-Ausführung oder Gutschrift hat, trägt ihn nicht.
+    func ids(mitKauf stelle: Kaufstelle) -> [String] {
         teile.filter { teil in
-            teil.lose.isEmpty ? teil.beginn == zeit : teil.lose.contains { $0.zeit == zeit && $0.automatisch != true }
+            guard !teil.lose.isEmpty else { return teil.beginn == stelle }
+            return teil.lose.contains { Teil.stelle($0) == stelle && $0.automatisch != true }
         }.map(\.id)
     }
 
-    /// Ist der Kauf der Position zu `zeit` kein Einstieg, weil er ohne eigene Entscheidung kam (Sparplan-Ausführung,
-    /// Gutschrift; `Einstiegslos.automatisch`)? Nur wenn jeder Kauf zu dieser Zeit so einer ist: Steht ein
-    /// gewöhnlicher Kauf daneben, wird geprüft. Tickets und Hand-Trades ohne bekannte Käufe sind immer Einstiege.
-    func automatisch(bei zeit: Date) -> Bool {
+    /// Ist der Kauf der Position an `stelle` kein Einstieg, weil er ohne eigene Entscheidung kam
+    /// (Sparplan-Ausführung, Gutschrift; `Einstiegslos.automatisch`)? Nur wenn jeder Kauf an dieser Stelle so einer
+    /// ist: Steht ein gewöhnlicher Kauf daneben, wird geprüft. Tickets und Hand-Trades ohne bekannte Käufe sind
+    /// immer Einstiege.
+    func automatisch(bei stelle: Kaufstelle) -> Bool {
         var gefunden = false
         for teil in teile {
             guard !teil.lose.isEmpty else {
-                if teil.beginn == zeit { return false }
+                if teil.beginn == stelle { return false }
                 continue
             }
-            for kauf in teil.lose where kauf.zeit == zeit {
+            for kauf in teil.lose where Teil.stelle(kauf) == stelle {
                 guard kauf.automatisch == true else { return false }
                 gefunden = true
             }
@@ -194,39 +242,51 @@ struct Regelposition {
         return gefunden
     }
 
-    /// Ist nach `zeit` noch ein Teil offen?
-    func offen(nach zeit: Date) -> Bool { ende > zeit }
+    /// Ist an `stelle` ein schon gekaufter Teil noch offen? Für andere Positionen gefragt, mit derselben Sicht wie
+    /// beim offenen Risiko (`Teil.offen`). Vorher galt die Position als offen bis zum letzten Schluss ihrer Teile:
+    /// War ein Stück verkauft und das nächste noch nicht gekauft, zählte sie in der Lücke trotzdem als offen, und
+    /// ein Einstieg daneben trug einen Verstoß „offene Positionen“ (vierte ChatGPT-Prüfung 24.12.2026, E7).
+    func offen(bei stelle: Kaufstelle) -> Bool {
+        teile.contains { $0.offen(bei: stelle, eigene: false) }
+    }
 
-    /// Ist zu `zeit` ein Teil offen, der weder ein Risiko aus dem Stop noch einen Plan trägt? Sein Betrag fehlt
-    /// dann in `risiko(bei:)`. Der Plan gilt je Position: Mit ihm trägt jeder Teil seinen Anteil.
-    func ohneRisiko(bei zeit: Date) -> Bool {
+    /// Ist an `stelle` ein Teil offen, der weder eine Angabe aus dem Stop noch einen Plan trägt (`Teil.ohneStop`)?
+    /// Sein Betrag fehlt dann in `risiko(bei:)`. Der Plan gilt je Position: Mit ihm trägt jeder Teil seinen Anteil.
+    func ohneRisiko(bei stelle: Kaufstelle) -> Bool {
         guard plan == nil else { return false }
-        return teile.contains { $0.offen(bei: zeit, eigene: false) && $0.stopRisiko(bis: zeit) == nil }
+        return teile.contains { $0.offen(bei: stelle, eigene: false) && $0.ohneStop(bis: stelle) }
     }
 
-    /// Kaufzeiten nach der Eröffnung, aufsteigend: von verkauften Teilen und vom offenen Rest.
-    var nachkaeufe: [Date] {
-        Set(teile.flatMap { $0.lose.map(\.zeit) }).filter { $0 > openTime }.sorted()
+    /// Käufe nach der Eröffnung in ihrer Reihenfolge: von verkauften Teilen und vom offenen Rest. Ein Kauf mit
+    /// Uhrzeit zur selben Zeit wie ein Kauf nur mit Datum ist ein eigener Nachkauf (E4).
+    var nachkaeufe: [Kaufstelle] {
+        Set(teile.flatMap { $0.lose.map(Teil.stelle) }).filter { $0 > eroeffnung }.sorted()
     }
 
-    /// Risiko der Stücke, die zu `zeit` gekauft und noch offen sind, in Kontowährung. Das Risiko aus dem Stop geht
-    /// je Teil vor (`Teil.stopRisiko`). Das geplante Risiko gilt einmal je Position (der höchste Betrag ihrer
+    /// Risiko der Stücke, die an `stelle` gekauft und noch offen sind, in Kontowährung. Das Risiko aus dem Stop
+    /// geht je Teil vor (`Teil.stopRisiko`). Das geplante Risiko gilt einmal je Position (der höchste Betrag ihrer
     /// Tickets), und zwar für ihren größten Bestand: Jedes offene Stück ohne Risiko aus dem Stop trägt seinen Anteil
     /// daran, auch in Teilen ohne eigenen Plan (N6). Wer nach einem Teilverkauf wieder aufstockt, steht damit wieder
-    /// beim vollen Plan und nicht darunter. Ohne Stückzahl zu gleichen Teilen. Auf acht Stellen gerundet, damit
-    /// Teilungsreste keine Grenze reißen.
+    /// beim vollen Plan und nicht darunter. Ohne Stückzahl zu gleichen Teilen.
+    /// Nicht gerundet: Gerundet wird einmal die Summe über alle Positionen (`Regelposition.summe`). Vorher rundete
+    /// jede Position für sich auf; drei Anteile von 100/6 neben 100 ergaben 150,00000001 und rissen die Grenze 150
+    /// (vierte ChatGPT-Prüfung 24.12.2026, E5).
     /// - Parameter eigene: beim eigenen Einstieg zählt auch ein Teil, der zum selben Zeitpunkt oder nur mit Datum
     ///   am selben Tag schließt (`Teil.offen`).
-    func risiko(bei zeit: Date, eigene: Bool = false) -> Decimal {
+    func risiko(bei stelle: Kaufstelle, eigene: Bool = false) -> Decimal {
         var summe: Decimal = 0
-        for teil in teile where teil.offen(bei: zeit, eigene: eigene) {
-            if let ausStop = teil.stopRisiko(bis: zeit) {
+        for teil in teile where teil.offen(bei: stelle, eigene: eigene) {
+            if let ausStop = teil.stopRisiko(bis: stelle) {
                 summe += ausStop
             } else if let plan {
                 let gewicht = groessterBestand.map { teil.menge! / $0 } ?? 1 / Decimal(teile.count)
-                summe += plan * gewicht * teil.gekauft(bis: zeit)
+                summe += plan * gewicht * teil.gekauft(bis: stelle)
             }
         }
-        return summe.gerundet(8)
+        return summe
     }
+
+    /// Summe der Risiken mehrerer Positionen für den Vergleich mit einer Grenze und für die Anzeige: auf acht
+    /// Stellen gerundet, damit Teilungsreste (100/6) keine Grenze reißen.
+    static func summe(_ risiken: [Decimal]) -> Decimal { risiken.reduce(0, +).gerundet(8) }
 }

@@ -5,6 +5,8 @@ import Foundation
 /// wie in der Steuer-Orientierung (Näherung). Kurse (Einstieg, Ausstieg, Stop) bleiben in der Kurswährung;
 /// der Wert je Kurspunkt und damit `risk` und R folgen dem umgerechneten Ergebnis. `geplantesRisiko` steht schon
 /// in Kontowährung und bleibt, wie es ist; R aus dem geplanten Risiko daher nur auf angeglichenen Trades rechnen.
+/// Ein umgerechneter Trade behält seine Kurswährung und sein Ergebnis darin (`Trade.kurswaehrung`,
+/// `Trade.nettoVorAngleich`); nach einem zweiten Angleich (Anzeigewährung) bleiben es die der ersten Umrechnung.
 public struct Waehrungsangleich: Sendable, Equatable {
     /// Alle Trades in Kontowährung, Reihenfolge wie übergeben, ohne `ohneKurs`.
     public var trades: [Trade]
@@ -45,6 +47,8 @@ public struct Waehrungsangleich: Sendable, Equatable {
             u.swap = t.swap * faktor
             u.taxes = t.taxes * faktor
             u.waehrung = nil
+            u.kurswaehrung = t.kurswaehrung ?? waehrung
+            u.nettoVorAngleich = t.nettoVorAngleich ?? t.netProfit
             angeglichen.append(u)
             umgerechnet.insert(t.id)
         }
