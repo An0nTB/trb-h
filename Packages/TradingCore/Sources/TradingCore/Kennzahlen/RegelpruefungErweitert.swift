@@ -91,13 +91,21 @@ public struct OffenerTrade: Sendable, Equatable, Codable {
         return ausAuszug + ausKaeufen + vonHand
     }
 
-    /// Verlust bis zum Stop einer Auszugsposition in Kontowährung, mit dem Wert je Kurspunkt aus dem Auszug selbst
-    /// (`OffeneBewertung`); 0, wenn der Stop schon im Gewinn liegt; `nil` ohne Stop oder ohne Kursbewegung.
+    /// Verlust bis zum Stop einer Auszugsposition in Kontowährung, gerechnet wie beim geschlossenen Ticket
+    /// (`Trade.stopRisiko`): Abstand vom Einstieg zum Stop mal Wert je Kurspunkt aus dem Auszug selbst
+    /// (`OffeneBewertung.wertJePunkt`), nicht gerundet. Vorher lief der Betrag über das auf Cent gerundete Ergebnis
+    /// am Stop: 0,004 wurden zu 0, statt des Stops galt der Plan, und dasselbe Ticket geschlossen behielt 0,004
+    /// (fünfte ChatGPT-Prüfung 24.12.2026, F7).
+    /// 0 heißt: ein Stop, aber kein Betrag aus ihm. So bei einem Stop am Einstand oder im Gewinn, und so auch, wenn
+    /// der Auszug keinen Wert je Kurspunkt hergibt (Kurs noch auf dem Einstieg, Ergebnis gegen die Kursbewegung).
+    /// Dann gilt der Plan, ohne Plan 0, und das Ticket steht nicht unter „ohne Stop und Risiko“: Einen Stop hat es.
+    /// Vorher war das Ergebnis ohne Kursbewegung `nil` wie ohne Stop, auch bei einem Stop am Einstand (F12).
+    /// `nil` nur ohne Stop.
     public static func stopRisiko(_ p: OpenPosition) -> Decimal? {
-        guard let stop = p.stopLoss, stop > 0, let ergebnis = OffeneBewertung.bewerte(p, kurs: stop).brutto else {
-            return nil
-        }
-        return max(0, -ergebnis)
+        guard let stop = p.stopLoss, stop > 0 else { return nil }
+        let abstand = p.side == .buy ? p.openPrice - stop : stop - p.openPrice
+        guard abstand > 0, let punktwert = OffeneBewertung.wertJePunkt(p), punktwert > 0 else { return 0 }
+        return abstand * punktwert
     }
 
     /// Risiko eines offenen Hand-Trades: Stop-Kurs vor eingetragenem Risiko wie `ManuellerTrade.stop`.
@@ -228,48 +236,59 @@ extension Regelpruefung {
             .sorted { ($0.eroeffnung, $0.teile[0].id) < ($1.eroeffnung, $1.teile[0].id) }
     }
 
-    /// Kalender für den Stand von jetzt: UTC, also die Zeitpunkte, wie sie gespeichert sind. Was gebucht ist, liegt
-    /// hinter jetzt. Im Kalender des Nutzers begänne ein Kauf nur mit Datum westlich von UTC erst Stunden nach
-    /// 00:00 UTC und fehlte bis dahin im offenen Risiko.
-    private static var kalenderFuerJetzt: Calendar {
-        var kalender = Calendar(identifier: .gregorian)
-        kalender.timeZone = TimeZone(secondsFromGMT: 0)!
-        return kalender
+    /// Stelle von „jetzt“ für den Stand der Ampel, in der Reihenfolge, in der die Prüfung am Einstieg Käufe und
+    /// Verkäufe sieht (Kalender des Nutzers). Was gebucht ist, liegt hinter jetzt: Westlich von UTC beginnt eine
+    /// Buchung nur mit Datum im Kalender des Nutzers erst Stunden nach 00:00 UTC (`Trade.imKalender`) und fehlte
+    /// bis dahin im offenen Risiko. „Jetzt“ steht deshalb nie vor der Stelle, an der eine Buchung nur mit Datum
+    /// des Tags steht, der in UTC gerade läuft. Östlich von UTC und in UTC ist das die Zeit selbst.
+    static func stelleJetzt(_ jetzt: Date, kalender: Calendar) -> Regelposition.Kaufstelle {
+        let utcTag = Date(timeIntervalSince1970: (jetzt.timeIntervalSince1970 / 86_400).rounded(.down) * 86_400)
+        return Regelposition.Kaufstelle(max(jetzt, Trade.imKalender(utcTag, nurDatum: true, kalender: kalender)))
     }
 
     /// Offenes Risiko der jetzt offenen Positionen in Kontowährung, gerechnet wie beim Einstieg: nur die Stücke,
     /// die noch offen sind, das geplante Risiko einmal je Position (`Regelposition.risiko`). Für die Ampel, damit
     /// sie dieselbe Zahl zeigt, an der die Prüfung misst.
+    /// Die Positionen stehen dafür im Kalender des Nutzers wie in der Prüfung am Einstieg (`offenVerstoesse`).
+    /// Vorher standen sie für die Ampel in UTC: Westlich von UTC lag ein Kauf nur mit Datum dort vor einem Verkauf
+    /// vom frühen Morgen, in der Prüfung dahinter. Der größte Bestand der Position war ein anderer und mit ihm der
+    /// Anteil am Plan: Die Ampel zeigte 50, wo die Prüfung am selben Kauf mit 100 einen Verstoß meldete (fünfte
+    /// ChatGPT-Prüfung 24.12.2026, F8).
+    /// - Parameter zeitzone: Zeitzone des Nutzers, dieselbe wie in `pruefe`.
     public static func offenesRisiko(_ trades: [Trade], offene: [OffenerTrade], ohneBetrag: Set<String> = [],
-                                     jetzt: Date = Date()) -> Decimal {
+                                     zeitzone: TimeZone, jetzt: Date = Date()) -> Decimal {
+        let kalender = Tiefenanalyse.kalender(zeitzone)
         let nachEroeffnung = trades.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
-        let stelle = Regelposition.Kaufstelle(jetzt)
+        let stelle = stelleJetzt(jetzt, kalender: kalender)
         return Regelposition.summe(
-            regelpositionen(nachEroeffnung, offene: offene, ohneBetrag: ohneBetrag, kalender: kalenderFuerJetzt)
+            regelpositionen(nachEroeffnung, offene: offene, ohneBetrag: ohneBetrag, kalender: kalender)
                 .filter { $0.offen(bei: stelle) }.map { $0.risiko(bei: stelle) })
     }
 
     /// Wie oben über alle Trades eines Währungsangleichs; Trades ohne Kurs zählen mit ihrem geplanten Risiko.
-    public static func offenesRisiko(_ angleich: Waehrungsangleich, offene: [OffenerTrade],
+    public static func offenesRisiko(_ angleich: Waehrungsangleich, offene: [OffenerTrade], zeitzone: TimeZone,
                                      jetzt: Date = Date()) -> Decimal {
-        offenesRisiko(angleich.trades + angleich.ohneKurs, offene: offene, ohneBetrag: angleich.ohneKursIDs, jetzt: jetzt)
+        offenesRisiko(angleich.trades + angleich.ohneKurs, offene: offene, ohneBetrag: angleich.ohneKursIDs,
+                      zeitzone: zeitzone, jetzt: jetzt)
     }
 
     /// Jetzt offene Positionen, bei denen ein offener Teil weder ein Risiko aus dem Stop noch einen Plan trägt: Ihr
     /// Betrag fehlt in `offenesRisiko`. Gezählt werden Positionen wie dort, nicht offene Käufe; ein Plan am
-    /// verkauften Teil gilt für den Rest (D2).
+    /// verkauften Teil gilt für den Rest (D2). Im Kalender des Nutzers wie `offenesRisiko`.
     public static func offeneOhneRisiko(_ trades: [Trade], offene: [OffenerTrade], ohneBetrag: Set<String> = [],
-                                        jetzt: Date = Date()) -> Int {
+                                        zeitzone: TimeZone, jetzt: Date = Date()) -> Int {
+        let kalender = Tiefenanalyse.kalender(zeitzone)
         let nachEroeffnung = trades.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
-        return regelpositionen(nachEroeffnung, offene: offene, ohneBetrag: ohneBetrag, kalender: kalenderFuerJetzt)
-            .filter { $0.ohneRisiko(bei: Regelposition.Kaufstelle(jetzt)) }.count
+        let stelle = stelleJetzt(jetzt, kalender: kalender)
+        return regelpositionen(nachEroeffnung, offene: offene, ohneBetrag: ohneBetrag, kalender: kalender)
+            .filter { $0.ohneRisiko(bei: stelle) }.count
     }
 
     /// Wie oben über alle Trades eines Währungsangleichs.
-    public static func offeneOhneRisiko(_ angleich: Waehrungsangleich, offene: [OffenerTrade],
+    public static func offeneOhneRisiko(_ angleich: Waehrungsangleich, offene: [OffenerTrade], zeitzone: TimeZone,
                                         jetzt: Date = Date()) -> Int {
         offeneOhneRisiko(angleich.trades + angleich.ohneKurs, offene: offene, ohneBetrag: angleich.ohneKursIDs,
-                         jetzt: jetzt)
+                         zeitzone: zeitzone, jetzt: jetzt)
     }
 
     /// Offene Positionen und offenes Risiko (E6) beim Einstieg: Gezählt werden die Positionen, die vorher eröffnet

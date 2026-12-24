@@ -208,9 +208,11 @@ private func dreiResteUndD() -> (trades: [Trade], offene: [OffenerTrade]) {
 /// Die Zahl der Ampel um 12:30 ist dieselbe Summe: 150, nicht 150,00000001.
 @Test func r4E5OffenesRisikoDerAmpelIstDieSummeDerPruefung() {
     let fall = dreiResteUndD()
-    #expect(Regelpruefung.offenesRisiko(fall.trades, offene: fall.offene, jetzt: zeit("2026-10-15T12:30:00Z")) == 150)
+    #expect(Regelpruefung.offenesRisiko(fall.trades, offene: fall.offene, zeitzone: utc,
+                                        jetzt: zeit("2026-10-15T12:30:00Z")) == 150)
     // Nach dem Verkauf von D bleiben die drei Reste: 3 × 100/6 = 50.
-    #expect(Regelpruefung.offenesRisiko(fall.trades, offene: fall.offene, jetzt: zeit("2026-10-15T14:00:00Z")) == 50)
+    #expect(Regelpruefung.offenesRisiko(fall.trades, offene: fall.offene, zeitzone: utc,
+                                        jetzt: zeit("2026-10-15T14:00:00Z")) == 50)
 }
 
 // MARK: E6 Offenes Ticket mit Stop am Einstand
@@ -231,9 +233,9 @@ private func offenesTicket(stop: Decimal?, plan: Decimal?) -> [OffenerTrade] {
     #expect(kurz(Regelpruefung.pruefe([], regeln: Handelsregeln(maxOffenesRisiko: 70), zeitzone: utc, offene: offen,
                                       jetzt: jetzt)) == ["T1 offenesRisiko"])
     // Die Zahl der Ampel ist dieselbe: der Plan.
-    #expect(Regelpruefung.offenesRisiko([], offene: offen, jetzt: jetzt) == 100)
+    #expect(Regelpruefung.offenesRisiko([], offene: offen, zeitzone: utc, jetzt: jetzt) == 100)
     // Auch ein Stop im Gewinn (105) ist kein Risiko aus dem Stop.
-    #expect(Regelpruefung.offenesRisiko([], offene: offenesTicket(stop: 105, plan: 100), jetzt: jetzt) == 100)
+    #expect(Regelpruefung.offenesRisiko([], offene: offenesTicket(stop: 105, plan: 100), zeitzone: utc, jetzt: jetzt) == 100)
 }
 
 /// Kontrolle: Dasselbe Ticket geschlossen trug schon vorher den Plan. Das Urteil hängt nicht mehr am Schließen.
@@ -249,12 +251,12 @@ private func offenesTicket(stop: Decimal?, plan: Decimal?) -> [OffenerTrade] {
 /// Ticket mit Stop am Einstand 0 und steht nicht unter „ohne Stop und Risiko“: Einen Stop hat es.
 @Test func r4E6EchtesStopRisikoGehtVorUndOhnePlanBleibtEsBeiNull() {
     let jetzt = zeit("2026-10-15T12:00:00Z")
-    #expect(Regelpruefung.offenesRisiko([], offene: offenesTicket(stop: 95, plan: 100), jetzt: jetzt) == 5)
+    #expect(Regelpruefung.offenesRisiko([], offene: offenesTicket(stop: 95, plan: 100), zeitzone: utc, jetzt: jetzt) == 5)
     let ohnePlan = offenesTicket(stop: 100, plan: nil)
-    #expect(Regelpruefung.offenesRisiko([], offene: ohnePlan, jetzt: jetzt) == 0)
-    #expect(Regelpruefung.offeneOhneRisiko([], offene: ohnePlan, jetzt: jetzt) == 0)
+    #expect(Regelpruefung.offenesRisiko([], offene: ohnePlan, zeitzone: utc, jetzt: jetzt) == 0)
+    #expect(Regelpruefung.offeneOhneRisiko([], offene: ohnePlan, zeitzone: utc, jetzt: jetzt) == 0)
     // Ganz ohne Stop und ohne Plan fehlt der Betrag, und das wird gezählt.
-    #expect(Regelpruefung.offeneOhneRisiko([], offene: offenesTicket(stop: nil, plan: nil), jetzt: jetzt) == 1)
+    #expect(Regelpruefung.offeneOhneRisiko([], offene: offenesTicket(stop: nil, plan: nil), zeitzone: utc, jetzt: jetzt) == 1)
 }
 
 // MARK: E7 Position mit Lücke zwischen ihren Teilen
