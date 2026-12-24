@@ -21,7 +21,7 @@ extension Anfrage {
         // „Überhandeln“ am Median, die Liste an der eigenen Grenze „Trades je Tag“.
         let a = Auswertung(trades: konto.trades, umfeld: andereTrades, geloeschteOrders: konto.geloeschteOrders,
                            zeitraum: Zeitspanne(von: ziel.von, bis: ziel.bis), zeitzone: zeitzone,
-                           schwellen: musterSchwellen)
+                           schwellen: musterSchwellen, kontowaehrung: waehrungOhneAngabe)
         let k = a.kennzahlen
         if let muster = Fehlermuster.allCases.first(where: { name.hasPrefix($0.bezeichnung.lowercased()) }) {
             guard let befund = a.befunde.first(where: { $0.muster == muster }) else { return ("0", k.anzahl) }

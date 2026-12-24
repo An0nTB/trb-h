@@ -168,6 +168,18 @@ struct Regelposition {
             stoprisiken == nil ? ausStop == nil : stopRisiko(bis: stelle) == nil
         }
 
+        /// Hat den Teil ein Kauf ohne eigene Entscheidung eröffnet: Steht an seinem Beginn nur eine
+        /// Sparplan-Ausführung oder Gutschrift (`Einstiegslos.automatisch`)? Dann hängt an dieser Eröffnung kein
+        /// Fehlermuster, das einen Einstieg beurteilt (Revanche, Verbilligen; Doc 02 Nr. 88). Steht ein gewöhnlicher
+        /// Kauf an derselben Stelle, zählt der. Tickets, Hand-Trades und offene Positionen aus Tickets: nie.
+        /// Der Beginn ist der erste Kauf im Kalender des Nutzers (`beginn`), derselbe, dessen Zeit die Muster
+        /// messen. Vorher entschied der Kauf zur gespeicherten Eröffnung: Westlich von UTC konnte das ein anderer
+        /// sein, und eine Revanche hing an der Uhrzeit einer Sparplan-Ausführung.
+        var automatischEroeffnet: Bool {
+            let zumBeginn = lose.filter { Self.stelle($0) == beginn }
+            return !zumBeginn.isEmpty && zumBeginn.allSatisfy { $0.automatisch == true }
+        }
+
         /// Stelle des Verkaufs in der Reihenfolge der eigenen Position: Zeitpunkt und Stufe gegenüber einem Kauf zur
         /// selben Zeit (davor −1, danach 1). Nie vor dem letzten eigenen Kauf: Verkauft ist nur, was gekauft war.
         /// Ein Schluss nur mit Datum steht am Ende seines Tags, vor den Käufen des Folgetags. `nil`: noch offen.

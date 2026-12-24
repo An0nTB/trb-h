@@ -1,7 +1,8 @@
 import Foundation
 
 /// Kontostand nach jedem Trade, Drawdown und Serien (R5, Kapitel 08 Abschnitt 4).
-/// Trades werden nach Schlusszeit sortiert, bei gleicher Zeit nach ID.
+/// Trades werden nach Schlusszeit sortiert, bei gleicher Zeit nach ID. Mit `kalender` steht ein Schluss nur mit
+/// Datum an seiner Stelle im Kalender des Nutzers (`Trade.nachSchluss`), wie in der Erweiterung.
 public struct Kapitalverlauf: Sendable, Equatable {
     /// Kontostand nach jedem Trade.
     public var punkte: [Decimal]
@@ -12,8 +13,10 @@ public struct Kapitalverlauf: Sendable, Equatable {
     public var laengsteGewinnserie: Int
     public var laengsteVerlustserie: Int
 
-    public init(trades: [Trade], startkapital: Decimal = 0) {
-        let sortiert = trades.sorted { ($0.closeTime, $0.id) < ($1.closeTime, $1.id) }
+    /// - Parameter kalender: Kalender des Nutzers. Ohne ihn zählt die gespeicherte Schlusszeit; ein Datum steht dann
+    ///   westlich von UTC am Vorabend seines Buchungstags (vierte ChatGPT-Prüfung 24.12.2026, E12).
+    public init(trades: [Trade], startkapital: Decimal = 0, kalender: Calendar? = nil) {
+        let sortiert = Trade.nachSchluss(trades, kalender: kalender)
         var stand = startkapital
         var hoch = startkapital
         var dd: Decimal = 0

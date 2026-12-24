@@ -4,19 +4,22 @@ extension Fehlermuster {
     /// Prüft alle Regeln und liefert nur die Muster mit Treffern.
     /// - Parameters:
     ///   - geloeschteOrders: Anzahl gelöschter Pending Orders im selben Zeitraum.
-    ///   - zeitzone: Tagesgrenze für „Trades pro Tag“, in der Regel die des Nutzers.
+    ///   - zeitzone: Zeitzone des Nutzers: Tagesgrenze für „Trades pro Tag“ und Kalender, in dem eine Buchung nur
+    ///     mit Datum neben einer mit Uhrzeit steht (`Einstiege`, `Trade.nachSchluss`).
     ///   - schwellen: Bei „Überhandeln“ steht in `Befund.wert` die Grenze (siehe `ueberhandelnGrenze`).
     ///   - umfeld: alle Trades des Kontos, auch die ohne Wechselkurs und außerhalb von Zeitraum und Filter. Aus
     ///     ihnen kommt, was vor oder neben einem geprüften Trade geschah: die Nummer seines Einstiegs am Tag
     ///     (Überhandeln), der Verlust kurz davor (Revanche), die noch offene erste Position (Verbilligen) und die
     ///     Gewinne in Folge davor (Größe nach Gewinnserie). Gemeldet werden nur geprüfte Trades, und „üblich“
-    ///     (Median von Größe, Risiko und Einstiegen je Tag) bleibt das Maß der geprüften Trades. Ohne Angabe sind
-    ///     die geprüften Trades ihr eigenes Umfeld (ChatGPT-Prüfung 23.12.2026, D12).
+    ///     (Median von Größe, Risiko und Einstiegen je Tag) bleibt das Maß der geprüften Trades, bei Größe und
+    ///     Risiko ohne die Verkäufe nur aus dem Rest. Ohne Angabe sind die geprüften Trades ihr eigenes Umfeld
+    ///     (ChatGPT-Prüfung 23.12.2026, D12).
+    ///   - kontowaehrung: Währung der Trades ohne eigene Angabe (von Hand eingetragen, Ticket). „Verbilligen“
+    ///     vergleicht Kurse nur in einer Währung; ohne Angabe passt ein solcher Trade nur zu seinesgleichen (E11).
     public static func pruefe(_ trades: [Trade], geloeschteOrders: Int = 0, zeitzone: TimeZone,
-                              schwellen s: Schwellen = Schwellen(), umfeld: [Trade]? = nil) -> [Befund] {
-        let nachEroeffnung = trades.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
+                              schwellen s: Schwellen = Schwellen(), umfeld: [Trade]? = nil,
+                              kontowaehrung: String? = nil) -> [Befund] {
         let konto = mitGeprueften(umfeld, trades)
-        let kontoNachSchluss = konto.sorted { ($0.closeTime, $0.id) < ($1.closeTime, $1.id) }
         let n = trades.count
         var befunde: [Befund?] = []
         var kalender = Calendar(identifier: .gregorian)
@@ -25,22 +28,18 @@ extension Fehlermuster {
         // Sparplan-Ausführungen und Gutschriften sind keine Einstiege (Tim 23.12.2026, Doc 02 Nr. 88): Ein Trade,
         // den eine solche eröffnet hat, ist weder Revanche noch Verbilligen, und sein Kauf zählt nicht beim
         // Überhandeln. Was den Trade als Ganzes betrifft (ohne Stop, Stop nicht eingehalten, Haltedauer), bleibt.
-        let mitEinstieg = nachEroeffnung.filter { !$0.automatischEroeffnet }
+        // Dasselbe gilt für einen Verkauf nur aus dem Rest (`Einstiege.eigene`).
+        let einstiege = Einstiege(trades, konto: konto, kontowaehrung: kontowaehrung, kalender: kalender)
+        let nachEroeffnung = einstiege.nachEroeffnung
 
         // Revanche: kurz nach einem Verlust eröffnet, größer als üblich (`groessenmass`).
-        // Minutenabstände brauchen Uhrzeiten; Trades nur mit Datum fallen hier heraus.
-        let medianGroesse = Dictionary(grouping: trades) { misstEinsatz($0) }
+        // Minutenabstände brauchen Uhrzeiten: am Schluss des Verlusts und am Kauf danach (`Einstiege.revanche`).
+        // „Üblich“ ohne die Verkäufe nur aus dem Rest: Ihre Größe ist die eines Rests, nicht die eines Einstiegs.
+        let ueblich = Dictionary(grouping: trades.filter { $0.ausRest != true }) { misstEinsatz($0) }
             .compactMapValues { gruppe in median(gruppe.map { groessenmass($0) }) }
         let mitUhrzeit = nachEroeffnung.filter { !$0.nurDatum }
-        let einstiegeMitUhrzeit = mitEinstieg.filter { !$0.nurDatum }
-        let revanche = einstiegeMitUhrzeit.filter { t in
-            guard let m = medianGroesse[misstEinsatz(t)], groessenmass(t) > m else { return false }
-            return kontoNachSchluss.contains { v in
-                v.outcome == .loss && !v.nurDatum && v.id != t.id && v.closeTime <= t.openTime
-                    && t.openTime.timeIntervalSince(v.closeTime) <= s.revancheMinuten * 60
-            }
-        }
-        befunde.append(befund(.revancheTrade, revanche, stichprobe: einstiegeMitUhrzeit.count))
+        befunde.append(befund(.revancheTrade, einstiege.revanche(s, ueblich: ueblich),
+                              stichprobe: einstiege.mitUhrzeit.count))
 
         // Überhandeln: nur die Einstiege über dem üblichen Maß des Tages, nicht der ganze Tag (Tim 05.10.2026).
         // Gezählt wird wie bei der Regel „Höchstens Trades je Tag“: jeder Kauf am Tag des Kaufs, auch ein Nachkauf
@@ -74,20 +73,16 @@ extension Fehlermuster {
         }
 
         // Verbilligen: Nachkauf in gleicher Richtung zu schlechterem Kurs, während die erste Position offen ist.
-        let verbilligt = mitEinstieg.filter { t in
-            konto.contains { e in
-                e.id != t.id && e.symbol == t.symbol && e.side == t.side
-                    && e.openTime < t.openTime && t.openTime < e.closeTime
-                    && (t.side == .buy ? t.openPrice < e.openPrice : t.openPrice > e.openPrice)
-            }
-        }
-        befunde.append(befund(.verbilligen, verbilligt, stichprobe: mitEinstieg.count))
+        befunde.append(befund(.verbilligen, einstiege.verbilligt(), stichprobe: einstiege.eigene.count))
 
         befunde.append(befund(.ohneStop, nachEroeffnung.filter { $0.stopLoss == nil }, stichprobe: n))
 
         // Schwankende Größe: Risiko je Trade stark gestreut. Wie „Größe nach Gewinnserie“ nur mit Risiko aus
-        // dem Stop: Ein vorgegebenes Standard-Risiko ist keine echte Positionsgröße.
-        let risiken = mitStopR.compactMap(\.stopRisiko).map { NSDecimalNumber(decimal: $0).doubleValue }
+        // dem Stop: Ein vorgegebenes Standard-Risiko ist keine echte Positionsgröße. Beide ohne die Verkäufe nur
+        // aus dem Rest, wie „üblich“ bei der Revanche: Das Risiko eines Rests ist nicht das eines Einstiegs. Es
+        // zöge den Median nach unten, und gewöhnliche Einstiege lägen darüber.
+        let einstiegeMitStopR = mitStopR.filter { $0.ausRest != true }
+        let risiken = einstiegeMitStopR.compactMap(\.stopRisiko).map { NSDecimalNumber(decimal: $0).doubleValue }
         if risiken.count >= 2 {
             let mittel = risiken.reduce(0, +) / Double(risiken.count)
             let streuung = (risiken.map { ($0 - mittel) * ($0 - mittel) }.reduce(0, +) / Double(risiken.count)).squareRoot()
@@ -98,16 +93,15 @@ extension Fehlermuster {
         }
 
         // Größe nach Gewinnserie: nach mehreren Gewinnen in Folge deutlich mehr Risiko.
-        let medianRisiko = median(mitStopR.compactMap(\.stopRisiko))
-        let nachSerie = mitStopR.filter { t in
+        let medianRisiko = median(einstiegeMitStopR.compactMap(\.stopRisiko))
+        let nachSerie = einstiegeMitStopR.filter { t in
             guard let medianRisiko, let risiko = t.stopRisiko, risiko > medianRisiko * s.groessenFaktor else {
                 return false
             }
-            let davor = kontoNachSchluss.filter { $0.sicherGeschlossen(vor: t, kalender: kalender) }
-            return davor.suffix(s.gewinnserie).count == s.gewinnserie
-                && davor.suffix(s.gewinnserie).allSatisfy { $0.outcome == .win }
+            let davor = einstiege.sicherDavor(t).suffix(s.gewinnserie)
+            return davor.count == s.gewinnserie && davor.allSatisfy { $0.outcome == .win }
         }
-        befunde.append(befund(.groesseNachGewinnserie, nachSerie, stichprobe: mitStopR.count))
+        befunde.append(befund(.groesseNachGewinnserie, nachSerie, stichprobe: einstiegeMitStopR.count))
 
         // Ständiges Umplanen: viele gelöschte Pending Orders.
         if let quote = Kennzahlen.stornoquote(ausgefuehrt: n, geloescht: geloeschteOrders), quote > s.stornoquote {

@@ -108,7 +108,7 @@ private func fixture(_ pfad: String) throws -> String {
     let x = try #require(bildung.trades.first { $0.id == "SX" })
     #expect(x.lose?.map(\.automatisch) == [true, nil])
     #expect(x.kaufzeiten.map(\.automatisch) == [true, false])
-    #expect(x.automatischEroeffnet)
+    #expect(Regelposition.Teil(x, ohneBetrag: true, kalender: Tiefenanalyse.kalender(utc)).automatischEroeffnet)
     // Grenze ein Trade je Tag: Am 1.9. ist Y der erste Einstieg. Am 2.9. ist es der Nachkauf in X, Z der zweite.
     let regeln = Handelsregeln(maxTradesJeTag: 1)
     #expect(kurz(Regelpruefung.pruefe(bildung.trades, regeln: regeln, zeitzone: utc)) == ["SZ tradesJeTag"])
@@ -128,7 +128,7 @@ private func fixture(_ pfad: String) throws -> String {
     #expect(x.lose?.map(\.menge) == [10, 5])
     #expect(x.kaufzeiten.map(\.automatisch) == [true, false])
     // Neben dem Sparplan steht ein eigener Kauf: Die Eröffnung ist ein Einstieg, der erste des Tages. Y ist der zweite.
-    #expect(!x.automatischEroeffnet)
+    #expect(!Regelposition.Teil(x, ohneBetrag: true, kalender: Tiefenanalyse.kalender(utc)).automatischEroeffnet)
     let regeln = Handelsregeln(maxTradesJeTag: 1)
     #expect(kurz(Regelpruefung.pruefe(bildung.trades, regeln: regeln, zeitzone: utc)) == ["SY tradesJeTag"])
     // Zwei Einstiege (X und Y), daneben ein Kauf ohne Einstieg: der Sparplan-Teil von X.

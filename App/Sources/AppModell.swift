@@ -293,7 +293,8 @@ final class AppModell {
     /// IDs der Trades im Ergebnis-Kalender, bei denen ein Fehlermuster anschlägt (alle Monate, nicht nur der Zeitraum).
     var kalenderTradesMitMuster: Set<String> {
         Set(Fehlermuster.pruefe(kalenderTrades, geloeschteOrders: geloeschteOrders, zeitzone: zeitzone,
-                                schwellen: musterSchwellen, umfeld: musterUmfeld).flatMap(\.trades))
+                                schwellen: musterSchwellen, umfeld: musterUmfeld, kontowaehrung: waehrung)
+            .flatMap(\.trades))
     }
 
     /// Umfeld der Fehlermuster: alle Trades des Kontos wie in der Regelprüfung (`verstoesse`), auch die ohne Kurs und
@@ -440,10 +441,11 @@ final class AppModell {
     var symbole: [String] { Set(alleTradesMitDuplikaten.map(\.symbol)).sorted() }
 
     var kennzahlen: Kennzahlen { Kennzahlen(trades: angeglicheneTrades) }
-    var kapitalverlauf: Kapitalverlauf { Kapitalverlauf(trades: angeglicheneTrades) }
+    /// Nach Schluss im Kalender des Nutzers wie PDF und Erweiterung (vierte ChatGPT-Prüfung 24.12.2026, E12).
+    var kapitalverlauf: Kapitalverlauf { Kapitalverlauf(trades: angeglicheneTrades, kalender: kalender) }
     var befunde: [Befund] {
         Fehlermuster.pruefe(angeglicheneTrades, geloeschteOrders: geloeschteOrders, zeitzone: zeitzone,
-                            schwellen: musterSchwellen, umfeld: musterUmfeld)
+                            schwellen: musterSchwellen, umfeld: musterUmfeld, kontowaehrung: waehrung)
     }
 
     /// Trades nach Schlusszeit, neueste zuerst.
@@ -1047,7 +1049,7 @@ final class AppModell {
     /// EZB-Kurs zählen bei Anzahl und Verstößen mit, ohne Betrag (Kern 0.24.0, Doc 52 H4); Disziplin sortiert selbst.
     var disziplin: Disziplin {
         Disziplin(trades: kontoTrades + gefiltert(angleich.ohneKurs), verstoesse: verstoesse,
-                  propFirm: propFirmErgebnis?.verstoesse ?? [], ohneBetrag: angleich.ohneKursIDs)
+                  propFirm: propFirmErgebnis?.verstoesse ?? [], ohneBetrag: angleich.ohneKursIDs, kalender: kalender)
     }
 
     /// Stand der Challenge über alle Trades des Kontos; `nil` ohne Prop-Firm-Regeln.

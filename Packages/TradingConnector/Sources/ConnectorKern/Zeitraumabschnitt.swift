@@ -19,7 +19,8 @@ extension Anfrage {
             return Zeitraumbericht(trades: konto.trades, umfeld: andereTrades, zeitraum: zeitraum, zeitzone: zeitzone,
                                    kontowaehrung: konto.waehrung, regeln: regeln, manuell: manuellVerletzt,
                                    setups: setups, playbook: playbookRegeln, offene: offen, jetzt: export.erstellt,
-                                   ziele: konto.ziele, geloeschteOrders: konto.geloeschteOrders, musterAnzahl: .max)
+                                   ziele: konto.ziele, geloeschteOrders: konto.geloeschteOrders, musterAnzahl: .max,
+                                   waehrungOhneAngabe: waehrungOhneAngabe)
         }
         return Zeitraumbericht(trades: alleTrades, zeitraum: zeitraum, zeitzone: zeitzone,
                                kontowaehrung: konto.waehrung, regeln: regeln, manuell: manuellVerletzt,

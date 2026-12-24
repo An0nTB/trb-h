@@ -185,8 +185,14 @@ public struct Anfrage: Sendable {
     /// davor zählt, auch wenn sein Betrag fehlt (ChatGPT-Prüfung 23.12.2026, D12).
     public func auswertung() -> Auswertung {
         Auswertung(trades: konto.trades, umfeld: andereTrades, geloeschteOrders: konto.geloeschteOrders,
-                   zeitraum: zeitraum, zeitzone: zeitzone, schwellen: musterSchwellen)
+                   zeitraum: zeitraum, zeitzone: zeitzone, schwellen: musterSchwellen,
+                   kontowaehrung: waehrungOhneAngabe)
     }
+
+    /// Währung der Trades ohne eigene Angabe (von Hand eingetragen, Ticket): die des Kontos, auch wenn die Antwort
+    /// mit `waehrung` eine andere zeigt und `konto.waehrung` dann diese ist. „Verbilligen“ vergleicht Kurse nur in
+    /// einer Währung (`Fehlermuster.pruefe`; vierte ChatGPT-Prüfung 24.12.2026, E11).
+    var waehrungOhneAngabe: String { kontowaehrung.isEmpty ? konto.waehrung : kontowaehrung }
 
     /// Zahl aus den Werkzeug-Argumenten als Text. Ganze Zahlen wie „5“, alles andere (2.5, 1e100, NaN)
     /// unverändert als Text, damit die Prüfung danach es ablehnt, statt dass die Umwandlung den Server beendet.
