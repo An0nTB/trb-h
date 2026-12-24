@@ -82,10 +82,12 @@ public enum Regelpruefung {
         /// einer, auch für die Stücke, die nach ihm als Rest blieben (`Trade.kaufzeitenMitRest`), sonst die
         /// Eröffnung. Zur selben Zeit steht ein Kauf nur mit Datum vor einem mit Uhrzeit: So bleibt die Reihenfolge
         /// dieselbe, wenn die Erweiterung das Datum auf den Tagesbeginn des Nutzers rückt.
-        static func alle(_ trades: [Trade], offene: [OffenerTrade]) -> [Einstieg] {
+        /// - Parameter kalender: Kalender des Nutzers. Mit ihm trägt die Eröffnung eines Tickets oder Hand-Trades
+        ///   nur dann ein Datum, wenn sie wirklich eines ist (`Trade.eroeffnungOhneUhrzeit`, F1).
+        static func alle(_ trades: [Trade], offene: [OffenerTrade], kalender: Calendar) -> [Einstieg] {
             var alle = offene.map { Einstieg($0) }
             for (n, t) in trades.enumerated() {
-                alle += t.kaufzeitenMitRest.map {
+                alle += t.kaufzeitenMitRest(im: kalender).map {
                     Einstieg(t, zeit: $0.zeit, nurDatum: $0.nurDatum, automatisch: $0.automatisch, nummer: n)
                 }
             }
@@ -127,7 +129,7 @@ public enum Regelpruefung {
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = zeitzone
         let nachEroeffnung = trades.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
-        let einstiege = Einstieg.alle(trades, offene: offene)
+        let einstiege = Einstieg.alle(trades, offene: offene, kalender: kalender)
         let jeTag = Dictionary(grouping: einstiege) { $0.tag(kalender) }
         let geschlossenJeTag = schlussJeTag(trades, kalender: kalender)
         let ergebnis = folgeergebnis(trades, ohneBetrag: ohneBetrag)
@@ -193,8 +195,12 @@ public enum Regelpruefung {
                     }
                     // Die Haltedauer offener Positionen läuft bis `jetzt`, siehe unten. Ein Verkauf nur aus dem Rest
                     // wird nicht gemessen: Der Rest zählt bei den Regeln nicht als offen (E2).
+                    // Gemessen wird vom Tag des frühesten Kaufs bis zum Schlusstag, jede Seite mit ihrer eigenen
+                    // Genauigkeit. Vorher galten die gespeicherte Eröffnung und das Merkmal des ganzen Trades:
+                    // Westlich von UTC fehlte der Verstoß, wenn ein Kauf mit Uhrzeit am Vorabend lag und ein Kauf
+                    // nur mit Datum gespeichert früher stand (wie F10, fünfte ChatGPT-Prüfung 24.12.2026).
                     if let t = e.trade, erster, t.ausRest != true, let h = k.haltedauer,
-                       verletzt(h, von: t.openTime, bis: t.closeTime, nurDatum: t.nurDatum, kalender: kalender) {
+                       verletzt(h, beginn: t.ersterKauftag(kalender), ende: t.schlusstag(kalender), kalender: kalender) {
                         arten.append(.haltedauer)
                     }
                 }
@@ -270,7 +276,7 @@ public enum Regelpruefung {
         kalender.timeZone = zeitzone
         let verstoesse = pruefe(trades, regeln: regeln, zeitzone: zeitzone, manuell: manuell, ohneBetrag: ohneBetrag,
                                 setups: setups, playbook: playbook, offene: offene, jetzt: jetzt)
-        let alle = Einstieg.alle(trades, offene: offene)
+        let alle = Einstieg.alle(trades, offene: offene, kalender: kalender)
         let jeTag = Dictionary(grouping: alle.filter(\.zaehlt)) { $0.tag(kalender) }
         let ohneEinstiegJeTag = Dictionary(grouping: alle.filter(\.automatisch)) { $0.tag(kalender) }
         let geschlossenJeTag = schlussJeTag(trades, kalender: kalender)
@@ -305,10 +311,15 @@ public enum Regelpruefung {
         return tiefststand(trades.sorted { ($0.closeTime, $0.id) < ($1.closeTime, $1.id) }, kalender: kalender)
     }
 
-    /// Trades je Kalendertag des Schlusses, nach Schlusszeit.
+    /// Trades je Kalendertag des Schlusses, nach Schluss im Kalender des Nutzers, an derselben Stelle nach ID
+    /// (`Trade.nachSchluss`), wie Kapitalverlauf und Serien. Vorher ordnete die gespeicherte Schlusszeit: Westlich
+    /// von UTC stand ein Schluss nur mit Datum (00:00 UTC) vor einem Schluss mit Uhrzeit genau auf dem Tagesbeginn
+    /// des Nutzers, obwohl beide an derselben Stelle stehen und dort die ID entscheidet. „Verluste in Folge“ am
+    /// Tagesstand der Ampel zählten dann anders als mit dem Datum, das die Erweiterung beim Lesen rückt (fünfte
+    /// ChatGPT-Prüfung 24.12.2026, F9). An einem Einstieg ändert es nichts: Vor ihm stehen am selben Tag nur
+    /// Schlüsse mit Uhrzeit (`geschlossenVor`).
     static func schlussJeTag(_ trades: [Trade], kalender: Calendar) -> [Date: [Trade]] {
-        let nachSchluss = trades.sorted { ($0.closeTime, $0.id) < ($1.closeTime, $1.id) }
-        return Dictionary(grouping: nachSchluss) { $0.schlusstag(kalender) }
+        Dictionary(grouping: Trade.nachSchluss(trades, kalender: kalender)) { $0.schlusstag(kalender) }
     }
 
     /// Trades, die am Tag des Einstiegs sicher vor ihm geschlossen wurden, gleich wann eröffnet; nach Schlusszeit.

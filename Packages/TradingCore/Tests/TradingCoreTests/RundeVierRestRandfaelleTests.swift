@@ -147,7 +147,7 @@ private func restVerkauftNebenBTC() -> Positionsbildung.Ergebnis {
     #expect(umMitternacht.map(\.nurDatum) == [true])
     #expect(umMitternacht.first?.rest == [Einstiegslos(zeit: zeit("2026-10-16T00:00:00Z"), menge: zahl("0.002"),
                                                        preis: 2000, nurDatum: false)])
-    #expect(umMitternacht.first.map { $0.kaufzeitenMitRest.map(\.nurDatum) } == [true, false])
+    #expect(umMitternacht.first.map { $0.kaufzeitenMitRest(im: nil).map(\.nurDatum) } == [true, false])
 }
 
 // MARK: Datei mit unlesbaren Käufen

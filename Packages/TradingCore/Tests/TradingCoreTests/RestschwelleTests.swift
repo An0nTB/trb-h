@@ -252,7 +252,8 @@ private let rErsteRunde = [rKauf("K1", "2026-09-01T09:00:00Z", menge: 1, preis: 
     #expect(zweite.openTime == k1)
     #expect(zweite.lose?.map(\.zeit) == [k1])
     #expect(zweite.positionsschluessel == bildung.trades[0].positionsschluessel)
-    let einstiege = Regelpruefung.Einstieg.alle(bildung.trades, offene: rOffene(bildung))
+    let einstiege = Regelpruefung.Einstieg.alle(bildung.trades, offene: rOffene(bildung),
+                                                kalender: Tiefenanalyse.kalender(TimeZone(secondsFromGMT: 0)!))
     #expect(Set(einstiege.map(\.openTime)) == [k1])
     // Einstand 0,001 zu 2.000 und 0,0005 zu 2.200 = 3,10; verkauft für 3,225.
     #expect(zweite.profit == rDez("0.125"))

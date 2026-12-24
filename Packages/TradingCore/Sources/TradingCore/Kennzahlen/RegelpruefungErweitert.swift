@@ -114,8 +114,13 @@ extension Regelpruefung {
     /// Sonntag; Freitag bis Montag ist damit ein Verstoß, Donnerstag bis Freitag nicht.
     static func verletzt(_ haltedauer: Setup.Haltedauer, von: Date, bis: Date, nurDatum: Bool,
                          kalender: Calendar) -> Bool {
-        let beginn = Trade.tagesbeginn(von, nurDatum: nurDatum, kalender: kalender)
-        let ende = Trade.tagesbeginn(bis, nurDatum: nurDatum, kalender: kalender)
+        verletzt(haltedauer, beginn: Trade.tagesbeginn(von, nurDatum: nurDatum, kalender: kalender),
+                 ende: Trade.tagesbeginn(bis, nurDatum: nurDatum, kalender: kalender), kalender: kalender)
+    }
+
+    /// Wie oben mit den Tagen selbst: `beginn` und `ende` sind Tagesbeginne im Kalender des Nutzers. Für einen
+    /// geschlossenen Trade der Tag seines frühesten Kaufs (`Trade.ersterKauftag`) und sein Schlusstag.
+    static func verletzt(_ haltedauer: Setup.Haltedauer, beginn: Date, ende: Date, kalender: Calendar) -> Bool {
         guard ende > beginn else { return false }
         switch haltedauer {
         case .gleicherTag:

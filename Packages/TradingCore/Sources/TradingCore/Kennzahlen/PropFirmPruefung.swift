@@ -72,8 +72,14 @@ public enum PropFirmPruefung {
         kalender.timeZone = TimeZone(identifier: r.zeitzone) ?? TimeZone(secondsFromGMT: 0)!
         let nutzer = zeitzone.map { Tiefenanalyse.kalender($0) }
         func schluss(_ t: Trade) -> Date { nutzer.map { t.schlussstelle($0) } ?? t.closeTime }
+        // Eröffnung ist der früheste Kauf im Kalender des Nutzers, nicht der erste nach der gespeicherten Zeit:
+        // Westlich von UTC rückt ein Kauf nur mit Datum (00:00 UTC) auf den Tagesbeginn des Nutzers, und ein Kauf
+        // mit Uhrzeit kann dann davor liegen. Vorher galt die gerückte Zeit des Datums, und ein Stück, das über
+        // den Tageswechsel der Firma lief, blieb ohne Meldung (fünfte ChatGPT-Prüfung 24.12.2026, F10).
         func eroeffnung(_ t: Trade) -> Date {
-            nutzer.map { Trade.imKalender(t.openTime, nurDatum: t.kaufzeiten[0].nurDatum, kalender: $0) } ?? t.openTime
+            guard let nutzer else { return t.openTime }
+            return t.kaufzeiten(im: nutzer)
+                .map { Trade.imKalender($0.zeit, nurDatum: $0.nurDatum, kalender: nutzer) }.min() ?? t.openTime
         }
         func beginn(_ kalendertag: Date) -> Date {
             kalender.date(bySettingHour: r.tageswechselMinuten / 60, minute: r.tageswechselMinuten % 60, second: 0,

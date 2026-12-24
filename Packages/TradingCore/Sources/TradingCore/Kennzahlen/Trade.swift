@@ -164,18 +164,43 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// mindestens einer. Ein Kauf nur mit Datum und einer mit Uhrzeit zur selben Zeit sind zwei Käufe, das Datum
     /// zuerst (ChatGPT-Prüfung 23.12.2026, D10). `automatisch`: Sparplan-Ausführung oder Gutschrift, kein Einstieg
     /// (`Einstiegslos.automatisch`); neben einem gewöhnlichen Kauf zur selben Zeit bleibt sie ein eigener Kauf.
-    public var kaufzeiten: [(zeit: Date, nurDatum: Bool, automatisch: Bool)] {
+    /// Ob die Eröffnung ohne bekannte Käufe nur ein Datum trägt, sagt `eroeffnungOhneUhrzeit`, hier ohne Kalender.
+    public var kaufzeiten: [(zeit: Date, nurDatum: Bool, automatisch: Bool)] { kaufzeiten(im: nil) }
+
+    /// Wie `kaufzeiten`, die Eröffnung ohne bekannte Käufe im Kalender des Nutzers (`eroeffnungOhneUhrzeit`). Für
+    /// die Einstiege der Regelprüfung und des Musters „Überhandeln“ (`Regelpruefung.Einstieg.alle`), die Haltedauer
+    /// und die Prop-Firm-Prüfung: Dort steht ein Datum, das die Erweiterung gerückt hat, wie in der App.
+    /// `einstiegsschluessel` bleibt ohne Kalender: Er gruppiert nur die Trades eines Laufs.
+    func kaufzeiten(im kalender: Calendar?) -> [(zeit: Date, nurDatum: Bool, automatisch: Bool)] {
         let kaeufe = kaufstellen(lose ?? [])
-        return kaeufe.isEmpty ? [(zeit: openTime, nurDatum: nurDatum, automatisch: false)] : kaeufe
+        guard kaeufe.isEmpty else { return kaeufe }
+        return [(zeit: openTime, nurDatum: eroeffnungOhneUhrzeit(im: kalender), automatisch: false)]
+    }
+
+    /// Trägt die Eröffnung eines Trades ohne bekannte Käufe (Ticket, Hand-Trade) nur ein Datum? Das Merkmal des
+    /// Trades allein sagt es nicht: Ein Hand-Trade ohne Ausstiegszeit trägt `nurDatum` für seinen Schluss und kennt
+    /// seine Einstiegszeit. Vorher galt das Merkmal auch für den Einstieg: Die Regelprüfung verglich dann nur die
+    /// Tage, und ein Einstieg um 11:00 nach einem Verlust um 09:30 blieb ohne Meldung zu Tagesverlust,
+    /// Monatsverlust und „Stopp nach Verlusten“ (fünfte ChatGPT-Prüfung 24.12.2026, F1).
+    /// Nur ein Datum ist die Eröffnung, wenn der Trade das Merkmal trägt und sie auf Mitternacht steht: in UTC oder
+    /// deutscher Zeit (so speichern es die Importer), mit `kalender` auch am Tagesbeginn des Nutzers westlich von
+    /// UTC, wohin die Erweiterung ein Datum rückt (`Trade.tagesende`). Dieselbe Regel gilt je Kauf
+    /// (`ohneUhrzeit(_:)`) und bei offenen Positionen und offenem Risiko (`Regelposition.Teil.stelle`).
+    /// Bekannte Grenze: Ein Hand-Trade ohne Ausstiegszeit, dessen Einstieg genau auf einer dieser Mitternächte
+    /// liegt, gilt weiter als Buchung nur mit Datum.
+    func eroeffnungOhneUhrzeit(im kalender: Calendar?) -> Bool {
+        guard let kalender else { return Self.ohneUhrzeit(openTime, imTrade: nurDatum) }
+        return Self.tagesende(openTime, nurDatum: nurDatum, kalender: kalender) != nil
     }
 
     /// Käufe, die für die Regelprüfung an diesem Trade stehen: seine eigenen (`kaufzeiten`) und die der Stücke, die
     /// nach ihm als Rest blieben (`rest`). Mit ihm schloss ihre Position, also trägt er ihre Einstiege: Ein Nachkauf
     /// in die laufende Position bleibt ein Einstieg, auch wenn seine Stücke danach als Rest liegen (E2).
-    var kaufzeitenMitRest: [(zeit: Date, nurDatum: Bool, automatisch: Bool)] {
-        guard let rest, !rest.isEmpty else { return kaufzeiten }
+    /// - Parameter kalender: Kalender des Nutzers für die Eröffnung ohne bekannte Käufe (`eroeffnungOhneUhrzeit`).
+    func kaufzeitenMitRest(im kalender: Calendar?) -> [(zeit: Date, nurDatum: Bool, automatisch: Bool)] {
+        guard let rest, !rest.isEmpty else { return kaufzeiten(im: kalender) }
         // Ohne bekannte eigene Käufe bleibt die Eröffnung stehen, die Käufe im Rest kommen dazu.
-        guard let lose, !lose.isEmpty else { return kaufzeiten + kaufstellen(rest) }
+        guard let lose, !lose.isEmpty else { return kaufzeiten(im: kalender) + kaufstellen(rest) }
         return kaufstellen(lose + rest)
     }
 
@@ -227,10 +252,14 @@ public struct Trade: Sendable, Equatable, Identifiable {
         return netProfit / risk
     }
 
-    /// Wurde `self` sicher geschlossen, bevor `t` eröffnet wurde? Ohne Uhrzeit (`nurDatum`) auf einer
-    /// der beiden Seiten zählt nur ein früherer Kalendertag, weil die Reihenfolge am selben Tag unbekannt ist.
+    /// Wurde `self` sicher geschlossen, bevor `t` eröffnet wurde? Ohne Uhrzeit am Schluss von `self`
+    /// (`schlussOhneUhrzeit`) oder am Kauf zur Eröffnung von `t` zählt nur ein früherer Kalendertag, weil die
+    /// Reihenfolge am selben Tag unbekannt ist. Ob die Eröffnung eine Uhrzeit trägt, sagt ihr Kauf, nicht das
+    /// Merkmal des ganzen Trades (`kaufzeiten`, F1).
     func sicherGeschlossen(vor t: Trade, kalender: Calendar) -> Bool {
-        sicherGeschlossen(vor: t.openTime, nurDatum: t.nurDatum, id: t.id, kalender: kalender)
+        let kaeufe = t.kaufzeiten(im: kalender)
+        let eroeffnung = kaeufe.first { $0.zeit == t.openTime } ?? kaeufe[0]
+        return sicherGeschlossen(vor: t.openTime, nurDatum: eroeffnung.nurDatum, id: t.id, kalender: kalender)
     }
 
     /// Wie oben für einen Einstieg, der kein geschlossener Trade ist (offene Position, Nachkauf). Schluss und
@@ -277,6 +306,15 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// Beginn des Eröffnungstags im Kalender des Nutzers; siehe `tagesbeginn`.
     public func eroeffnungstag(_ kalender: Calendar) -> Date {
         Self.tagesbeginn(openTime, nurDatum: nurDatum, kalender: kalender)
+    }
+
+    /// Tag des frühesten Kaufs im Kalender des Nutzers, jeder Kauf mit seiner eigenen Genauigkeit
+    /// (`kaufzeiten`). Westlich von UTC kann ein Kauf mit Uhrzeit am Vorabend liegen, während ein Kauf nur mit
+    /// Datum gespeichert früher steht (00:00 UTC) und beim Nutzer erst am Tag danach zählt: Die Position begann
+    /// dann am Vortag, nicht am Tag der gespeicherten Eröffnung.
+    func ersterKauftag(_ kalender: Calendar) -> Date {
+        kaufzeiten(im: kalender).map { Self.tagesbeginn($0.zeit, nurDatum: $0.nurDatum, kalender: kalender) }.min()
+            ?? eroeffnungstag(kalender)
     }
 
     /// Beginn des Schlusstags im Kalender des Nutzers; siehe `tagesbeginn`.
