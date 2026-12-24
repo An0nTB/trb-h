@@ -9,7 +9,9 @@ import Foundation
 /// Eine Position ist die durchgehende Haltezeit eines Bestands: vom ersten Kauf, bis der Bestand wieder leer ist.
 /// Nachkäufe und Teilverkäufe dazwischen gehören zu ihr, gleich welcher Verkauf welchen Kauf aufbraucht
 /// (ChatGPT-Nachprüfung 23.12.2026, N2). Bleibt nach einem Verkauf nur ein Rest unter der Restschwelle, ist die
-/// Position ebenfalls zu (`Restregel`).
+/// Position ebenfalls zu (`Restregel`). Der Verkauf, der sie so schließt, hält fest, welche Stücke als Rest blieben
+/// (`Trade.rest`); ein späterer Verkauf nur aus dem Rest trägt das Merkmal `Trade.ausRest`. Damit bleibt die
+/// Regelprüfung bei ihrem Urteil, was auch später mit dem Rest geschieht (vierte ChatGPT-Prüfung 24.12.2026, E2).
 public enum Positionsbildung {
     /// Ab wann ein Rest nach einem Verkauf die Position nicht mehr offen hält (Tim 23.12.2026, Doc 02 Nr. 82;
     /// Zahlen in der Recherche R8): Er ist weniger wert als `wert` Einheiten der Handelswährung, bewertet zum Kurs
@@ -53,6 +55,8 @@ public enum Positionsbildung {
         /// Reste geschlossener Positionen unter der Restschwelle (`Restregel`), nach Kaufzeit. Sie liegen weiter im
         /// Bestand und gehen mit ihrem Einstand in den Verkauf ein, der sie aufbraucht, zählen aber nicht als offene
         /// Position: auch nach einem neuen Kauf nicht, sonst stünde der Rest wieder als eigener Kauf in der Liste.
+        /// Das ist der Stand von jetzt. Was beim Schluss einer Position als Rest blieb, steht dauerhaft an dem
+        /// Verkauf, der sie schloss (`Trade.rest`).
         public var reste: [Ausfuehrung] = []
 
         /// Noch offene Käufe mit ihrer Restmenge, nach Kaufzeit.
@@ -180,9 +184,11 @@ public enum Positionsbildung {
                 // Der Verkauf braucht die ältesten Käufe zuerst auf, also zuerst die Reste.
                 restlose[s] = max(0, (restlose[s] ?? 0) - ((bestand[s]?.count ?? 0) - kaeufe.count))
                 bestand[s] = kaeufe
+                var verkauft: Int?
                 if rest < a.menge {
                     trades.append(trade(verkauf: rest == 0 ? a : anteil(a, a.menge - rest), lose: lose, phase: phasen[s]))
                     phasen[s]?.verkaeufe.append(trades.count - 1)
+                    verkauft = trades.count - 1
                 }
                 // Bestand leer: Die Position ist zu, der nächste Kauf beginnt eine neue.
                 if kaeufe.isEmpty {
@@ -191,8 +197,12 @@ public enum Positionsbildung {
                           regel.istRest(menge: kaeufe.map(\.menge).reduce(0, +), kurs: a.betrag / a.menge,
                                         groesster: phase.groesster) {
                     // Nur noch ein Rest unter der Schwelle: Die Position ist zu, der Rest bleibt im Bestand liegen.
+                    // Welche Stücke es sind, steht ab jetzt an diesem Verkauf und ändert sich nicht mehr (E2).
                     phasen[s]?.zu = true
                     restlose[s] = kaeufe.count
+                    if let verkauft {
+                        trades[verkauft].rest = einstiegslose(kaeufe, imTrade: trades[verkauft].nurDatum)
+                    }
                 }
                 if rest > 0 { ohneBestand.append(anteil(a, rest)) }
             }
@@ -310,25 +320,34 @@ public enum Positionsbildung {
         trade.wertJePunkt = v.menge
         // Nur wenn die Position vor dem ersten Kauf dieses Verkaufs begann (Nachkauf, späterer Teilverkauf).
         if let phase, phase.beginn != trade.openTime { trade.positionsbeginn = phase.beginn }
-        // Je Kauf (Zeit und Genauigkeit) die Stückzahl und der Einstand je Stück, den der Verkauf daraus nahm. Ein
-        // Kauf nur mit Datum und einer mit Uhrzeit zur selben Zeit bleiben zwei Käufe, ebenso eine
-        // Sparplan-Ausführung oder Gutschrift neben einem gewöhnlichen Kauf: Nur der gewöhnliche ist ein Einstieg.
+        // Die Position war schon unter der Restschwelle zu: Dieser Verkauf nimmt nur aus ihrem Rest.
+        if phase?.zu == true { trade.ausRest = true }
+        trade.lose = einstiegslose(anteile, imTrade: trade.nurDatum)
+        return trade
+    }
+
+    /// Die Käufe hinter `stuecke`: je Kauf (Zeit, Genauigkeit, Art) die Stückzahl und der Einstand je Stück. So
+    /// stehen sie am Trade, für die Stücke, die ein Verkauf nahm (`Trade.lose`), und für die, die nach ihm als Rest
+    /// blieben (`Trade.rest`). Ein Kauf nur mit Datum und einer mit Uhrzeit zur selben Zeit bleiben zwei Käufe,
+    /// ebenso eine Sparplan-Ausführung oder Gutschrift neben einem gewöhnlichen Kauf: Nur der gewöhnliche ist ein
+    /// Einstieg.
+    /// - Parameter nurDatum: `Trade.nurDatum` des Trades, an dem die Käufe stehen.
+    private static func einstiegslose(_ stuecke: [Ausfuehrung], imTrade nurDatum: Bool) -> [Einstiegslos] {
         var jeKauf: [Kaufstelle: (menge: Decimal, einstand: Decimal)] = [:]
-        for teil in anteile {
+        for teil in stuecke {
             let stelle = Kaufstelle(zeit: teil.zeit, nurDatum: teil.nurDatum, automatisch: teil.automatisch)
             let bisher = jeKauf[stelle] ?? (menge: 0, einstand: 0)
             jeKauf[stelle] = (menge: bisher.menge + teil.menge, einstand: bisher.einstand - teil.betrag)
         }
         let nachZeit = jeKauf.sorted { ($0.key.zeit, $0.key.stufe) < ($1.key.zeit, $1.key.stufe) }
-        trade.lose = nachZeit.map { stelle, kauf in
+        return nachZeit.map { stelle, kauf in
             // Die Genauigkeit steht nur dabei, wo die Regel ohne Angabe (`Trade.ohneUhrzeit`) nicht stimmt.
-            let nachRegel = Trade.ohneUhrzeit(stelle.zeit, imTrade: trade.nurDatum)
+            let nachRegel = Trade.ohneUhrzeit(stelle.zeit, imTrade: nurDatum)
             return Einstiegslos(zeit: stelle.zeit, menge: kauf.menge,
                                 preis: kauf.menge > 0 ? kauf.einstand / kauf.menge : nil,
                                 nurDatum: stelle.nurDatum == nachRegel ? nil : stelle.nurDatum,
                                 automatisch: stelle.automatisch ? true : nil)
         }
-        return trade
     }
 
     /// Ein Kauf hinter einem Trade: seine Zeit, ob sie nur ein Datum ist und ob er ohne eigene Entscheidung kam

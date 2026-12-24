@@ -6,6 +6,10 @@ import Foundation
 /// Buchungen nur mit Datum stehen an ihrer Stelle im Kalender des Nutzers (`Trade.imKalender`): Westlich von UTC
 /// zählt ein Kauf nur mit Datum ab dem Beginn seines Buchungstags dort, nicht ab 00:00 UTC am Vorabend
 /// (ChatGPT-Prüfung 23.12.2026, D9).
+/// Schließt ein Verkauf die Position unter der Restschwelle, gehören die Stücke, die als Rest blieben, bis zu ihm
+/// dazu (`Trade.rest`): mit ihren Käufen, ihrer Stückzahl und ihrem Risiko. Danach sind sie zu, und ein Verkauf nur
+/// aus dem Rest ist kein Teil (`Regelpruefung.regelpositionen`). Vorher fehlten sie: Der größte Bestand war zu
+/// klein und mit ihm das Risiko der Zeit davor (vierte ChatGPT-Prüfung 24.12.2026, E2).
 struct Regelposition {
     /// Stelle eines Kaufs in der Reihenfolge der Käufe: sein Zeitpunkt im Kalender des Nutzers und ob er nur ein
     /// Datum trägt. Zur selben Zeit steht das Datum vor der Uhrzeit, wie bei den Einstiegen eines Tages
@@ -48,10 +52,12 @@ struct Regelposition {
         /// Position und steht den übrigen Stücken zu (ChatGPT-Prüfung 23.12.2026, D6).
         var geplant: Decimal?
         /// Stückzahl in der Zählung des offenen Rests: Ein Split nach dem Verkauf ist eingerechnet
-        /// (`Trade.splitfaktor`), sonst mischten sich alte und neue Stücke (N6).
+        /// (`Trade.splitfaktor`), sonst mischten sich alte und neue Stücke (N6). Mit den Stücken, die nach dem
+        /// Verkauf als Rest unter der Restschwelle blieben (`Trade.rest`).
         var menge: Decimal?
         /// Käufe hinter dem Teil mit ihrem Zeitpunkt im Kalender des Nutzers und dem Merkmal „nur Datum“ je Kauf
-        /// (`Trade.ohneUhrzeit`); leer heißt: alles zur Eröffnung der Position.
+        /// (`Trade.ohneUhrzeit`); leer heißt: alles zur Eröffnung der Position. Erst die Käufe der verkauften
+        /// Stücke, dann die der Stücke im Rest (`Trade.rest`).
         var lose: [Einstiegslos]
         /// Risiko aus dem Stop je Kauf in Kontowährung, in der Reihenfolge von `lose`; `nil` ohne Stop, ohne den
         /// Einstand je Kauf oder ohne Geldwert je Kurspunkt.
@@ -61,20 +67,31 @@ struct Regelposition {
         ///   lässt sich nicht umrechnen; das geplante Risiko steht in Kontowährung und zählt (Befund 11, Tim
         ///   22.12.2026). Ohne geplantes Risiko bleibt der Betrag unbekannt und zählt nicht.
         init(_ t: Trade, ohneBetrag: Bool, kalender: Calendar) {
-            let kaeufe = (t.lose ?? []).map { kauf in
+            let eroeffnung = Self.stelle(t.openTime, nurDatum: t.nurDatum, kalender: kalender)
+            var kaeufe = ((t.lose ?? []) + (t.rest ?? [])).map { kauf in
                 var k = kauf
                 k.nurDatum = t.ohneUhrzeit(kauf)
                 k.zeit = Trade.imKalender(kauf.zeit, nurDatum: t.ohneUhrzeit(kauf), kalender: kalender)
                 return k
             }
+            // Stücke im Rest ohne lesbare eigene Käufe (beschädigte Datei): Für die verkauften Stücke steht die
+            // Eröffnung, wie bei den Einstiegen (`Trade.kaufzeitenMitRest`). Sonst begänne der Teil erst mit dem
+            // Kauf im Rest.
+            if (t.lose ?? []).isEmpty, !kaeufe.isEmpty {
+                let ersatz = Einstiegslos(zeit: eroeffnung.zeit, menge: t.lots, nurDatum: eroeffnung.nurDatum)
+                kaeufe.insert(ersatz, at: 0)
+            }
+            let stueckeImRest = (t.rest ?? []).map(\.menge).reduce(0, +)
             id = t.id
-            beginn = kaeufe.map(Self.stelle).min()
-                ?? Self.stelle(t.openTime, nurDatum: t.nurDatum, kalender: kalender)
+            beginn = kaeufe.map(Self.stelle).min() ?? eroeffnung
             schluss = Trade.imKalender(t.closeTime, nurDatum: t.schlussOhneUhrzeit, kalender: kalender)
             tagesende = Trade.tagesende(t.closeTime, nurDatum: t.schlussOhneUhrzeit, kalender: kalender)
-            menge = t.lots * (t.splitfaktor ?? 1)
+            menge = (t.lots + stueckeImRest) * (t.splitfaktor ?? 1)
             lose = kaeufe
-            ausStop = ohneBetrag ? nil : t.stopRisiko
+            // Ohne Einstand je Kauf tragen die Stücke im Rest je Stück dasselbe Risiko wie die verkauften.
+            ausStop = ohneBetrag ? nil : t.stopRisiko.map { risiko in
+                stueckeImRest > 0 && t.lots > 0 ? risiko * (t.lots + stueckeImRest) / t.lots : risiko
+            }
             geplant = t.geplantesRisiko.flatMap { $0 > 0 ? $0 : nil }
             stoprisiken = ohneBetrag ? nil : Self.stoprisiken(t)
         }
@@ -107,13 +124,15 @@ struct Regelposition {
 
         /// Risiko aus dem Stop je Kauf in Kontowährung: Abstand des eigenen Kaufkurses zum Stop mal Stückzahl mal
         /// Geldwert eines Kurspunkts je Stück. Negativ bei einem Kauf jenseits des Stops. `nil`, wenn der Stop, der
-        /// Geldwert oder ein Einstand fehlt (Ticket, Datei vor 0.36.0).
+        /// Geldwert oder ein Einstand fehlt (Ticket, Datei vor 0.36.0). Die Stücke im Rest (`Trade.rest`) tragen
+        /// den Stop und den Geldwert je Stück des Verkaufs, der die Position schloss: Bis zu ihm lagen sie unter
+        /// demselben Stop.
         static func stoprisiken(_ t: Trade) -> [Decimal]? {
             guard let stop = t.stopLoss, let punktwert = t.punktwert, t.lots > 0, let lose = t.lose, !lose.isEmpty else {
                 return nil
             }
             var risiken: [Decimal] = []
-            for los in lose {
+            for los in lose + (t.rest ?? []) {
                 guard let preis = los.preis else { return nil }
                 risiken.append((t.side == .buy ? preis - stop : stop - preis) * los.menge * punktwert / t.lots)
             }

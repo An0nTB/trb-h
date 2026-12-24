@@ -9,7 +9,7 @@ extension Trade: Codable {
         case id, symbol, side, lots, openTime, closeTime, openPrice, closePrice
         case stopLoss, takeProfit, commission, swap, profit, taxes, produktart, nurDatum, waehrung
         case geplantesRisiko, basiswert, markterwartung, wertJePunkt, lose, positionsbeginn, splitfaktor
-        case schlussNurDatum
+        case schlussNurDatum, rest, ausRest
     }
 
     public init(from decoder: any Decoder) throws {
@@ -43,6 +43,10 @@ extension Trade: Codable {
         splitfaktor = try? c.optionalerBetrag(.splitfaktor)
         // Ab Rechenkern 0.40.0; fehlt es, gilt der Schluss als so genau wie der Trade (`nurDatum`).
         schlussNurDatum = try? c.decodeIfPresent(Bool.self, forKey: .schlussNurDatum)
+        // Ab Rechenkern 0.46.0; fehlen sie, zählt ein Rest wie vorher erst mit seinem Verkauf und als Teil der
+        // Position (`Trade.rest`, `Trade.ausRest`).
+        rest = try? c.decodeIfPresent([Einstiegslos].self, forKey: .rest)
+        ausRest = (try? c.decodeIfPresent(Bool.self, forKey: .ausRest)) == true ? true : nil
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -74,6 +78,8 @@ extension Trade: Codable {
         try c.encodeIfPresent(positionsbeginn, forKey: .positionsbeginn)
         try c.encodeIfPresent(splitfaktor?.description, forKey: .splitfaktor)
         try c.encodeIfPresent(schlussNurDatum, forKey: .schlussNurDatum)
+        try c.encodeIfPresent(rest, forKey: .rest)
+        if ausRest == true { try c.encode(true, forKey: .ausRest) }
     }
 }
 
