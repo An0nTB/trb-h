@@ -44,6 +44,8 @@ public enum Ideenablage {
         case grundZuLang(erlaubt: Int)
         /// Für Wert und Tag stehen noch Ideen mit diesen Kennungen.
         case ideenStehen([String])
+        /// Derselbe Auftrag hat für Wert und Tag schon eine Absage vermerkt; es gilt die erste.
+        case doppelt
     }
 
     public struct Absagebefund: Sendable, Equatable {
@@ -203,6 +205,9 @@ private struct Lauf {
         let stehen = datei.ideen.filter { $0.symbol == symbol && $0.handelstag == absage.handelstag }.map(\.id)
         guard stehen.isEmpty else { return ablehnen(.ideenStehen(stehen)) }
         let amPlatz: (KeinTrade) -> Bool = { $0.symbol == symbol && $0.handelstag == absage.handelstag }
+        // Zwei Absagen für denselben Wert und Tag in einem Auftrag: Die erste gilt. Nacheinander vermerkt, lösten sie
+        // einander bei jedem Aufruf neu ab, und derselbe Auftrag änderte die Datei jedes Mal.
+        guard !bericht.vermerkt.contains(where: amPlatz) else { return ablehnen(.doppelt) }
         // Dieselbe Absage noch einmal ändert nichts, auch nicht ihren Zeitpunkt.
         if let schon = datei.keinTrade.first(where: amPlatz), schon.grund == grund {
             bericht.vermerkt.append(schon)

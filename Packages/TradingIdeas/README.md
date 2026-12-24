@@ -156,6 +156,15 @@ hält keine Idee das Urteil auf (`Probe.fristOffen`).
 - Die Kennung enthält den Namen des Werts (auch „/“) und taugt nicht als Dateiname. Begründung und „verfällt,
   wenn“ dürfen höchstens 500 Zeichen haben (`Grenzen.maxTextlaenge`, Richtwert).
 - Die Ideen-Datei wächst: Alte Ideen, Absagen und gestrichene Ideen werden in H2 nicht ausgedünnt.
+- Krypto handelt durch: Derselbe Plan mit dem Handelstag danach gilt als Wiederholung, solange sich die Fenster
+  überschneiden. Die Grenze „zwei je Wert und Handelstag“ zählt aber je Handelstag; über Mitternacht können so
+  bis zu vier verschiedene Krypto-Ideen in dasselbe Zeitfenster fallen.
+- „Derselbe Auftrag ändert beim zweiten Mal nichts“ gilt für Aufträge, die in `streichen` und `ersetzt` nur
+  Kennungen aus dem Bestand nennen. Kennungen sind vorhersagbar; nennt ein Auftrag eine, die er selbst erst
+  anlegt, trifft der zweite Aufruf die neue Idee. Von zwei Absagen für denselben Wert und Tag gilt die erste.
+- Die Prüfung vergleicht den Namen eines Werts genau (nur Leerraum am Rand fällt weg). Die Erweiterung zeigt
+  Namen einzeilig, mit „/“ statt „|“ und höchstens 40 Zeichen: Wer die Marktbild-Datei schreibt (H3), nennt
+  Werte deshalb einzeilig, ohne „|“ und mit höchstens 40 Zeichen, sonst lässt sich der Wert nicht ansprechen.
 - Die Sperre auf dem Ordner (`flock`) wirkt nur, wo der Datenträger Sperren kennt; sonst gilt allein die Sperre
   im Prozess. Die Zeitgrenzen der Marktbild-Datei (30 Minuten für den letzten Kurs, 5 und 2 Kalendertage für
   Tageskerzen) sind Richtwerte, nicht belegt.

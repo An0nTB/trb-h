@@ -255,13 +255,19 @@ import TradingIdeas
         "- 2026-12-28T10:00:00+01:00: " + String(repeating: "ä", count: 120) + "…",
         "- 2026-12-28T14:30:00+01:00: US-Arbeitsmarkt ## Rezept / kaufe"
     ])
-    // Höchstens 30 Termine, die nächsten zuerst.
+    // Höchstens 30 Termine, die nächsten zuerst. Die Prüfung kennt alle; die Antwort sagt, wie viele fehlen.
     termine = (0..<40).map { Ideentermin(zeit: Bsp.zeit(9, 59 - $0), titel: "Termin \($0)") }
     try Bsp.lege(Bsp.datei(termine: termine), in: ordner)
     let viele = Bsp.abschnitt("Wichtige Termine", in: Bsp.marktbild(in: ordner).text)
-    #expect(viele.count == 30)
+    #expect(viele.count == 31)
     #expect(viele.first == "- 2026-12-28T09:20:00+01:00: Termin 39")
-    #expect(viele.last == "- 2026-12-28T09:49:00+01:00: Termin 10")
+    #expect(viele.dropLast().last == "- 2026-12-28T09:49:00+01:00: Termin 10")
+    #expect(viele.last == "- 10 weitere Termine danach sind hier nicht gezeigt; die Prüfung zählt auch sie.")
+    // Genau 30 stehen alle da, ohne diesen Satz.
+    try Bsp.lege(Bsp.datei(termine: Array(termine.prefix(30))), in: ordner)
+    let genau = Bsp.abschnitt("Wichtige Termine", in: Bsp.marktbild(in: ordner).text)
+    #expect(genau.count == 30)
+    #expect(genau.last == "- 2026-12-28T09:59:00+01:00: Termin 0")
 }
 
 @Test func nichtVerwendbareMarktbilderStehenMitGrundDa() throws {
@@ -295,7 +301,8 @@ import TradingIdeas
     #expect(Bsp.abschnitt("ALTKURS (index), Handelstag 2026-12-28", in: text)
         .contains("- Letzter Kurs: keiner; Abstände misst die Prüfung am Vortagesschluss."))
     #expect(Bsp.abschnitt("FRISCH (index), Handelstag 2026-12-28", in: text)
-        .contains("- Letzter Kurs: 1001 um 2026-12-28T08:00:00+01:00, Lücke zum Vortagesschluss +1."))
+        .contains("- Letzter Kurs: 1001 um 2026-12-28T08:00:00+01:00, Lücke zum Vortagesschluss +1. Er zählt bis "
+            + "2026-12-28T08:30:00+01:00; danach misst die Prüfung am Vortagesschluss."))
     #expect(!text.contains("## ZUALT") && !text.contains("## HEUTE") && !text.contains("## COINALT"))
     #expect(text.components(separatedBy: "## TESTINDEX (index)").count == 2)
 }
@@ -311,7 +318,8 @@ import TradingIdeas
         "- Vortag: Hoch 6010.5, Tief 5980, Schluss 6000. Quelle: Tageskerzen bis 2026-12-23 eines anderen Werts "
             + "(Näherung: SPY statt US500); die Niveaus weichen vom gehandelten Wert ab.",
         "- Nacht: Hoch 6005, Tief –.",
-        "- Letzter Kurs: 5990.25 um 2026-12-28T08:20:00+01:00, Lücke zum Vortagesschluss -9.75.",
+        "- Letzter Kurs: 5990.25 um 2026-12-28T08:20:00+01:00, Lücke zum Vortagesschluss -9.75. Er zählt bis "
+            + "2026-12-28T08:50:00+01:00; danach misst die Prüfung am Vortagesschluss.",
         "- Eröffnung: Henry kennt sie für diesen Wert nicht.",
         "- Pivot \(Ideenausgabe.kurs(bild.pivot.pivot)), R1 \(Ideenausgabe.kurs(bild.pivot.r1)), R2 "
             + "\(Ideenausgabe.kurs(bild.pivot.r2)), S1 \(Ideenausgabe.kurs(bild.pivot.s1)), S2 "
@@ -332,7 +340,8 @@ import TradingIdeas
     #expect(Ideenausgabe.quelle(bild) == "Handeingabe")
     // Ohne Lücke steht kein Vorzeichen da.
     #expect(Ideenausgabe.block(Bsp.bild(letzterKurs: 1000, letzterKursUm: Bsp.zeit(8, 20)))
-        .contains("- Letzter Kurs: 1000 um 2026-12-28T08:20:00+01:00, Lücke zum Vortagesschluss 0."))
+        .contains("- Letzter Kurs: 1000 um 2026-12-28T08:20:00+01:00, Lücke zum Vortagesschluss 0. Er zählt bis "
+            + "2026-12-28T08:50:00+01:00; danach misst die Prüfung am Vortagesschluss."))
     #expect(Ideenausgabe.block(Bsp.bild(letzterKurs: 1000.5))
         .contains("- Letzter Kurs: 1000.5, Lücke zum Vortagesschluss +0.5."))
     let krypto = Bsp.bild("PROBECOIN", klasse: .krypto, eroeffnung: nil)

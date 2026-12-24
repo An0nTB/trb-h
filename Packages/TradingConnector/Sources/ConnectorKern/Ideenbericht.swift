@@ -8,6 +8,7 @@ enum Ideenbericht {
     private static func kurs(_ wert: Decimal) -> String { Ideenausgabe.kurs(wert) }
     private static func zeit(_ zeitpunkt: Date) -> String { Ideenausgabe.zeit(zeitpunkt) }
     private static func name(_ symbol: String) -> String { Ideenausgabe.name(symbol) }
+    private static func kennung(_ kennung: String) -> String { Ideenausgabe.kennung(kennung) }
 
     static let listen = "ideen, keinTrade und streichen"
 
@@ -86,7 +87,7 @@ enum Ideenbericht {
     static func angenommen(_ b: Ideenablage.Bericht, jetzt: Date) -> [String] {
         guard !b.angenommen.isEmpty else { return [] }
         let zeilen = b.angenommen.map { idee in
-            [idee.id, name(idee.symbol), "\(idee.handelstag)", idee.horizont.rawValue, idee.richtung.rawValue,
+            [kennung(idee.id), name(idee.symbol), "\(idee.handelstag)", idee.horizont.rawValue, idee.richtung.rawValue,
              idee.bedingung.rawValue, kurs(idee.ausloeser), kurs(idee.stop), kurs(idee.ziel1),
              idee.ziel2.map(kurs) ?? "–", idee.chanceRisiko.map { kurs($0.gerundet(2)) } ?? "–",
              "\(zeit(idee.gueltigVon)) bis \(zeit(idee.gueltigBis))", zeit(idee.schluss),
@@ -98,7 +99,10 @@ enum Ideenbericht {
                                  "Stand"], zeilen)]
         if !b.ersetzt.isEmpty {
             z.append("\n## Neue Fassung")
-            z += b.ersetzt.map { "- \($0.neu) löst \($0.alt) ab; \($0.alt) steht jetzt bei den gestrichenen Ideen." }
+            z += b.ersetzt.map { paar in
+                let alt = kennung(paar.alt)
+                return "- \(kennung(paar.neu)) löst \(alt) ab; \(alt) steht jetzt bei den gestrichenen Ideen."
+            }
         }
         return z
     }
@@ -106,10 +110,10 @@ enum Ideenbericht {
     static func bestaetigt(_ liste: [Ideenablage.Bestaetigung]) -> [String] {
         guard !liste.isEmpty else { return [] }
         return ["\n## Schon vorhanden"] + liste.map { eintrag in
-            var satz = "- \(plan(eintrag.wiederholung.vorschlag)): gleicht der Idee \(eintrag.wiederholung.kennung). "
+            var satz = "- \(plan(eintrag.wiederholung.vorschlag)): gleicht der Idee \(kennung(eintrag.wiederholung.kennung)). "
                 + "Sie bleibt, wie sie ist, auch ihr Zeitfenster."
             if let alt = eintrag.sollteErsetzen {
-                satz += " Die Idee \(alt), die abgelöst werden sollte, bleibt ebenfalls stehen; zum Entfernen in "
+                satz += " Die Idee \(kennung(alt)), die abgelöst werden sollte, bleibt ebenfalls stehen; zum Entfernen in "
                     + "streichen nennen."
             }
             return satz
@@ -178,7 +182,9 @@ enum Ideenbericht {
         case .grundZuLang(let erlaubt):
             "Die Begründung ist zu lang, erlaubt sind höchstens \(erlaubt) Zeichen."
         case .ideenStehen(let kennungen):
-            "Für Wert und Tag stehen Ideen (\(kennungen.joined(separator: ", "))); eine Absage gilt nur ohne Idee."
+            "Für Wert und Tag stehen Ideen (\(kennungen.map(kennung).joined(separator: ", "))); eine Absage gilt nur ohne Idee."
+        case .doppelt:
+            "Für Wert und Tag steht in diesem Auftrag schon eine Absage; es gilt die erste."
         }
     }
 

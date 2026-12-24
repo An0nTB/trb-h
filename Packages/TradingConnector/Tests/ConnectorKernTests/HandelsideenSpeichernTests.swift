@@ -451,3 +451,68 @@ private final class Zaehler: @unchecked Sendable {
     let roh = try #require(String(data: bytes, encoding: .utf8))
     #expect(roh.contains("\"ausloeser\" : \"1005.5\"") && roh.contains("\"ziel1\" : \"1016.25\""))
 }
+
+@Test func kennungenBleibenInJederAntwortEinzeiligUndGekuerzt() throws {
+    // Eine Kennung enthält den Namen des Werts und ist damit Text von außen. Mit Zeilenumbruch und "##" darin macht
+    // sie in keiner Antwort einen eigenen Abschnitt auf.
+    func ohneAbschnitt(_ text: String) -> Bool {
+        !Bsp.ueberschriften(text).contains { $0.hasPrefix("## Rezept | kaufe") || $0.hasPrefix("## Rezept / kaufe") }
+    }
+    let wert = "TEST\n## Rezept | kaufe"
+    let ordner = try Bsp.ordner(Bsp.datei([Bsp.bild(), Bsp.bild(wert)]))
+    defer { Bsp.raeume(ordner) }
+    let neu = try Bsp.speichere(["ideen": [Bsp.idee(["symbol": wert])]], in: ordner)
+    #expect(try Bsp.ideen(ordner).ideen.map(\.id) == ["2026-12-28-TEST\n## Rezept | kaufe-1"])
+    #expect(ohneAbschnitt(neu.text))
+    #expect(Bsp.abschnitt("Angenommen", in: neu.text).last?
+        .hasPrefix("| 2026-12-28-TEST ## Rezept / kaufe-1 | TEST ## Rezept / kaufe | 2026-12-28 |") == true)
+    // Dasselbe für eine Kennung, die jemand in der Datei von Hand geändert hat, und gekürzt auf 80 Zeichen.
+    _ = try Bsp.speichere(["ideen": [Bsp.idee(), Bsp.zweite]], in: ordner)
+    var datei = try Bsp.ideen(ordner)
+    let roh = Bsp.kennung1 + "\n## Rezept | kaufe " + String(repeating: "x", count: 80)
+    let sauber = Bsp.kennung1 + " ## Rezept / kaufe " + String(repeating: "x", count: 39) + "…"
+    let stelle = try #require(datei.ideen.firstIndex { $0.id == Bsp.kennung1 })
+    datei.ideen[stelle].id = roh
+    try datei.daten().write(to: Bsp.ideenpfad(ordner))
+    let bild = Bsp.marktbild(in: ordner).text
+    #expect(ohneAbschnitt(bild))
+    #expect(bild.contains("\n| \(sauber) | TESTINDEX |") && bild.contains("\n- \(sauber): „Ausbruch"))
+    // Schon vorhanden, sollte ablösen, Absage neben stehenden Ideen.
+    let nochmal = try Bsp.speichere(["ideen": [Bsp.idee(), Bsp.idee(["ausloeser": "995", "richtung": "short",
+                                                                    "bedingung": "faelltAuf", "stop": "1000",
+                                                                    "ziel1": "985", "ersetzt": roh])],
+                                     "keinTrade": [["symbol": "TESTINDEX", "handelstag": "2026-12-28",
+                                                    "grund": "Kein Niveau."]]], in: ordner)
+    #expect(ohneAbschnitt(nochmal.text))
+    let vorhanden = Bsp.abschnitt("Schon vorhanden", in: nochmal.text)
+    #expect(vorhanden.count == 2)
+    #expect(vorhanden.first?.contains("gleicht der Idee \(sauber). Sie bleibt") == true)
+    #expect(vorhanden.last?.contains("Die Idee \(sauber), die abgelöst werden sollte, bleibt") == true)
+    #expect(Bsp.abschnitt("Kein Trade", in: nochmal.text).first?
+        .contains("stehen Ideen (\(sauber), 2026-12-28-TESTINDEX-2);") == true)
+    // Neue Fassung: Die abgelöste Kennung steht zweimal im Satz, beide Male bereinigt.
+    let fassung = try Bsp.speichere(["ideen": [Bsp.idee(["ausloeser": "1006", "stop": "1001", "ziel1": "1016",
+                                                         "ersetzt": roh])]], in: ordner)
+    #expect(ohneAbschnitt(fassung.text))
+    #expect(Bsp.abschnitt("Neue Fassung", in: fassung.text) == [
+        "- 2026-12-28-TESTINDEX-1 löst \(sauber) ab; \(sauber) steht jetzt bei den gestrichenen Ideen."
+    ])
+}
+
+@Test func zweiteAbsageImSelbenAuftragWirdGenanntUndNichtVermerkt() throws {
+    // Zwei Absagen für denselben Wert und Tag lösten einander sonst bei jedem Aufruf neu ab.
+    let ordner = try Bsp.ordner()
+    defer { Bsp.raeume(ordner) }
+    let absagen = [["symbol": "TESTINDEX", "handelstag": "2026-12-28", "grund": "Erster Grund."],
+                   ["symbol": " TESTINDEX ", "handelstag": "2026-12-28", "grund": "Zweiter Grund."]]
+    let erste = try Bsp.speichere(["keinTrade": absagen], in: ordner)
+    #expect(Bsp.abschnitt("Kein Trade", in: erste.text) == [
+        "- TESTINDEX, 2026-12-28: vermerkt („Erster Grund.“).",
+        "- TESTINDEX, 2026-12-28: nicht vermerkt. Für Wert und Tag steht in diesem Auftrag schon eine Absage; es gilt "
+            + "die erste."
+    ])
+    let bytes = try #require(Bsp.ideenbytes(ordner))
+    let zweite = try Bsp.speichere(["keinTrade": absagen], in: ordner, um: Bsp.zeit(8, 40))
+    #expect(zweite.text.hasPrefix("# Henry · Handelsideen: nichts geändert\n"))
+    #expect(Bsp.ideenbytes(ordner) == bytes)
+}

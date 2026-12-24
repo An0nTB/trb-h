@@ -227,8 +227,11 @@ public enum Ideenpruefung {
     /// Ein verkehrtes oder leeres Zeitfenster überschneidet sich mit nichts: Der Vorschlag läuft durch die Prüfung
     /// und wird dort abgelehnt, statt als Wiederholung bestätigt zu werden.
     /// Texte, Art, Konfidenz, Ziel 2 und die Kennzeichnung "über Termin" entscheiden darüber nicht.
+    /// Krypto handelt durch: Ein Fenster in der Nacht passt zum Handelstag davor und zu dem danach. Dort zählt der
+    /// Handelstag deshalb nicht, sonst stünde derselbe Plan nach Mitternacht ein zweites Mal da.
     private static func gleicht(_ v: Ideenvorschlag, _ idee: Handelsidee) -> Bool {
-        v.symbol == idee.symbol && v.handelstag == idee.handelstag && v.richtung == idee.richtung
+        v.symbol == idee.symbol && (v.handelstag == idee.handelstag || idee.klasse == .krypto)
+            && v.richtung == idee.richtung
             && v.bedingung == idee.bedingung && v.ausloeser == idee.ausloeser && v.stop == idee.stop
             && v.ziel1 == idee.ziel1 && v.gueltigVon < v.gueltigBis
             && v.gueltigVon < idee.gueltigBis && idee.gueltigVon < v.gueltigBis

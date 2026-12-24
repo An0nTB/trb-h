@@ -146,3 +146,25 @@ private let zweiWerte = Ablage.marktbild([Ablage.bild(), Ablage.bild(symbol: "TE
     #expect(dort.bericht.abgelehnt.isEmpty)
     #expect(dort.bericht.angenommen.map(\.horizont) == [.heute])
 }
+
+@Test func vonZweiAbsagenFuerDenselbenPlatzGiltDieErste() {
+    // Nacheinander vermerkt, lösten sie einander bei jedem Aufruf neu ab: Derselbe Auftrag änderte die Datei
+    // jedes Mal. Deshalb gilt je Wert und Tag die erste Absage eines Auftrags, das Symbol ohne Rand.
+    let zweiter = Ablage.absage(" Zweiter Grund. ", symbol: " TESTINDEX ")
+    let auftrag = Ablage.auftrag(keinTrade: [Ablage.absage("Erster Grund."), Ablage.absage(symbol: "TESTWERT"), zweiter])
+    let erste = Ablage.wende(auftrag, marktbild: zweiWerte)
+    #expect(erste.datei.keinTrade.map(\.grund) == ["Erster Grund.", "Kein Niveau in Reichweite."])
+    #expect(erste.bericht.vermerkt == erste.datei.keinTrade)
+    #expect(erste.bericht.absagenAbgelehnt == [.init(absage: zweiter, grund: .doppelt)])
+    let zweite = Ablage.wende(auftrag, auf: erste.datei, marktbild: zweiWerte, um: H.zeit(8, 45))
+    #expect(!zweite.bericht.geaendert)
+    #expect(zweite.datei == erste.datei)
+    #expect(zweite.bericht.absagenAbgelehnt == erste.bericht.absagenAbgelehnt)
+    // Eine Absage, die schon in der Datei steht, löst ein späterer Auftrag weiter ab.
+    let spaeter = Ablage.wende(Ablage.auftrag(keinTrade: [zweiter]), auf: erste.datei, marktbild: zweiWerte)
+    #expect(spaeter.datei.keinTrade.map(\.grund) == ["Kein Niveau in Reichweite.", "Zweiter Grund."])
+    // Eine abgelehnte Absage hält den Platz nicht frei: Die nächste gültige wird vermerkt.
+    let nachFehler = Ablage.wende(Ablage.auftrag(keinTrade: [Ablage.absage(" "), Ablage.absage("Gilt.")]))
+    #expect(nachFehler.bericht.absagenAbgelehnt.map(\.grund) == [.grundFehlt])
+    #expect(nachFehler.datei.keinTrade.map(\.grund) == ["Gilt."])
+}
