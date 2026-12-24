@@ -112,7 +112,7 @@ struct DrawdownKarte: View {
     @Environment(\.thema) private var thema
 
     var body: some View {
-        let analyse = Tiefenanalyse.drawdown(modell.angeglicheneTrades)
+        let analyse = Tiefenanalyse.drawdown(modell.angeglicheneTrades, zeitzone: modell.zeitzone)
         let waehrung = modell.summenwaehrung
         Karte("Drawdown und Serien") {
             if analyse.punkte.count < 2 {

@@ -96,9 +96,12 @@ public struct MonteCarlo: Sendable, Equatable {
 
 public enum Zufallspruefung {
     /// Netto-Ergebnisse nach Schlusszeit und ID sortiert, damit die Eingabereihenfolge
-    /// das Ergebnis nicht verändert (wie `Kapitalverlauf`).
-    static func nettoSortiert(_ trades: [Trade]) -> [Decimal] {
-        trades.sorted { ($0.closeTime, $0.id) < ($1.closeTime, $1.id) }.map(\.netProfit)
+    /// das Ergebnis nicht verändert (wie `Kapitalverlauf`). Mit Kalender nach Schluss im Kalender des Nutzers
+    /// (`Trade.nachSchluss`): Die Zufallsfolge zieht nach der Stelle in dieser Liste. Stand ein Schluss nur mit
+    /// Datum in der App woanders als in der Erweiterung, zog sie andere Trades, und PDF und Erweiterung nannten
+    /// für dasselbe Muster verschiedene Anteile (vierte ChatGPT-Prüfung 24.12.2026, zu E12).
+    static func nettoSortiert(_ trades: [Trade], kalender: Calendar? = nil) -> [Decimal] {
+        Trade.nachSchluss(trades, kalender: kalender).map(\.netProfit)
     }
 
     /// Effekt mal k × (n − k): n × Gruppensumme − k × Gesamtsumme.
@@ -114,8 +117,10 @@ extension Muster {
     /// Klein (z. B. unter 0,05): Der Unterschied ist mit Zufall schwer zu erklären.
     /// Groß: Ein Zufallsgriff liefert oft Ähnliches. `nil`, wenn die Trades nicht passen.
     /// - Parameter trades: dieselben Trades, aus denen das Muster gefunden wurde.
-    public func zufallsanteil(trades: [Trade], laeufe: Int = 1000, seed: UInt64 = 1) -> Decimal? {
-        let werte = Zufallspruefung.nettoSortiert(trades)
+    /// - Parameter zeitzone: Zeitzone des Nutzers für die Reihenfolge der Schlüsse (`Zufallspruefung.nettoSortiert`).
+    public func zufallsanteil(trades: [Trade], laeufe: Int = 1000, seed: UInt64 = 1,
+                              zeitzone: TimeZone? = nil) -> Decimal? {
+        let werte = Zufallspruefung.nettoSortiert(trades, kalender: zeitzone.map { Tiefenanalyse.kalender($0) })
         let n = werte.count
         let k = anzahl
         guard laeufe > 0, k > 0, k < n, n - k == anzahlRest else { return nil }

@@ -57,13 +57,16 @@ public struct Zeitraumbericht: Sendable {
     ///     (`Waehrungsangleich`), ohne Kurs fehlen sie und zählen in `ohneKurs`.
     ///   - setups, playbook, offene, jetzt: wie bei `Regelpruefung.pruefe`, damit der Bericht Setup-Grenzen,
     ///     Haltedauer und offene Positionen prüft wie die App (Codex-Review 17.10.2026).
+    ///   - waehrungOhneAngabe: Währung der Trades ohne eigene Angabe, wenn es nicht `kontowaehrung` ist: Zeigt die
+    ///     Erweiterung nur eine fremde Währung, lautet der Bericht auf sie, und die Trades ohne Angabe im Umfeld
+    ///     stehen weiter in der Währung des Kontos. „Verbilligen“ vergleicht Kurse nur in einer Währung (E11).
     public init(trades: [Trade], umfeld: [Trade] = [], zeitraum: Zeitspanne, zeitzone: TimeZone,
                 kontowaehrung: String, regeln: Handelsregeln = Handelsregeln(), manuell: Set<String> = [],
                 setups: [String: String] = [:], playbook: [Setup] = [], offene: [OffenerTrade] = [],
                 jetzt: Date = Date(),
                 ziele: [Reviewziel] = [], notizen: [Tagesnotiz] = [], verpasst: [VerpassterTrade] = [],
                 geloeschteOrders: [Date] = [], kurse: Referenzkurse? = nil, musterAnzahl: Int = 3,
-                topAnzahl: Int = 3) {
+                topAnzahl: Int = 3, waehrungOhneAngabe: String? = nil) {
         self.zeitraum = zeitraum
         // Kurstag in deutscher Zeit wie überall (G6); die Zeitzone des Nutzers gilt nur für Tage und Regeln.
         let angleich = Waehrungsangleich(trades, kontowaehrung: kontowaehrung, kurse: kurse)
@@ -73,7 +76,8 @@ public struct Zeitraumbericht: Sendable {
         // Trades ohne Kurs und das übrige Umfeld gehören zu den Fehlermustern wie zur Regelprüfung unten (D12).
         let ohneBetrag = angleich.ohneKurs + umfeld
         auswertung = Auswertung(trades: alle, umfeld: ohneBetrag, geloeschteOrders: geloeschteOrders,
-                                zeitraum: zeitraum, zeitzone: zeitzone, schwellen: schwellen)
+                                zeitraum: zeitraum, zeitzone: zeitzone, schwellen: schwellen,
+                                kontowaehrung: waehrungOhneAngabe ?? kontowaehrung)
         let imZeitraum = auswertung.trades
         // Nach Buchungstag wie die Trades der Auswertung (ChatGPT-Gegenprüfung 22.12.2026, Befund 20).
         let kalender = Journaltag.gregorianisch(zeitzone)
@@ -88,7 +92,7 @@ public struct Zeitraumbericht: Sendable {
         propFirmVerstoesse = regeln.propFirm.map { PropFirmPruefung.pruefe(alle, regeln: $0).verstoesse }?
             .filter { ids.contains($0.trade) } ?? []
         disziplin = Disziplin(trades: imZeitraum + ohneKursImZeitraum, verstoesse: regelverstoesse,
-                              propFirm: propFirmVerstoesse, ohneBetrag: angleich.ohneKursIDs)
+                              propFirm: propFirmVerstoesse, ohneBetrag: angleich.ohneKursIDs, kalender: kalender)
         muster = Array(MusterFinder.finde(imZeitraum, zeitzone: zeitzone).prefix(musterAnzahl))
         self.ziele = ziele.filter { $0.von < zeitraum.bis && $0.bis > zeitraum.von }.sorted { $0.von < $1.von }
         let jahr = Journaltag(zeitraum.bis.addingTimeInterval(-1), zeitzone: zeitzone).jahr

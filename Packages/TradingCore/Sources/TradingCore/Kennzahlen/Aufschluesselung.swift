@@ -11,7 +11,8 @@ public enum Aufteilung: String, Sendable, CaseIterable {
     case stunde
     /// Wievielter Trade des Tages (nach Eröffnung).
     case tradeNummerAmTag
-    /// Ergebnis des zeitlich vorherigen Trades (nach Schlusszeit).
+    /// Ergebnis des Trades, der davor schloss: Reihenfolge wie im Kapitalverlauf (`Trade.nachSchluss`), ein Schluss
+    /// nur mit Datum also an seiner Stelle im Kalender des Nutzers (E12).
     case nachVorherigem
     case haltedauer
 }
@@ -91,7 +92,10 @@ extension Kennzahlen {
         case .nachVorherigem:
             var ergebnis = Array(repeating: "", count: trades.count)
             var vorher: Trade.Outcome?
-            for i in trades.indices.sorted(by: { (trades[$0].closeTime, trades[$0].id) < (trades[$1].closeTime, trades[$1].id) }) {
+            // Nach der gespeicherten Zeit stand ein Datum westlich von UTC vor einem Schluss vom Vorabend: App und
+            // PDF nannten andere Gruppen als die Erweiterung, die das Datum beim Lesen rückt.
+            let stellen = trades.map { $0.schlussstelle(kalender) }
+            for i in trades.indices.sorted(by: { (stellen[$0], trades[$0].id) < (stellen[$1], trades[$1].id) }) {
                 switch vorher {
                 case nil: ergebnis[i] = "erster"
                 case .win: ergebnis[i] = "nachGewinn"

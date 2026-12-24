@@ -6,7 +6,7 @@ import Foundation
 public struct Auswertung: Sendable {
     public var zeitraum: Zeitspanne
     public var vorzeitraum: Zeitspanne
-    /// Im Zeitraum geschlossene Trades, nach Schlusszeit.
+    /// Im Zeitraum geschlossene Trades, nach Schluss im Kalender des Nutzers (`Trade.nachSchluss`).
     public var trades: [Trade]
     /// Im Zeitraum gelöschte Pending Orders.
     public var geloeschteOrders: Int
@@ -22,16 +22,19 @@ public struct Auswertung: Sendable {
     ///   - umfeld: weitere Trades des Kontos, deren Beträge hier nicht zählen: ohne Wechselkurs
     ///     (`Waehrungsangleich.ohneKurs`) oder in einer Währung, die diese Auswertung nicht zeigt. Sie stehen in
     ///     keiner Summe und in keinem Befund, gehören aber zum Umfeld der Fehlermuster (`Fehlermuster.pruefe`).
-    ///   - zeitzone: Zeitzone des Nutzers für Tagesgrenzen und Vorzeitraum.
+    ///   - zeitzone: Zeitzone des Nutzers für Tagesgrenzen, Vorzeitraum und die Reihenfolge der Schlüsse.
+    ///   - kontowaehrung: Währung der Trades ohne eigene Angabe, für „Verbilligen“ (`Fehlermuster.pruefe`).
     public init(trades alle: [Trade], umfeld: [Trade] = [], geloeschteOrders: [Date] = [], zeitraum: Zeitspanne,
-                zeitzone: TimeZone, schwellen: Fehlermuster.Schwellen = Fehlermuster.Schwellen()) {
+                zeitzone: TimeZone, schwellen: Fehlermuster.Schwellen = Fehlermuster.Schwellen(),
+                kontowaehrung: String? = nil) {
         let vor = zeitraum.vorzeitraum(zeitzone: zeitzone)
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = zeitzone
         // Buchungen nur mit Datum (00:00 UTC) zählen mit ihrem Buchungstag, sonst landen sie westlich von UTC
         // im Vormonat (Codex 04.10.2026, M3); Trades mit Uhrzeit mit ihrer Schlusszeit.
-        let imZeitraum = alle.filter { zeitraum.enthaelt($0, kalender: kalender) }
-            .sorted { ($0.closeTime, $0.id) < ($1.closeTime, $1.id) }
+        // In der Reihenfolge des Kalenders, wie Kapitalverlauf und Disziplin-Kurve (E12).
+        let imZeitraum = Trade.nachSchluss(alle.filter { zeitraum.enthaelt($0, kalender: kalender) },
+                                           kalender: kalender)
         let geloescht = geloeschteOrders.filter { zeitraum.enthaelt($0) }.count
 
         self.zeitraum = zeitraum
@@ -40,9 +43,9 @@ public struct Auswertung: Sendable {
         self.geloeschteOrders = geloescht
         kennzahlen = Kennzahlen(trades: imZeitraum)
         kennzahlenVorzeitraum = Kennzahlen(trades: alle.filter { vor.enthaelt($0, kalender: kalender) })
-        kapitalverlauf = Kapitalverlauf(trades: imZeitraum)
+        kapitalverlauf = Kapitalverlauf(trades: imZeitraum, kalender: kalender)
         befunde = Fehlermuster.pruefe(imZeitraum, geloeschteOrders: geloescht, zeitzone: zeitzone,
-                                      schwellen: schwellen, umfeld: alle + umfeld)
+                                      schwellen: schwellen, umfeld: alle + umfeld, kontowaehrung: kontowaehrung)
     }
 
     public var stornoquote: Decimal? {

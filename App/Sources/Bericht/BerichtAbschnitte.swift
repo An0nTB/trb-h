@@ -11,7 +11,7 @@ struct BerichtVerhalten: View {
         VStack(alignment: .leading, spacing: BerichtMass.abschnittAbstand) {
             BerichtRegeln(bericht: bericht, kontext: kontext)
             BerichtFehlermuster(auswertung: bericht.auswertung, waehrung: kontext.waehrung)
-            BerichtMusterFinder(bericht: bericht, waehrung: kontext.waehrung)
+            BerichtMusterFinder(bericht: bericht, waehrung: kontext.waehrung, zeitzone: kontext.zeitzone)
         }
     }
 }
@@ -110,6 +110,8 @@ struct BerichtBefundZeile: View {
 struct BerichtMusterFinder: View {
     let bericht: Zeitraumbericht
     let waehrung: String
+    /// Zeitzone des Nutzers: Der Zufallsanteil zieht in der Reihenfolge des Kalenders wie die Erweiterung (E12).
+    let zeitzone: TimeZone
 
     var body: some View {
         BerichtAbschnitt(titel: "Muster-Finder",
@@ -118,7 +120,8 @@ struct BerichtMusterFinder: View {
                 BerichtHinweis(String(localized: "Kein Muster: Verglichen wird erst, wenn eine Gruppe und der Rest je mindestens \(Kennzahlen.mindestanzahl) Trades haben. Im Berichtszeitraum: \(bericht.auswertung.trades.count) Trades."))
             } else {
                 ForEach(Array(bericht.muster.enumerated()), id: \.offset) { eintrag in
-                    BerichtMusterZeile(muster: eintrag.element, trades: bericht.auswertung.trades, waehrung: waehrung)
+                    BerichtMusterZeile(muster: eintrag.element, trades: bericht.auswertung.trades, waehrung: waehrung,
+                                       zeitzone: zeitzone)
                 }
                 BerichtHinweis(String(localized: "Zufallsanteil: Wie oft eine zufällig gezogene Gruppe gleicher Größe einen mindestens so großen Unterschied zeigt (1.000 Ziehungen). Klein heißt: mit Zufall schwer zu erklären. Bei mehreren Vergleichen tritt ein kleiner Wert auch zufällig auf."))
             }
@@ -130,10 +133,11 @@ struct BerichtMusterZeile: View {
     let muster: Muster
     let trades: [Trade]
     let waehrung: String
+    let zeitzone: TimeZone
     @Environment(\.thema) private var thema
 
     var body: some View {
-        let zufall = muster.zufallsanteil(trades: trades)
+        let zufall = muster.zufallsanteil(trades: trades, zeitzone: zeitzone)
         let gruppe = muster.aufteilung.berichtTitel + ": " + muster.aufteilung.berichtSchluessel(muster.schluessel)
         VStack(alignment: .leading, spacing: 1) {
             BerichtZeile(titel: gruppe, wert: String(localized: "\(Format.geld(muster.effekt, waehrung)) je Trade"),
