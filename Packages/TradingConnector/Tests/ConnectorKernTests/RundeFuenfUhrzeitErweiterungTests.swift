@@ -50,8 +50,9 @@ private func fassungen(_ trades: [Trade], regeln: Handelsregeln, zone: TimeZone)
 
 /// Ein Trade ohne bekannte Käufe nur mit Datum (00:00 UTC) und ein Einstieg mit Uhrzeit genau auf dem Tagesbeginn
 /// des Nutzers (07:00 UTC). Die Erweiterung rückt das Datum auf 07:00 UTC; es bleibt ein Datum und steht vor der
-/// Uhrzeit, obwohl seine ID später sortiert: In beiden Fassungen ist TEST-A der zweite Einstieg des Tages.
-@Test func r5F1GeruecktesDatumOhneKaeufeZaehltWieInDerApp() throws {
+/// Uhrzeit, obwohl seine ID später sortiert: In beiden Fassungen ist TEST-A der zweite Einstieg des Tages. Das galt
+/// schon vorher; der Test hält fest, dass die Korrektur von F1 das gerückte Datum weiter als Datum erkennt.
+@Test func r5F1GeruecktesDatumOhneKaeufeZaehltWieInDerAppKontrolle() throws {
     let datum = Trade(id: "TEST-Z", symbol: "X", side: .buy, lots: 1, openTime: zeit("2026-10-15T00:00:00"),
                       closeTime: zeit("2026-10-15T00:00:00"), openPrice: 100, closePrice: 100, profit: 0, nurDatum: true)
     let mitUhrzeit = Trade(id: "TEST-A", symbol: "Y", side: .buy, lots: 1, openTime: zeit("2026-10-15T07:00:00"),
@@ -107,5 +108,11 @@ private func fassungen(_ trades: [Trade], regeln: Handelsregeln, zone: TimeZone)
     for datei in dateien {
         let anfrage = try Anfrage.lies(["monat": "2026-10"], export: datei)
         #expect(anfrage.bericht().propFirmVerstoesse.map { "\($0.trade) \($0.art)" } == ["S haltenUeberTageswechsel"])
+        // Dieselben Buchungen unter der Karte „Tagestrade“ (gleicher Tag): Das Stück von 06:30 UTC lag beim Nutzer
+        // über Nacht im Bestand (14.10. 23:30 bis 15.10. 05:00).
+        let verstoesse = Regelpruefung.pruefe(datei.konten[0].trades, regeln: Handelsregeln(), zeitzone: west,
+                                              setups: ["S": "Tagestrade"],
+                                              playbook: [Setup(name: "Tagestrade", haltedauer: .gleicherTag)])
+        #expect(kurz(verstoesse) == ["S haltedauer"])
     }
 }

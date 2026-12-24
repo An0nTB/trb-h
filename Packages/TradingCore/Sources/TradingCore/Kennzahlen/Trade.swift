@@ -168,7 +168,9 @@ public struct Trade: Sendable, Equatable, Identifiable {
     public var kaufzeiten: [(zeit: Date, nurDatum: Bool, automatisch: Bool)] { kaufzeiten(im: nil) }
 
     /// Wie `kaufzeiten`, die Eröffnung ohne bekannte Käufe im Kalender des Nutzers (`eroeffnungOhneUhrzeit`). Für
-    /// alles, was Einstiege prüft oder ordnet: Dort steht ein Datum, das die Erweiterung gerückt hat, wie in der App.
+    /// die Einstiege der Regelprüfung und des Musters „Überhandeln“ (`Regelpruefung.Einstieg.alle`), die Haltedauer
+    /// und die Prop-Firm-Prüfung: Dort steht ein Datum, das die Erweiterung gerückt hat, wie in der App.
+    /// `einstiegsschluessel` bleibt ohne Kalender: Er gruppiert nur die Trades eines Laufs.
     func kaufzeiten(im kalender: Calendar?) -> [(zeit: Date, nurDatum: Bool, automatisch: Bool)] {
         let kaeufe = kaufstellen(lose ?? [])
         guard kaeufe.isEmpty else { return kaeufe }
@@ -304,6 +306,15 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// Beginn des Eröffnungstags im Kalender des Nutzers; siehe `tagesbeginn`.
     public func eroeffnungstag(_ kalender: Calendar) -> Date {
         Self.tagesbeginn(openTime, nurDatum: nurDatum, kalender: kalender)
+    }
+
+    /// Tag des frühesten Kaufs im Kalender des Nutzers, jeder Kauf mit seiner eigenen Genauigkeit
+    /// (`kaufzeiten`). Westlich von UTC kann ein Kauf mit Uhrzeit am Vorabend liegen, während ein Kauf nur mit
+    /// Datum gespeichert früher steht (00:00 UTC) und beim Nutzer erst am Tag danach zählt: Die Position begann
+    /// dann am Vortag, nicht am Tag der gespeicherten Eröffnung.
+    func ersterKauftag(_ kalender: Calendar) -> Date {
+        kaufzeiten(im: kalender).map { Self.tagesbeginn($0.zeit, nurDatum: $0.nurDatum, kalender: kalender) }.min()
+            ?? eroeffnungstag(kalender)
     }
 
     /// Beginn des Schlusstags im Kalender des Nutzers; siehe `tagesbeginn`.

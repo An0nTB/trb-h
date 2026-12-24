@@ -72,8 +72,9 @@ private let f1Soll = ["TEST-B monatsverlust", "TEST-B stoppNachVerlusten", "TEST
 /// Ein Trade ohne bekannte Käufe nur mit Datum steht in der Datei auf 00:00 UTC; westlich von UTC rückt die
 /// Erweiterung ihn auf den Tagesbeginn des Nutzers (hier 07:00 UTC). Er bleibt dort ein Datum und steht vor dem
 /// Einstieg mit Uhrzeit zur selben Zeit, gleich welche ID er trägt: In beiden Fassungen ist TEST-A der zweite
-/// Einstieg des Tages.
-@Test func r5F1GeruecktesDatumOhneKaeufeBleibtEinDatum() {
+/// Einstieg des Tages. Das galt schon vorher; der Test hält fest, dass die Korrektur den Kalender des Nutzers
+/// braucht: Nur nach der gespeicherten Zeit wäre das gerückte Datum eine Uhrzeit, und TEST-Z trüge den Verstoß.
+@Test func r5F1GeruecktesDatumOhneKaeufeBleibtEinDatumKontrolle() {
     func datum(_ iso: String) -> Trade {
         Trade(id: "TEST-Z", symbol: "X", side: .buy, lots: 1, openTime: zeit(iso), closeTime: zeit(iso),
               openPrice: 100, closePrice: 100, profit: 0, nurDatum: true)
@@ -157,4 +158,37 @@ private func f10Verstoesse(_ trades: [Trade]) -> [String] {
         buchung("K2", "2026-10-15T06:50:00", .buy, 1, zu: 110),
         buchung("S", "2026-10-15T12:00:00", .sell, 2, zu: 120)]).trades
     #expect(f10Verstoesse(trades).isEmpty)
+}
+
+// MARK: Wie F10 bei der Haltedauer einer Karte: Gemessen wird ab dem frühesten Kauf
+
+private func haltedauerVerstoesse(_ trades: [Trade]) -> [String] {
+    kurz(Regelpruefung.pruefe(trades, regeln: Handelsregeln(), zeitzone: west, setups: ["S": "Tagestrade"],
+                              playbook: [Setup(name: "Tagestrade", haltedauer: .gleicherTag)]))
+}
+
+/// Dieselben Buchungen wie bei F10, Nutzer in UTC−7, Karte „Tagestrade“ (gleicher Tag). Der Kauf um 06:30 UTC liegt
+/// beim Nutzer am 14.10. um 23:30, der Verkauf um 12:00 UTC am 15.10. um 05:00: über Nacht gehalten. Vorher zählte
+/// die gespeicherte Eröffnung, das Datum vom 15.10., und der Verstoß fehlte.
+@Test func r5F10HaltedauerMisstAbDemFruehestenKauf() {
+    let trades = Positionsbildung.bilde([
+        buchung("K1", "2026-10-15T00:00:00", .buy, 1, zu: 100, nurDatum: true),
+        buchung("K2", "2026-10-15T06:30:00", .buy, 1, zu: 110),
+        buchung("S", "2026-10-15T12:00:00", .sell, 2, zu: 120)]).trades
+    #expect(haltedauerVerstoesse(trades) == ["S haltedauer"])
+}
+
+/// Der Kauf mit Uhrzeit liegt um 08:00 UTC, beim Nutzer am 15.10. um 01:00: derselbe Tag wie der Verkauf.
+@Test func r5F10HaltedauerAmSelbenTagKontrolle() {
+    let trades = Positionsbildung.bilde([
+        buchung("K1", "2026-10-15T00:00:00", .buy, 1, zu: 100, nurDatum: true),
+        buchung("K2", "2026-10-15T08:00:00", .buy, 1, zu: 110),
+        buchung("S", "2026-10-15T12:00:00", .sell, 2, zu: 120)]).trades
+    #expect(haltedauerVerstoesse(trades).isEmpty)
+}
+
+/// Hand-Trade ohne Ausstiegszeit: Er schließt am Tag seines Einstiegs, die Karte „Tagestrade“ ist eingehalten.
+@Test func r5F1HandTradeOhneAusstiegszeitHaeltDenTagKontrolle() {
+    let b = hand("S", "B", auf: "2026-10-15T06:30:00", zu: nil, von: 100, nach: 100)
+    #expect(haltedauerVerstoesse([b]).isEmpty)
 }

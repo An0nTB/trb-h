@@ -195,8 +195,12 @@ public enum Regelpruefung {
                     }
                     // Die Haltedauer offener Positionen läuft bis `jetzt`, siehe unten. Ein Verkauf nur aus dem Rest
                     // wird nicht gemessen: Der Rest zählt bei den Regeln nicht als offen (E2).
+                    // Gemessen wird vom Tag des frühesten Kaufs bis zum Schlusstag, jede Seite mit ihrer eigenen
+                    // Genauigkeit. Vorher galten die gespeicherte Eröffnung und das Merkmal des ganzen Trades:
+                    // Westlich von UTC fehlte der Verstoß, wenn ein Kauf mit Uhrzeit am Vorabend lag und ein Kauf
+                    // nur mit Datum gespeichert früher stand (wie F10, fünfte ChatGPT-Prüfung 24.12.2026).
                     if let t = e.trade, erster, t.ausRest != true, let h = k.haltedauer,
-                       verletzt(h, von: t.openTime, bis: t.closeTime, nurDatum: t.nurDatum, kalender: kalender) {
+                       verletzt(h, beginn: t.ersterKauftag(kalender), ende: t.schlusstag(kalender), kalender: kalender) {
                         arten.append(.haltedauer)
                     }
                 }
