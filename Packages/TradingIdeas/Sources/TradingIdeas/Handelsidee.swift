@@ -164,6 +164,9 @@ public struct Handelsidee: Sendable, Equatable, Codable, Identifiable, Ideennive
     @Zeittext public var gueltigBis: Date
     /// Spätester Ausstieg: 22:00 deutscher Zeit am Handelstag, bei Krypto 24 Stunden nach der Annahme (Doc 74 P3).
     @Zeittext public var schluss: Date
+    /// Eröffnung des Handelstags für diesen Wert, wie das Marktbild sie bei der Annahme nannte; fehlt bei Werten ohne
+    /// Eröffnung und in Dateien, die davon noch nichts wussten.
+    @ZeittextOptional public var eroeffnung: Date?
     @Kurstext public var stop: Decimal
     @Kurstext public var ziel1: Decimal
     @KurstextOptional public var ziel2: Decimal?
@@ -178,8 +181,9 @@ public struct Handelsidee: Sendable, Equatable, Codable, Identifiable, Ideennive
     public init(id: String, angenommen: Date, handelstag: Journaltag, horizont: Ideenhorizont = .heute,
                 symbol: String, klasse: Wertklasse, richtung: Ideenrichtung, art: Ideenart,
                 bedingung: Ausloesebedingung, ausloeser: Decimal, gueltigVon: Date, gueltigBis: Date, schluss: Date,
-                stop: Decimal, ziel1: Decimal, ziel2: Decimal? = nil, begruendung: String, verfaelltWenn: String,
-                konfidenz: Konfidenz, ueberTermin: Bool = false, hinweis: String = Handelsidee.pflichtsatz) {
+                eroeffnung: Date? = nil, stop: Decimal, ziel1: Decimal, ziel2: Decimal? = nil, begruendung: String,
+                verfaelltWenn: String, konfidenz: Konfidenz, ueberTermin: Bool = false,
+                hinweis: String = Handelsidee.pflichtsatz) {
         self.id = id
         self.angenommen = angenommen
         self.handelstag = handelstag
@@ -193,6 +197,7 @@ public struct Handelsidee: Sendable, Equatable, Codable, Identifiable, Ideennive
         self.gueltigVon = gueltigVon
         self.gueltigBis = gueltigBis
         self.schluss = schluss
+        self.eroeffnung = eroeffnung
         self.stop = stop
         self.ziel1 = ziel1
         self.ziel2 = ziel2
@@ -205,6 +210,34 @@ public struct Handelsidee: Sendable, Equatable, Codable, Identifiable, Ideennive
 
     /// Ab hier gilt die Idee: Beginn ihres Zeitfensters, frühestens die Annahme. Kurse davor zählen nicht.
     public var beginn: Date { max(gueltigVon, angenommen) }
+
+    /// Ab hier steht die Idee fest: Sie hat begonnen oder der Markt hat eröffnet, je nachdem, was zuerst eintritt.
+    /// Davor darf ein späterer Lauf sie ersetzen oder streichen; gezählt wird die Fassung, die dann stand
+    /// (Doc 74 Abschnitt 9b). Eine Idee, die nach der Eröffnung angenommen wird, steht sofort fest.
+    public var festAb: Date { eroeffnung.map { min($0, beginn) } ?? beginn }
+
+    /// Wahr, sobald die Idee um `jetzt` feststeht. Gemessen wird in vollen Sekunden, so wie die Zeiten in der Datei
+    /// stehen (`Zeittext.aufgerundet`): Eine Idee, die nach der Eröffnung angenommen wird, steht schon in der Sekunde
+    /// ihrer Annahme fest, nicht erst mit deren Ende.
+    public func stehtFest(um jetzt: Date) -> Bool { Zeittext.aufgerundet(jetzt) >= festAb }
+}
+
+/// Eine Idee, die gestrichen oder durch eine neue Fassung ersetzt wurde, bevor sie feststand. Sie zählt in keiner
+/// Bilanz und belegt keinen der Plätze je Wert und Tag; ihre Kennung bleibt vergeben.
+public struct GestricheneIdee: Sendable, Equatable, Codable {
+    public var idee: Handelsidee
+    @Zeittext public var gestrichenUm: Date
+    /// Begründung des Laufs, der gestrichen hat; leer, wenn er keine nannte.
+    public var grund: String
+    /// Kennung der Idee, die an ihre Stelle trat; fehlt bei einer bloßen Streichung.
+    public var ersetztDurch: String?
+
+    public init(idee: Handelsidee, gestrichenUm: Date, grund: String, ersetztDurch: String? = nil) {
+        self.idee = idee
+        self.gestrichenUm = gestrichenUm
+        self.grund = grund
+        self.ersetztDurch = ersetztDurch
+    }
 }
 
 /// "Heute kein Trade" für einen Wert (Doc 74 P7): ein gültiges Ergebnis eines Laufs, mit einem Satz Begründung.
@@ -223,7 +256,8 @@ public struct KeinTrade: Sendable, Equatable, Codable {
 }
 
 /// Die Datei, die die Erweiterung neben den Export schreibt und die Henry liest (Doc 02 Nr. 89).
-/// Sie enthält nur Ideen, die `Ideenpruefung.pruefe` angenommen hat.
+/// Sie enthält nur Ideen, die `Ideenpruefung.pruefe` angenommen hat. Nur die Erweiterung schreibt sie
+/// (`Ideenspeicher`); die App liest. So hat jede Datei im Export-Ordner genau einen Schreiber.
 public struct Ideendatei: Sendable, Equatable, Codable {
     public static let dateiname = "trading-buddy-handelsideen.json"
     public static let aktuellesFormat = 1
@@ -243,15 +277,19 @@ public struct Ideendatei: Sendable, Equatable, Codable {
 
     public var format: Int
     @Zeittext public var geschrieben: Date
+    /// Die Ideen, die stehen. Nichts wird je entfernt außer durch Streichen oder Ersetzen vor `Handelsidee.festAb`.
     public var ideen: [Handelsidee]
     public var keinTrade: [KeinTrade]
+    /// Gestrichene und ersetzte Ideen. Fehlt in Dateien, die davon noch nichts wussten.
+    public var gestrichen: [GestricheneIdee]
 
     public init(format: Int = Ideendatei.aktuellesFormat, geschrieben: Date, ideen: [Handelsidee],
-                keinTrade: [KeinTrade] = []) {
+                keinTrade: [KeinTrade] = [], gestrichen: [GestricheneIdee] = []) {
         self.format = format
         self.geschrieben = geschrieben
         self.ideen = ideen
         self.keinTrade = keinTrade
+        self.gestrichen = gestrichen
     }
 
     public init(from decoder: any Decoder) throws {
@@ -260,7 +298,11 @@ public struct Ideendatei: Sendable, Equatable, Codable {
         _geschrieben = try c.decode(Zeittext.self, forKey: .geschrieben)
         ideen = try c.decode([Handelsidee].self, forKey: .ideen)
         keinTrade = try c.decodeIfPresent([KeinTrade].self, forKey: .keinTrade) ?? []
+        gestrichen = try c.decodeIfPresent([GestricheneIdee].self, forKey: .gestrichen) ?? []
     }
+
+    /// Jede Kennung, die es in dieser Datei je gab: die der stehenden und die der gestrichenen Ideen.
+    public var vergebeneKennungen: Set<String> { Set(ideen.map(\.id)).union(gestrichen.map(\.idee.id)) }
 
     private struct Kopf: Decodable { var format: Int }
 

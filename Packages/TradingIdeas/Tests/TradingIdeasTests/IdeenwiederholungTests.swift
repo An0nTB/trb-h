@@ -113,3 +113,30 @@ private func pruefe(_ vorschlaege: [Ideenvorschlag], bestand: [Handelsidee] = []
     #expect(neu.wiederholt.isEmpty)
     #expect(neu.angenommen.map(\.id) == [zweite])
 }
+
+@Test func kryptoPlanUeberMitternachtIstDieselbeIdee() {
+    // Krypto handelt durch: Ein Fenster in der Nacht passt zum Handelstag davor und zu dem danach. Derselbe Plan
+    // mit dem neuen Handelstag ist deshalb eine Wiederholung, solange sich die Fenster überschneiden.
+    let coin = "TESTCOIN/EUR"
+    let alt = "2026-12-28-TESTCOIN/EUR-1"
+    let morgen = H.tag(2026, 12, 29)
+    let nachts = (von: H.am(2026, 12, 29, 1), bis: H.am(2026, 12, 29, 8))
+    let abends = pruefe([H.vorschlag(symbol: coin, von: nachts.von, bis: nachts.bis)],
+                        bilder: [H.bild(symbol: coin, klasse: .krypto)], jetzt: H.zeit(23))
+    #expect(abends.abgelehnt.isEmpty)
+    #expect(abends.angenommen.map(\.id) == [alt])
+    let neuesBild = [H.bild(symbol: coin, klasse: .krypto, handelstag: morgen)]
+    let nachMitternacht = H.am(2026, 12, 29, 0, 30)
+    let nochmal = H.vorschlag(symbol: coin, handelstag: morgen, von: nachts.von, bis: nachts.bis)
+    let danach = pruefe([nochmal], bestand: abends.angenommen, bilder: neuesBild, jetzt: nachMitternacht)
+    #expect(danach.wiederholt == [Ideenpruefung.Wiederholung(vorschlag: nochmal, kennung: alt)])
+    #expect(danach.angenommen.isEmpty)
+    #expect(danach.abgelehnt.isEmpty)
+    // Ein Fenster danach ist ein zweiter Versuch und eine eigene Idee des neuen Handelstags.
+    let spaeter = pruefe([H.vorschlag(symbol: coin, handelstag: morgen, von: nachts.bis, bis: H.am(2026, 12, 29, 12))],
+                         bestand: abends.angenommen, bilder: neuesBild, jetzt: nachMitternacht)
+    #expect(spaeter.wiederholt.isEmpty)
+    #expect(spaeter.angenommen.map(\.id) == ["2026-12-29-TESTCOIN/EUR-1"])
+    // Bei den anderen Klassen liegt das Fenster im Handelstag; dort bleibt der Handelstag Teil des Plans
+    // (`gleicherVorschlagWirdNichtZweimalAngenommen`).
+}

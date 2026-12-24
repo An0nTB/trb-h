@@ -82,6 +82,13 @@ public struct Marktbild: Sendable, Equatable, Codable {
     @KurstextOptional public var nachtHoch: Decimal?
     @KurstextOptional public var nachtTief: Decimal?
     @KurstextOptional public var letzterKurs: Decimal?
+    /// Zeitpunkt des letzten Kurses; fehlt, wenn Henry ihn nicht kennt. Ein alter Kurs zählt bei der Prüfung nicht
+    /// (`Marktbilddatei.hoechstesKursalter`).
+    @ZeittextOptional public var letzterKursUm: Date?
+    /// Eröffnung des Handelstags für diesen Wert, wie Henry sie aus den Börsenzeiten kennt; fehlt bei Werten ohne
+    /// Eröffnung (Krypto) und wenn Henry die Börse nicht kennt. Bis dahin darf ein späterer Lauf eine Idee ändern,
+    /// und eine Idee für den Folgetag gilt erst ab hier (Doc 74 Abschnitt 9b).
+    @ZeittextOptional public var eroeffnung: Date?
     public var pivot: Pivotniveaus
     /// Mittlere wahre Tagesspanne über 14 Tage (einfaches Mittel); fehlt bei weniger als 15 Tageskerzen.
     @KurstextOptional public var atr14: Decimal?
@@ -116,14 +123,15 @@ public struct Marktbild: Sendable, Equatable, Codable {
     /// `hand` hat Vorrang vor den Kerzen, wenn die Werte stimmig und für diesen Handelstag eingetragen sind;
     /// Tagesspanne und Schnitte kommen auch dann aus den Kerzen, außer ihr letzter Schluss weicht um mehr als ein
     /// Fünftel vom Hand-Schluss ab. Die Nacht-Spanne kommt als Paar aus einer Quelle: aus der Handeingabe, sobald
-    /// sie dort einen Wert hat, sonst aus `nacht`.
+    /// sie dort einen Wert hat, sonst aus `nacht`. `letzterKursUm` gilt nur zusammen mit einem letzten Kurs.
     /// Errechnete Werte (Pivot, Tagesspanne, Schnitte) sind gerundet: zwei Nachkommastellen mehr als Hoch, Tief und
     /// Schluss des Vortags, höchstens zehn. Sonst stünde ein Drittel mit 38 Stellen im Marktbild.
     /// `nil`, wenn es weder stimmige Handniveaus noch eine abgeschlossene Tageskerze gibt.
     public static func berechne(symbol: String, klasse: Wertklasse, handelstag: Journaltag, tageskerzen: [Kerze],
                                 naeherung: String? = nil, hand: Handniveaus? = nil,
                                 nacht: (hoch: Decimal, tief: Decimal)? = nil,
-                                letzterKurs: Decimal? = nil) -> Marktbild? {
+                                letzterKurs: Decimal? = nil, letzterKursUm: Date? = nil,
+                                eroeffnung: Date? = nil) -> Marktbild? {
         var jeTag: [Journaltag: Kerze] = [:]
         for kerze in tageskerzen where kerze.tag < handelstag && !kerze.laufend && istBrauchbar(kerze) {
             jeTag[kerze.tag] = kerze
@@ -149,10 +157,12 @@ public struct Marktbild: Sendable, Equatable, Codable {
             (nachtHoch, nachtTief) = (h.nachtHoch, h.nachtTief)
         }
         let stellen = min(10, max(nachkommastellen(hoch), nachkommastellen(tief), nachkommastellen(schluss)) + 2)
+        let letzter = letzterKurs.flatMap { $0 > 0 ? $0 : nil }
         return Marktbild(symbol: symbol, klasse: klasse, handelstag: handelstag, quelle: quelle,
                          naeherung: kerzen.isEmpty ? nil : naeherung, kerzenBis: kerzen.last?.tag, vortagHoch: hoch,
                          vortagTief: tief, vortagSchluss: schluss, nachtHoch: nachtHoch, nachtTief: nachtTief,
-                         letzterKurs: letzterKurs.flatMap { $0 > 0 ? $0 : nil },
+                         letzterKurs: letzter, letzterKursUm: letzter == nil ? nil : letzterKursUm,
+                         eroeffnung: eroeffnung,
                          pivot: Pivotniveaus(hoch: hoch, tief: tief, schluss: schluss, stellen: stellen),
                          atr14: atr(kerzen, tage: 14)?.gerundet(stellen),
                          schnitt20: schnitt(kerzen, tage: 20)?.gerundet(stellen),
@@ -162,8 +172,9 @@ public struct Marktbild: Sendable, Equatable, Codable {
     public init(symbol: String, klasse: Wertklasse, handelstag: Journaltag, quelle: Niveauquelle,
                 naeherung: String? = nil, kerzenBis: Journaltag? = nil, vortagHoch: Decimal, vortagTief: Decimal,
                 vortagSchluss: Decimal, nachtHoch: Decimal? = nil, nachtTief: Decimal? = nil,
-                letzterKurs: Decimal? = nil, pivot: Pivotniveaus? = nil, atr14: Decimal? = nil,
-                schnitt20: Decimal? = nil, schnitt50: Decimal? = nil) {
+                letzterKurs: Decimal? = nil, letzterKursUm: Date? = nil, eroeffnung: Date? = nil,
+                pivot: Pivotniveaus? = nil, atr14: Decimal? = nil, schnitt20: Decimal? = nil,
+                schnitt50: Decimal? = nil) {
         self.symbol = symbol
         self.klasse = klasse
         self.handelstag = handelstag
@@ -176,6 +187,8 @@ public struct Marktbild: Sendable, Equatable, Codable {
         self.nachtHoch = nachtHoch
         self.nachtTief = nachtTief
         self.letzterKurs = letzterKurs
+        self.letzterKursUm = letzterKursUm
+        self.eroeffnung = eroeffnung
         self.pivot = pivot ?? Pivotniveaus(hoch: vortagHoch, tief: vortagTief, schluss: vortagSchluss)
         self.atr14 = atr14
         self.schnitt20 = schnitt20

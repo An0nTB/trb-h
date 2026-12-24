@@ -38,7 +38,7 @@ jobs:
           treffer() { grep -qE "$1" <<< "$DATEIEN" && echo true || echo false; }
           echo "kern=$(treffer '^Packages/TradingCore/')" >> "$GITHUB_OUTPUT"
           echo "speicher=$(treffer '^Packages/(TradingCore|TradingStore)/')" >> "$GITHUB_OUTPUT"
-          echo "connector=$(treffer '^(Packages/(TradingCore|TradingConnector)/|Connector/)')" >> "$GITHUB_OUTPUT"
+          echo "connector=$(treffer '^(Packages/(TradingCore|TradingIdeas|TradingConnector)/|Connector/|scripts/handelsideen_probe\.py$)')" >> "$GITHUB_OUTPUT"
           echo "apptests=$(treffer '^(App/|Packages/|project\.yml$)')" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -266,7 +266,9 @@ jobs:
           BIN="$(swift build -c release --show-bin-path)"
           ORDNER="$RUNNER_TEMP/export"
           mkdir -p "$ORDNER"
-          "$BIN/tb-export" --ziel "$ORDNER" --trades-je-tag 3 --beispielkurse ger40.cash ../TradingCore/Tests/TradingCoreTests/Fixtures/MT4/*.html
+          # Das Beispiel-Marktbild gilt für den heutigen Handelstag in deutscher Zeit: kurz vor Mitternacht warten.
+          while [ "$(TZ=Europe/Berlin date +%H%M)" -ge 2358 ]; do sleep 20; done
+          "$BIN/tb-export" --ziel "$ORDNER" --trades-je-tag 3 --beispielkurse ger40.cash --beispielmarktbild PROBECOIN ../TradingCore/Tests/TradingCoreTests/Fixtures/MT4/*.html
           (
             echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
             echo '{"jsonrpc":"2.0","method":"notifications/initialized"}'
@@ -312,6 +314,8 @@ jobs:
           # E9: Die Erweiterung meldet Version und Rechenkern im Export-Ordner, die App liest das.
           cat "$ORDNER/trading-buddy-erweiterung.json"
           grep -q "\"erweiterung\":\"$(plutil -extract version raw -o - ../../Connector/manifest.json)\"" "$ORDNER/trading-buddy-erweiterung.json"
+          # Handelsideen (H2): hole_marktbild und speichere_handelsideen am gebauten Server, mit erfundenen Daten.
+          python3 ../../scripts/handelsideen_probe.py "$BIN/trading-buddy-mcp" "$ORDNER" PROBECOIN
       - name: Server meldet fehlenden Export-Ordner
         run: |
           BIN="$(swift build -c release --show-bin-path)"

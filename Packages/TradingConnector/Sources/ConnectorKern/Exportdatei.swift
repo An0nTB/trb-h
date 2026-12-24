@@ -35,7 +35,8 @@ public enum Exportdatei {
     /// Schreibt `Erweiterungsstand` (Version und Rechenkern dieser Erweiterung) in den Export-Ordner, damit die App
     /// eine veraltete Erweiterung erkennt (E9). Nur neben eine vorhandene Exportdatei der App (Doc 02 Nr. 76): Ist in
     /// der Erweiterung ein anderer Ordner eingetragen als in der App, bleibt er unberührt. Fehler bleiben still, die
-    /// Werkzeuge lesen weiter. Sonst schreibt die Erweiterung nichts.
+    /// Werkzeuge lesen weiter. Sonst schreibt die Erweiterung nur die Datei der Handelsideen, und auch die nur neben
+    /// ein Marktbild der App (`Ideenwerkzeug.speichere`).
     @discardableResult
     public static func meldeStand(ordner: String?, jetzt: Date = .now) -> Bool {
         guard let ordner, !ordner.isEmpty else { return false }

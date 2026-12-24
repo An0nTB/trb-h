@@ -2,8 +2,10 @@ import ConnectorKern
 import Foundation
 import MCP
 import TradingCore
+import TradingIdeas
 
-/// Werkzeuge und Vorlagen, die Claude Desktop angezeigt bekommt. Alles nur lesend.
+/// Werkzeuge und Vorlagen, die Claude Desktop angezeigt bekommt. Alle lesen nur, bis auf `speichere_handelsideen`:
+/// Es schreibt die geprüften Handelsideen in eine eigene Datei im Export-Ordner (Doc 02 Nr. 89).
 enum Katalog {
     static let zeitraum: [String: Value] = [
         "monat": text("Kalendermonat JJJJ-MM, z. B. 2025-05"),
@@ -15,6 +17,35 @@ enum Katalog {
         "waehrung": text("Nur Trades dieser Währung ohne Umrechnung, z. B. USD; ohne Angabe alles in Kontowährung (EZB-Kurs)")
     ]
     static let nurLesen = Tool.Annotations(readOnlyHint: true, openWorldHint: false)
+    /// Schreibt, aber nur dazu: Gestrichene Ideen bleiben in der Datei vermerkt, Trades, Regeln und Konten fasst das
+    /// Werkzeug nicht an, und derselbe Auftrag ein zweites Mal ändert nichts.
+    static let schreibtIdeen = Tool.Annotations(readOnlyHint: false, destructiveHint: false, idempotentHint: true,
+                                                openWorldHint: false)
+
+    /// Felder eines Vorschlags für `speichere_handelsideen`. Kurse als Text, damit keine Stelle verloren geht.
+    static let idee: [String: Value] = [
+        "symbol": text("Wert, geschrieben wie im Marktbild"),
+        "handelstag": text("Handelstag aus dem Marktbild, JJJJ-MM-TT"),
+        "richtung": text("Richtung des Trades", werte: Ideenrichtung.allCases.map(\.rawValue)),
+        "art": text("Art der Idee", werte: Ideenart.allCases.map(\.rawValue)),
+        "bedingung": text("steigtAuf: der Kurs erreicht den Auslöser von unten; faelltAuf: von oben",
+                          werte: Ausloesebedingung.allCases.map(\.rawValue)),
+        "ausloeser": text("Kurs des Auslösers als Text mit Dezimalpunkt, z. B. 18532.5"),
+        "gueltigVon": text("Beginn des Zeitfensters mit Zeitzone, z. B. 2026-12-28T09:00:00+01:00"),
+        "gueltigBis": text("Ende des Zeitfensters mit Zeitzone"),
+        "stop": text("Stop als Text mit Dezimalpunkt"),
+        "ziel1": text("Erstes Ziel als Text mit Dezimalpunkt"),
+        "ziel2": text("Zweites Ziel hinter dem ersten, wahlweise"),
+        "begruendung": text("Höchstens drei Sätze mit Bezug auf benannte Niveaus oder Termine, höchstens 500 Zeichen"),
+        "verfaelltWenn": text("Wann die Idee verfällt, höchstens 500 Zeichen"),
+        "konfidenz": text("Konfidenz in drei Stufen", werte: Konfidenz.allCases.map(\.rawValue)),
+        "ueberTermin": .object(["type": .string("boolean"),
+                                "description": .string("true nur, wenn das Zeitfenster bewusst über einen wichtigen Termin läuft")]),
+        "hinweis": text("Der Pflichtsatz im Wortlaut: \(Handelsidee.pflichtsatz)"),
+        "ersetzt": text("Kennung einer noch änderbaren Idee desselben Werts und Handelstags, die dieser Vorschlag ablöst")
+    ]
+    static let ideePflicht = ["symbol", "handelstag", "richtung", "art", "bedingung", "ausloeser", "gueltigVon",
+                              "gueltigBis", "stop", "ziel1", "begruendung", "verfaelltWenn", "konfidenz", "hinweis"]
 
     static let werkzeuge = [
         Tool(name: "henry_status",
@@ -64,7 +95,26 @@ enum Katalog {
              annotations: nurLesen),
         Tool(name: "hole_tiefenanalyse",
              description: "Tiefenanalyse eines Zeitraums mit denselben Rechnungen wie die Seite „Auswertung“ der App: Ergebnis in R (Ø Gewinn und Verlust, Erwartungswert, Verluste über 1 R), stärkste und schwächste Felder Wochentag × Stunde, Stärken und Schwächen nach Wochentag, Stunde, Haltedauer, Symbol, Monat und Setup, Kosten der Fehlermuster, größter Rückgang und Serien, Leistungsscore 0 bis 100 und Best-Exit (feste Ziele in R gegen den tatsächlichen Ausstieg, aus den Minutenkerzen der App), dazu das Rezept. Für Fragen wie „Wann und womit verdiene oder verliere ich?“. Ohne Zeitraum gilt der letzte Monat mit Trades.",
-             inputSchema: schema(zeitraum), annotations: nurLesen)
+             inputSchema: schema(zeitraum), annotations: nurLesen),
+        Tool(name: "hole_marktbild",
+             description: "Marktbild für Handelsideen (Probe), wie Henry es gerechnet hat: je Wert Hoch, Tief und Schluss des Vortags, Nacht-Spanne, letzter Kurs, Eröffnung, Pivot-Niveaus, mittlere Tagesspanne und Schnitte, dazu wichtige Termine, die Ideen, die schon stehen, was Henrys Prüfung zulässt, und das Rezept. Vor Handelsideen immer zuerst aufrufen; Kurse und Niveaus nur von hier. Für Fragen wie „Welche Handelsideen gibt es für heute?“.",
+             inputSchema: schema(["symbol": text("Nur dieser Wert, geschrieben wie in Henry; ohne Angabe alle Werte")]),
+             annotations: nurLesen),
+        Tool(name: "speichere_handelsideen",
+             description: "Übergibt Handelsideen an Henry (Probe). Henry prüft jeden Vorschlag gegen sein Marktbild (Stop und Ziel auf der richtigen Seite, Chance zu Risiko, Abstände, Zeitfenster, Termine, höchstens zwei Ideen je Wert und Handelstag) und schreibt nur, was die Prüfung besteht, in die Datei trading-buddy-handelsideen.json im Export-Ordner. Schreibt nichts anderes: keine Trades, Regeln oder Konten, keine Order. Ablösen und Streichen geht nur, solange eine Idee noch nicht feststeht; gestrichene Ideen bleiben in der Datei vermerkt. Vorher hole_marktbild aufrufen.",
+             inputSchema: schema([
+                 "ideen": liste("Vorschläge, höchstens zwei je Wert und Handelstag", schema(idee, pflicht: ideePflicht)),
+                 "keinTrade": liste("Werte ohne Idee, je mit einem Satz Begründung", schema([
+                     "symbol": text("Wert, geschrieben wie im Marktbild"),
+                     "handelstag": text("Handelstag aus dem Marktbild, JJJJ-MM-TT"),
+                     "grund": text("Ein Satz, warum es für diesen Wert keine Idee gibt, höchstens 500 Zeichen")
+                 ], pflicht: ["symbol", "handelstag", "grund"])),
+                 "streichen": liste("Ideen, die noch änderbar sind und wegfallen sollen", schema([
+                     "kennung": text("Kennung der Idee aus dem Marktbild, z. B. 2026-12-28-DE40-1"),
+                     "grund": text("Warum die Idee wegfällt")
+                 ], pflicht: ["kennung"]))
+             ]),
+             annotations: schreibtIdeen)
     ]
 
     static let vorlagen = [
@@ -78,7 +128,10 @@ enum Katalog {
                arguments: [.init(name: "datum", description: "Ein Tag der Woche, JJJJ-MM-TT, leer für die letzte abgeschlossene Woche")]),
         Prompt(name: "nachrichten", title: "Nachrichten zusammenfassen",
                description: "Nachrichten zur Merkliste und zum Markt zusammenfassen",
-               arguments: [.init(name: "tage", description: "1 bis 7, leer für die letzten 24 Stunden")])
+               arguments: [.init(name: "tage", description: "1 bis 7, leer für die letzten 24 Stunden")]),
+        Prompt(name: "handelsideen", title: "Handelsideen",
+               description: "Handelsideen nach Henrys Marktbild und Rezept (Probe)",
+               arguments: [.init(name: "wert", description: "Ein Wert wie in Henry, leer für alle Werte")])
     ]
 
     static func schema(_ eigenschaften: [String: Value], pflicht: [String] = []) -> Value {
@@ -87,6 +140,10 @@ enum Katalog {
             "properties": .object(eigenschaften),
             "required": .array(pflicht.map { .string($0) })
         ])
+    }
+
+    static func liste(_ beschreibung: String, _ eintrag: Value) -> Value {
+        .object(["type": .string("array"), "description": .string(beschreibung), "items": eintrag])
     }
 
     static func text(_ beschreibung: String, werte: [String]? = nil) -> Value {
@@ -105,6 +162,28 @@ enum Ausfuehrung {
         (argumente ?? [:]).compactMapValues { wert in
             wert.stringValue ?? wert.intValue.map { String($0) } ?? wert.doubleValue.map(Anfrage.zahltext)
         }
+    }
+
+    /// Einstieg für jeden Werkzeugaufruf. Die Werkzeuge der Handelsideen brauchen die Exportdatei nicht, und
+    /// `speichere_handelsideen` bekommt seine Argumente unverändert als JSON: Die Listen darin gingen in `texte`
+    /// verloren. Weicht der Rechenkern der App ab, steht die Warnung auch vor diesen Antworten (E9).
+    static func aufruf(_ name: String, _ argumente: [String: Value]?) -> CallTool.Result {
+        guard name == "hole_marktbild" || name == "speichere_handelsideen" else {
+            return werkzeug(name, texte(argumente))
+        }
+        Exportdatei.meldeStand(ordner: exportOrdner)
+        let ergebnis: Ideenwerkzeug.Antwort
+        if name == "hole_marktbild" {
+            ergebnis = Ideenwerkzeug.marktbild(ordner: exportOrdner, symbol: texte(argumente)["symbol"])
+        } else if let auftrag = try? JSONEncoder().encode(argumente ?? [:]) {
+            ergebnis = Ideenwerkzeug.speichere(ordner: exportOrdner, auftrag: auftrag)
+        } else {
+            ergebnis = .init("FEHLER: Die Argumente lassen sich nicht lesen. Nichts gespeichert.", fehler: true)
+        }
+        guard case let .geladen(export) = Exportdatei.lade(ordner: exportOrdner) else {
+            return antwort(ergebnis.text, fehler: ergebnis.fehler)
+        }
+        return antwort(Verbindungsstatus.mitVersionswarnung(ergebnis.text, export: export), fehler: ergebnis.fehler)
     }
 
     static func werkzeug(_ name: String, _ argumente: [String: String]) -> CallTool.Result {
@@ -160,6 +239,7 @@ enum Ausfuehrung {
         let inhalt = switch name {
         case "wochenauswertung": Rezept.wochenvorlage(datum: argumente?["datum"])
         case "nachrichten": Rezept.nachrichtenvorlage(tage: argumente?["tage"])
+        case "handelsideen": Rezept.handelsideenvorlage(wert: argumente?["wert"])
         case "status": "Prüfe mit henry_status, ob du Henrys Daten bekommst, und sag mir das Ergebnis in ein bis zwei Sätzen."
         default: Rezept.monatsvorlage(monat: argumente?["monat"].flatMap { $0.isEmpty ? nil : $0 })
         }
@@ -181,7 +261,7 @@ let server = Server(
 )
 
 await server.withMethodHandler(ListTools.self) { _ in .init(tools: Katalog.werkzeuge) }
-await server.withMethodHandler(CallTool.self) { Ausfuehrung.werkzeug($0.name, Ausfuehrung.texte($0.arguments)) }
+await server.withMethodHandler(CallTool.self) { Ausfuehrung.aufruf($0.name, $0.arguments) }
 await server.withMethodHandler(ListPrompts.self) { _ in .init(prompts: Katalog.vorlagen) }
 await server.withMethodHandler(GetPrompt.self) { Ausfuehrung.vorlage($0.name, $0.arguments) }
 
