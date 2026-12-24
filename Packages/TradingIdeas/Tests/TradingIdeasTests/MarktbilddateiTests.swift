@@ -21,6 +21,28 @@ private func sicht(_ bild: Marktbild, um jetzt: Date = H.zeit(8, 30)) -> Marktbi
     Ablage.marktbild([bild]).sicht(jetzt: jetzt)
 }
 
+@Test func probemeldungSagtObIdeenNochAlsProbeGelten() {
+    // Wie `Probeurteil.nochNichtBewertet` (Doc 74 P10): Der Zusatz "Probe, noch nicht bewertet" entfällt erst mit
+    // einem Urteil, und nur "gekippt" sperrt die Annahme.
+    let erwartet: [Ideenbilanz.Probestand: (zusatz: Bool, nimmtAn: Bool)] = [
+        .laeuft: (true, true), .nichtAuswertbar: (true, true), .bestanden: (false, true), .gekippt: (false, false)
+    ]
+    #expect(erwartet.count == Ideenbilanz.Probestand.allCases.count)
+    for stand in Ideenbilanz.Probestand.allCases {
+        let meldung = Probemeldung(stand: stand, ausgeloest: 10, zielAusgeloest: 50)
+        #expect(meldung.nochNichtBewertet == erwartet[stand]?.zusatz)
+        #expect(meldung.nimmtIdeenAn == erwartet[stand]?.nimmtAn)
+        let urteil = Ideenbilanz.Probeurteil(stand: stand, ausgeloest: 10, erwartungswert: nil, konfidenz: .offen,
+                                             wartetAuf: 0)
+        #expect(Probemeldung(urteil).nochNichtBewertet == urteil.nochNichtBewertet)
+    }
+    // Aus dem Urteil der Bilanz: Ziel der Probe und Erwartungswert auf vier Stellen.
+    let urteil = Ideenbilanz.Probeurteil(stand: .laeuft, ausgeloest: 12, erwartungswert: H.d("0.123456"),
+                                         konfidenz: .offen, wartetAuf: 0)
+    #expect(Probemeldung(urteil) == Probemeldung(stand: .laeuft, ausgeloest: 12, zielAusgeloest: 50,
+                                                 erwartungswert: H.d("0.1235")))
+}
+
 @Test func marktbilddateiKommtGenauZurueck() throws {
     let index = Ablage.bild(letzterKurs: 1003, letzterKursUm: H.zeit(8, 20))
     let krypto = Ablage.bild(symbol: "TESTCOIN/EUR", klasse: .krypto, eroeffnung: nil)

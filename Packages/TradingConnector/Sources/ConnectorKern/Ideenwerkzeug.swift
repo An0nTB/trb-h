@@ -70,7 +70,9 @@ public enum Ideenwerkzeug {
     /// sie ist. Eine unlesbare Ideen-Datei wird nie überschrieben.
     public static func speichere(ordner: String?, auftrag daten: Data, uhr: () -> Date = { Date() }) -> Antwort {
         guard let verzeichnis = verzeichnis(ordner) else { return keinOrdner }
-        guard let auftrag = try? Ideenauftrag.lies(daten) else { return Antwort(Ideenbericht.auftragUnlesbar, fehler: true) }
+        guard let auftrag = try? Ideenauftrag.lies(daten) else {
+            return Antwort(Ideenbericht.auftragUnlesbar, fehler: true)
+        }
         guard !auftrag.istLeer else { return Antwort(Ideenbericht.leererAuftrag(auftrag), fehler: true) }
         do {
             let lauf = try Ideenspeicher.aendere(in: verzeichnis) { alt -> (neu: Ideendatei?, ergebnis: Lauf) in

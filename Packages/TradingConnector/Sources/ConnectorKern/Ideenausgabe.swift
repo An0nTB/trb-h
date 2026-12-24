@@ -48,7 +48,8 @@ enum Ideenausgabe {
 
     // MARK: Marktbild
 
-    static func marktbild(_ datei: Marktbilddatei, bestand: Bestand, wunsch: String?, jetzt: Date) -> Ideenwerkzeug.Antwort {
+    static func marktbild(_ datei: Marktbilddatei, bestand: Bestand, wunsch: String?,
+                          jetzt: Date) -> Ideenwerkzeug.Antwort {
         let sicht = datei.sicht(jetzt: jetzt, zeitzone: grenzen.zeitzone)
         var bilder = sicht.brauchbar
         var maengel = sicht.maengel

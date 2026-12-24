@@ -11,6 +11,10 @@ ohne Prüfung.
 | Prüfung | `Ideenpruefung.pruefe` | macht aus Vorschlägen Ideen oder lehnt sie mit Gründen ab |
 | Auflösung | `Ideenaufloesung.loese`, `.vonHand` | Ausgang je Idee aus Zeitkerzen oder von Hand, Ergebnis in R nach Kosten |
 | Bilanz | `Ideenbilanz.berechne` | Trefferquote, Erwartungswert, Vergleich „umgekehrte Richtung“, Urteil der Probe (Kill-Kriterium) |
+| Marktbild-Datei | `Marktbilddatei`, `Probemeldung` | Was die App für die Erweiterung bereitlegt, und was davon zu einem Zeitpunkt noch gilt (`sicht`) |
+| Auftrag | `Ideenauftrag.lies` | Liest die Argumente von `speichere_handelsideen` nachsichtig: Fehler je Eintrag statt Abbruch |
+| Ablage | `Ideenablage.wende` | Wendet einen Auftrag auf die Ideen-Datei an: streichen, annehmen, ablösen, „kein Trade“ vermerken |
+| Speicher | `Ideenspeicher` | Liest beide Dateien und ändert die Ideen-Datei unter Sperre, geschrieben in einem Zug |
 
 ```swift
 let bild = Marktbild.berechne(symbol: "DE40", klasse: .index, handelstag: tag, tageskerzen: kerzen, hand: niveaus)
@@ -67,6 +71,28 @@ sich. Sonst zählte die Bilanz denselben Trade doppelt. Zeitfenster, die sich nu
 Versuch und eine eigene Idee. Den Bestand und die Kennungen gestrichener Ideen übergibt der Aufrufer bei jedem
 Aufruf (`bestand`, `vergebeneKennungen`); vergebene Kennungen werden nicht neu vergeben.
 
+## Zwei Dateien, je ein Schreiber (H2)
+
+Im Export-Ordner liegen zwei Dateien der Handelsideen. `trading-buddy-marktbild.json` schreibt nur die App
+(ab Paket H3): Marktbild je Wert, wichtige Termine, Schalter der Funktion und Stand der Probe.
+`trading-buddy-handelsideen.json` schreibt nur die Erweiterung über das Werkzeug `speichere_handelsideen`. So
+überschreibt keiner den anderen. Die Erweiterung rechnet selbst kein Marktbild; `Marktbilddatei.sicht` siebt nur
+aus, was nicht mehr gilt: ein Marktbild für einen vergangenen Handelstag, Tageskerzen, die nicht 1 bis 5
+Kalendertage vor dem Handelstag enden (Krypto 1 bis 2), einen doppelten Wert und einen letzten Kurs, der älter
+als 30 Minuten ist oder keinen Zeitpunkt hat (dann misst die Prüfung am Vortagesschluss).
+
+`Ideenablage.wende` arbeitet einen Auftrag in fester Reihenfolge ab: erst Streichungen, dann die Vorschläge, dann
+die Absagen („kein Trade“). Ändern lässt sich eine Idee nur, bis sie feststeht (`Handelsidee.festAb`: die
+Eröffnung oder der Beginn ihres Zeitfensters, je nachdem, was zuerst eintritt, in vollen Sekunden). Ein Vorschlag
+mit `ersetzt` löst die genannte Idee nur ab, wenn er selbst die Prüfung besteht; die alte steht danach mit ihrer
+Kennung unter `gestrichen`. Eine Absage gilt nur, solange für Wert und Tag keine Idee steht. Derselbe Auftrag ein
+zweites Mal ändert nichts. Ist die Funktion ausgeschaltet oder die Probe gekippt, nimmt `wende` nichts an und
+ändert nichts (`Bericht.sperre`).
+
+`Ideenspeicher.aendere` liest, rechnet und schreibt unter zwei Sperren (im Prozess und per `flock` auf dem
+Ordner) und schreibt in einem Zug. Eine unlesbare Ideen-Datei oder eine aus einem neueren Format wird nie
+überschrieben.
+
 ## Wie die Auflösung rechnet
 
 1 R ist der geplante Abstand vom Auslöser zum Stop. Es zählen nur Kerzen ab dem Beginn der Idee
@@ -120,13 +146,19 @@ hält keine Idee das Urteil auf (`Probe.fristOffen`).
 - Gibt es zu einer Idee mehrere Auflösungen, zählt die letzte der Liste. `vonHand` prüft nicht, ob der Zeitpunkt
   zur Idee passt; wann die Hand-Auflösung angeboten wird, entscheidet der Aufrufer.
 - Termine prüft das Paket nur im Zeitfenster der Auslösung, nicht für die Haltezeit bis zum Schluss.
-- Eine Folgetag-Idee darf ab 00:00 ihres Handelstags gelten. Ob der Markt dann schon offen ist, prüft das Paket
-  nicht; das braucht die Börsenzeiten (Paket TradingClock).
-- „Verfällt, wenn“ ist freier Text und wird nicht ausgewertet. Ob ein neuer Vorschlag eine vorhandene Idee
-  ersetzen soll, entscheidet der Aufrufer: Das Paket meldet nur die Wiederholung. Das gilt auch für denselben
-  Plan mit einem anderen, sich überschneidenden Zeitfenster: Das neue Fenster wird nicht übernommen.
-- Die Kennung enthält den Namen des Werts (auch „/“) und taugt nicht als Dateiname. Die Länge der Begründung
-  prüft das Paket nicht.
+- Eine Idee für einen späteren Handelstag gilt erst ab seiner Eröffnung, wenn das Marktbild sie nennt
+  (`Marktbild.eroeffnung`, die App kennt sie aus dem Paket TradingClock). Nennt es keine, darf die Idee ab 00:00
+  ihres Handelstags gelten; ob der Markt dann offen ist, prüft das Paket nicht.
+- „Verfällt, wenn“ ist freier Text und wird nicht ausgewertet. Eine vorhandene Idee ersetzt nur ein Vorschlag,
+  der ihre Kennung in `ersetzt` nennt (`Ideenablage`). Ohne `ersetzt` meldet die Prüfung nur die Wiederholung;
+  das gilt auch für denselben Plan mit einem anderen, sich überschneidenden Zeitfenster: Das neue Fenster wird
+  nicht übernommen.
+- Die Kennung enthält den Namen des Werts (auch „/“) und taugt nicht als Dateiname. Begründung und „verfällt,
+  wenn“ dürfen höchstens 500 Zeichen haben (`Grenzen.maxTextlaenge`, Richtwert).
+- Die Ideen-Datei wächst: Alte Ideen, Absagen und gestrichene Ideen werden in H2 nicht ausgedünnt.
+- Die Sperre auf dem Ordner (`flock`) wirkt nur, wo der Datenträger Sperren kennt; sonst gilt allein die Sperre
+  im Prozess. Die Zeitgrenzen der Marktbild-Datei (30 Minuten für den letzten Kurs, 5 und 2 Kalendertage für
+  Tageskerzen) sind Richtwerte, nicht belegt.
 
 Tests: `swift test` in diesem Ordner (Linux und macOS). Alle Daten in den Tests sind erfunden. Die CI lässt sie
 zusätzlich in einer zweiten Zeitzone laufen (`TZ=America/St_Johns`), weil Handelstag und Schluss in deutscher

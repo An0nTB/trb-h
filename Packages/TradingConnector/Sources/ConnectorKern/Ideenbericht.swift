@@ -69,8 +69,7 @@ enum Ideenbericht {
         if !b.abgelehnt.isEmpty {
             t.append("\n## Abgelehnt")
             t += b.abgelehnt.map { ablehnung in
-                let gruende = ablehnung.gruende.map { $0.text(in: Ideenausgabe.grenzen.zeitzone) }
-                return "- \(plan(ablehnung.vorschlag)): \(gruende.joined(separator: " "))"
+                "- \(plan(ablehnung.vorschlag)): \(ablehnung.gruende.map(grundtext).joined(separator: " "))"
             }
         }
         if !b.streichungen.isEmpty {
@@ -115,6 +114,26 @@ enum Ideenbericht {
             }
             return satz
         }
+    }
+
+    /// Ein Ablehnungsgrund als Satz in einer Zeile. Der Titel eines Termins kommt aus dem Kalender und die Kennung
+    /// hinter `ersetzt` aus dem Auftrag: Beide sind Daten von außen und stehen einzeilig und gekürzt da, damit ein
+    /// Zeilenumbruch darin keinen eigenen Abschnitt aufmacht. Der ganze Satz läuft zur Sicherheit noch einmal durch
+    /// dieselbe Kürzung.
+    static func grundtext(_ grund: Ideenpruefung.Grund) -> String {
+        let sauber: Ideenpruefung.Grund = switch grund {
+        case .terminImFenster(let termin):
+            .terminImFenster(Ideentermin(zeit: termin.zeit, titel: Format.kurz(termin.titel, zeichen: 120)))
+        case .ersetzteIdeeFehlt(let kennung):
+            .ersetzteIdeeFehlt(kennung: Format.kurz(kennung, zeichen: 60))
+        case .ersetzteIdeeStehtFest(let kennung, let seit):
+            .ersetzteIdeeStehtFest(kennung: Format.kurz(kennung, zeichen: 60), seit: seit)
+        case .ersetzteIdeeAndererPlatz(let kennung):
+            .ersetzteIdeeAndererPlatz(kennung: Format.kurz(kennung, zeichen: 60))
+        default:
+            grund
+        }
+        return Format.kurz(sauber.text(in: Ideenausgabe.grenzen.zeitzone), zeichen: 600)
     }
 
     /// Ein Vorschlag in einer Zeile, damit die Antwort ihn ohne Kennung benennen kann.
