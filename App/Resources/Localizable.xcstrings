@@ -20026,6 +20026,16 @@
         }
       }
     },
+    "über der Grenze" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "above the limit"
+          }
+        }
+      }
+    },
     "über der Grenze von heute" : {
       "localizations" : {
         "en" : {

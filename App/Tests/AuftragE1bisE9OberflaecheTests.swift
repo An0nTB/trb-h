@@ -134,17 +134,24 @@ import TradingStore
         #expect(risiko == Set(tickets[2...]))
     }
 
+    /// Rot ist die Lampe, wenn die Prüfung an einer offenen Position den Verstoß meldet (die vierte bei Grenze 3).
+    /// Liegt nur der Bestand über der Grenze, ist sie gelb (vierte ChatGPT-Prüfung 24.12.2026, E1).
     @Test func ampelOffenePositionenJetzt() {
         let regeln = Handelsregeln(maxOffenePositionen: 3)
-        func stufe(_ anzahl: Int) -> Ampelstufe? {
+        func stufe(_ anzahl: Int, verstoss: Bool = false) -> Ampelstufe? {
             var bezug = Ampelbezug()
             bezug.offene = (0..<anzahl).map { OffenerTrade(id: "o\($0)", openTime: T.zeit(2026, 3, 2, 9 + $0)) }
+            if verstoss {
+                bezug.offeneVerstoesse = [Regelverstoss(art: .offenePositionen, trade: "o\(anzahl - 1)",
+                                                        tag: T.zeit(2026, 3, 2))]
+            }
             return Ampellampe.erweiterteLampen(regeln: regeln, verstoesse: [], waehrung: "EUR", bezug: bezug)
                 .first { $0.id == "offenePositionen" }?.stufe
         }
         #expect(stufe(2) == .gruen)
         #expect(stufe(3) == .gelb)
-        #expect(stufe(4) == .rot)
+        #expect(stufe(4, verstoss: true) == .rot)
+        #expect(stufe(4) == .gelb)
     }
 
     // MARK: E7 Kill-Kriterium

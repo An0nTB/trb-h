@@ -218,6 +218,18 @@ public enum Regelpruefung {
         /// Käufe des Tages aus Sparplan oder Gutschrift: keine Einstiege, in `trades` nicht gezählt (Doc 02 Nr. 88).
         /// Für den Hinweis an der Ampel, warum sie fehlen.
         public var ohneEinstieg: Int = 0
+        /// Der Tag hat einen eigenen Einstieg oder einen Schluss. `false`: Den Stand gibt es nur, damit ein Verstoß
+        /// an einem automatischen Kauf einen Tag hat. Die Ampel zeigt den letzten Handelstag, nicht einen solchen
+        /// Stand (vierte ChatGPT-Prüfung 24.12.2026, E8).
+        public var handelstag: Bool = true
+    }
+
+    /// Der letzte Handelstag unter `staende`: der letzte Stand mit eigenem Einstieg oder Schluss, auf den `passt`
+    /// zutrifft (etwa „liegt im gewählten Monat“). Ein Stand, den es nur wegen eines Verstoßes an einer
+    /// Sparplan-Ausführung oder Gutschrift gibt, ist kein Handelstag.
+    public static func letzterHandelstag(_ staende: [Tagesstand],
+                                         wo passt: (Tagesstand) -> Bool = { _ in true }) -> Tagesstand? {
+        staende.last { $0.handelstag && passt($0) }
     }
 
     /// Tagesstände über alle Trades eines Währungsangleichs; Netto ohne die Trades ohne Kurs (G1).
@@ -235,7 +247,8 @@ public enum Regelpruefung {
     /// einer offenen Position hat damit einen Tagesstand.
     /// Sparplan-Ausführungen und Gutschriften sind keine Einstiege (Doc 02 Nr. 88): Sie zählen hier nicht, und ein
     /// Tag nur mit ihnen ist kein Handelstag. Trägt ein solcher Tag doch einen Verstoß (was je Trade gilt, steht am
-    /// ersten Kauf des Trades), hat er einen Tagesstand mit 0 Trades, damit kein Verstoß ohne Tag bleibt.
+    /// ersten Kauf des Trades), hat er einen Tagesstand mit 0 Trades, damit kein Verstoß ohne Tag bleibt; er trägt
+    /// `handelstag == false`.
     public static func tagesstaende(_ trades: [Trade], regeln: Handelsregeln, zeitzone: TimeZone,
                                     manuell: Set<String> = [], ohneBetrag: Set<String> = [],
                                     setups: [String: String] = [:], playbook: [Setup] = [],
@@ -264,7 +277,8 @@ public enum Regelpruefung {
                               verstoesse: betroffen.count,
                               tiefststand: tiefststand(mitBetrag, kalender: kalender),
                               tradesJeSetup: jeSetup.mapValues(\.count),
-                              ohneEinstieg: Set((ohneEinstiegJeTag[tag] ?? []).map(\.schluessel)).count)
+                              ohneEinstieg: Set((ohneEinstiegJeTag[tag] ?? []).map(\.schluessel)).count,
+                              handelstag: jeTag[tag] != nil || geschlossenJeTag[tag] != nil)
         }
     }
 
