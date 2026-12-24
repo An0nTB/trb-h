@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "trading-buddy",
   "display_name": "Henry",
-  "version": "0.44.0",
+  "version": "0.45.0",
   "description": "Henry führt Buch über deine Trades. Kennzahlen, Fehlermuster und Wochen- oder Monatsauswertung aus deinem Journal, dazu Handelsideen als Probe: Claude schlägt vor, Henry prüft und zählt nach. Die Daten bleiben auf deinem Mac. Trades, Regeln und Konten liest die Erweiterung nur. In den Export-Ordner schreibt sie zwei kleine Dateien: ihre Version, damit Henry eine veraltete Erweiterung erkennt, und die geprüften Handelsideen.",
   "author": {
     "name": "Tim Bock"

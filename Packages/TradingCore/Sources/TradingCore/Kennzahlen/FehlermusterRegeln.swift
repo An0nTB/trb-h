@@ -145,7 +145,7 @@ extension Fehlermuster {
             let geprueft = Set(trades.map(\.id))
             var nummernJeTag: [Date: [String: Int]] = [:]
             var tage: Set<Date> = []
-            for e in Regelpruefung.Einstieg.alle(konto, offene: []) where e.zaehlt {
+            for e in Regelpruefung.Einstieg.alle(konto, offene: [], kalender: kalender) where e.zaehlt {
                 let tag = e.tag(kalender)
                 let nummer = nummernJeTag[tag]?[e.schluessel] ?? (nummernJeTag[tag]?.count ?? 0) + 1
                 nummernJeTag[tag, default: [:]][e.schluessel] = nummer
