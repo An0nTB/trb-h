@@ -174,7 +174,8 @@ public struct Leistungsscore: Sendable, Equatable {
         guard !trades.isEmpty, trades.count >= mindestanzahl else { return nil }
         let anker = richtwerte.gueltig ? richtwerte : .standard
         let k = Kennzahlen(trades: trades)
-        let verlauf = Kapitalverlauf(trades: trades)
+        // Der Rückgang in der Reihenfolge des Kalenders, wie ihn Auswertung und Drawdown-Karte nennen (E12).
+        let verlauf = Kapitalverlauf(trades: trades, kalender: Tiefenanalyse.kalender(zeitzone))
         let summeGewinne: Decimal = trades.filter { $0.outcome == .win }.map(\.netProfit).reduce(0, +)
 
         var werte: [Komponentenwert] = []

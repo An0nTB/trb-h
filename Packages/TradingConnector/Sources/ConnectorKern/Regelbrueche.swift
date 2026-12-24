@@ -152,7 +152,7 @@ extension Anfrage {
         let zeilen: [[String]] = gezeigt.map { m in
             ["\(Ausgabe.dimensionsname(m.aufteilung)): \(Ausgabe.gruppenname(m.schluessel, m.aufteilung))",
              "\(m.anzahl) / \(m.anzahlRest)", Format.zahl(m.erwartungswert), Format.zahl(m.erwartungswertRest),
-             Format.zahl(m.effekt), Format.zahl(m.zufallsanteil(trades: trades), stellen: 3)]
+             Format.zahl(m.effekt), Format.zahl(m.zufallsanteil(trades: trades, zeitzone: zeitzone), stellen: 3)]
         }
         return ["\n## Muster (beschreiben vergangene Trades, keine Prognose)",
                 Format.tabelle(["Gruppe", "Trades / Rest", "Netto je Trade", "Rest je Trade", "Unterschied",

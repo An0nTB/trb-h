@@ -192,16 +192,6 @@ public struct Trade: Sendable, Equatable, Identifiable {
             }
     }
 
-    /// Hat den Trade ein Kauf ohne eigene Entscheidung eröffnet: Steht zu seiner Eröffnung nur eine
-    /// Sparplan-Ausführung oder Gutschrift (`Einstiegslos.automatisch`)? Dann hängt an dieser Eröffnung kein
-    /// Fehlermuster, das einen Einstieg beurteilt (Revanche, Verbilligen; Doc 02 Nr. 88). Steht ein gewöhnlicher
-    /// Kauf daneben, zählt der. Tickets und Hand-Trades: nie.
-    var automatischEroeffnet: Bool {
-        let kaeufe = kaufzeiten
-        let zurEroeffnung = kaeufe.filter { $0.zeit == openTime }
-        return (zurEroeffnung.isEmpty ? [kaeufe[0]] : zurEroeffnung).allSatisfy(\.automatisch)
-    }
-
     static func positionsschluessel(symbol: String, side: Side, openTime: Date,
                                     einstiegskurs: Decimal? = nil) -> String {
         let eroeffnung = "\(symbol)|\(side)|\(openTime.timeIntervalSinceReferenceDate)"
@@ -312,12 +302,21 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// Hand-Trade ohne Ausstiegszeit trägt es auch und kennt seine Einstiegszeit. Ein Datum steht auf Mitternacht:
     /// in UTC oder deutscher Zeit (so speichern es die Importer) oder westlich von UTC im Kalender des Nutzers.
     /// Dorthin rückt die Erweiterung ein Datum von 00:00 UTC; sein Tag endet weiter um 00:00 UTC des Folgetags.
+    /// Zurück geht es über den Kalendertag, nicht über den Versatz zur gerückten Zeit: Wo die Uhr um Mitternacht
+    /// umgestellt wird (Havanna, Santiago, Azoren), beginnt der Tag um 01:00 Uhr, und dann gilt schon der neue
+    /// Versatz. Der Tag endete dort in der Erweiterung eine Stunde später als in der App oder gar nicht.
     static func tagesende(_ zeit: Date, nurDatum: Bool, kalender: Calendar) -> Date? {
         guard nurDatum else { return nil }
         if let ende = Positionsbildung.tagesende(zeit) { return ende }
-        let versatz = kalender.timeZone.secondsFromGMT(for: zeit)
-        guard versatz < 0, kalender.startOfDay(for: zeit) == zeit else { return nil }
-        return zeit.addingTimeInterval(TimeInterval(versatz) + 86_400)
+        guard kalender.startOfDay(for: zeit) == zeit else { return nil }
+        // Gerückt hat die Erweiterung nur, wo der Nutzer um 00:00 UTC dieses Tags westlich von UTC steht
+        // (`JournalExport.tageslage`).
+        let tag = Journaltag(zeit, zeitzone: kalender.timeZone)
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        guard let mitternacht = utc.date(from: DateComponents(year: tag.jahr, month: tag.monat, day: tag.tag)),
+              kalender.timeZone.secondsFromGMT(for: mitternacht) < 0 else { return nil }
+        return mitternacht.addingTimeInterval(86_400)
     }
 
     /// Zeitpunkt einer Buchung für Vergleiche über Tagesgrenzen: mit Uhrzeit sie selbst. Ein Datum zählt, sobald

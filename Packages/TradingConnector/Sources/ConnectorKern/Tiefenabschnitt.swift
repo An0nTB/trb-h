@@ -158,7 +158,7 @@ extension Ausgabe {
 
     /// Größter Rückgang vom Hoch und längste Serien (`Tiefenanalyse.drawdown`), ab Kontostand 0 im Zeitraum.
     static func drawdownAbschnitt(_ trades: [Trade], _ zone: TimeZone) -> [String] {
-        let d = Tiefenanalyse.drawdown(trades)
+        let d = Tiefenanalyse.drawdown(trades, zeitzone: zone)
         var t = ["\n## Rückgang und Serien"]
         if d.maxDrawdown > 0, let tief = d.tiefpunkt {
             // Mit dem Vorzeichen der App („Rückgang und Serien“ zeigt −30), wie der Max. Drawdown im Überblick.

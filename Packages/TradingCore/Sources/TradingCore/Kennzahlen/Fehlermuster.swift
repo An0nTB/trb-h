@@ -38,7 +38,7 @@ public enum Fehlermuster: String, Sendable, CaseIterable {
         public var variationskoeffizient: Double = 0.5
         /// Größe nach Gewinnserie: Gewinne in Folge davor.
         public var gewinnserie: Int = 2
-        /// Größe nach Gewinnserie und Revanche: Risiko bzw. Lots über Median mal Faktor.
+        /// Größe nach Gewinnserie: Risiko über Median mal Faktor. Die Revanche vergleicht mit dem Median selbst.
         public var groessenFaktor: Decimal = Decimal(string: "1.5")!
         /// Ständiges Umplanen: Stornoquote darüber.
         public var stornoquote: Decimal = Decimal(string: "0.5")!

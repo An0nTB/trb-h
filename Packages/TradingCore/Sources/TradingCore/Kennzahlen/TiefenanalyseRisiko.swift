@@ -5,7 +5,7 @@ import Foundation
 extension Tiefenanalyse {
     public struct Drawdownpunkt: Sendable, Equatable {
         public var tradeID: Trade.ID
-        /// Schlusszeit des Trades.
+        /// Schlusszeit des Trades; mit Zeitzone ihre Stelle im Kalender des Nutzers (`Tiefenanalyse.drawdown`).
         public var zeit: Date
         /// Kontostand nach dem Trade (Startkapital plus Summe netto), wie `Kapitalverlauf.punkte`.
         public var kapital: Decimal
@@ -15,8 +15,8 @@ extension Tiefenanalyse {
         public var abstand: Decimal
     }
 
-    /// Ununterbrochene Folge von Gewinnern bzw. Verlierern nach Schlusszeit; Breakeven unterbricht wie in
-    /// `Kapitalverlauf`. Bei gleicher Länge zählt die früheste.
+    /// Ununterbrochene Folge von Gewinnern bzw. Verlierern nach Schluss (`Trade.nachSchluss`); Breakeven
+    /// unterbricht wie in `Kapitalverlauf`. Bei gleicher Länge zählt die früheste.
     public struct Serie: Sendable, Equatable {
         public var anzahl: Int
         public var summe: Decimal
@@ -27,7 +27,7 @@ extension Tiefenanalyse {
     }
 
     public struct Drawdownanalyse: Sendable, Equatable {
-        /// Ein Punkt je Trade nach Schlusszeit.
+        /// Ein Punkt je Trade nach Schluss (`Trade.nachSchluss`).
         public var punkte: [Drawdownpunkt]
         /// Größter Rückgang vom bisherigen Hoch, positiv (`Kapitalverlauf.maxDrawdown`).
         public var maxDrawdown: Decimal
@@ -46,10 +46,18 @@ extension Tiefenanalyse {
     }
 
     /// Kapitalkurve mit Abstand zum Hoch, größter Rückgang mit Erholung und längste Serien.
-    /// Reihenfolge und Werte wie `Kapitalverlauf` (nach Schlusszeit, bei gleicher Zeit nach ID).
-    public static func drawdown(_ trades: [Trade], startkapital: Decimal = 0) -> Drawdownanalyse {
-        let verlauf = Kapitalverlauf(trades: trades, startkapital: startkapital)
-        let sortiert = nachSchluss(trades)
+    /// Reihenfolge und Werte wie `Kapitalverlauf` (nach Schluss, an derselben Stelle nach ID).
+    /// - Parameter zeitzone: Zeitzone des Nutzers. Mit ihr steht ein Schluss nur mit Datum an seiner Stelle im
+    ///   Kalender des Nutzers (`Trade.nachSchluss`), und jede Zeit der Analyse ist diese Stelle: Mit den
+    ///   gespeicherten Zeiten läge westlich von UTC die Erholung vor dem Tiefpunkt, und die Kurve liefe in der
+    ///   Zeit zurück (vierte ChatGPT-Prüfung 24.12.2026, E12). Ohne sie zählen die gespeicherten Schlusszeiten.
+    public static func drawdown(_ trades: [Trade], startkapital: Decimal = 0,
+                                zeitzone: TimeZone? = nil) -> Drawdownanalyse {
+        let k = zeitzone.map { kalender($0) }
+        let verlauf = Kapitalverlauf(trades: trades, startkapital: startkapital, kalender: k)
+        let sortiert: [Schluss] = Trade.nachSchluss(trades, kalender: k).map { t in
+            (trade: t, zeit: k.map { t.schlussstelle($0) } ?? t.closeTime)
+        }
         var hoch = startkapital
         var hochZeit: Date?
         var groesster: Decimal = 0
@@ -57,14 +65,14 @@ extension Tiefenanalyse {
         var hochVorTief = startkapital
         var hochZeitVorTief: Date?
         var punkte: [Drawdownpunkt] = []
-        for (i, t) in sortiert.enumerated() {
+        for (i, schluss) in sortiert.enumerated() {
             let kapital = verlauf.punkte[i]
             if kapital > hoch {
                 hoch = kapital
-                hochZeit = t.closeTime
+                hochZeit = schluss.zeit
             }
             let abstand = hoch - kapital
-            punkte.append(Drawdownpunkt(tradeID: t.id, zeit: t.closeTime, kapital: kapital, hoch: hoch,
+            punkte.append(Drawdownpunkt(tradeID: schluss.trade.id, zeit: schluss.zeit, kapital: kapital, hoch: hoch,
                                         abstand: abstand))
             if abstand > groesster {
                 groesster = abstand
@@ -76,9 +84,9 @@ extension Tiefenanalyse {
         var erholt: Date?
         var tief: Date?
         if let ti = tiefIndex {
-            tief = sortiert[ti].closeTime
+            tief = sortiert[ti].zeit
             let danach = sortiert.indices.dropFirst(ti + 1)
-            if let j = danach.first(where: { verlauf.punkte[$0] >= hochVorTief }) { erholt = sortiert[j].closeTime }
+            if let j = danach.first(where: { verlauf.punkte[$0] >= hochVorTief }) { erholt = sortiert[j].zeit }
         }
         var dauer: TimeInterval?
         if let erholt, let tief { dauer = erholt.timeIntervalSince(tief) }
@@ -88,11 +96,14 @@ extension Tiefenanalyse {
             laengsteVerlustserie: laengsteSerie(sortiert, .loss), laengsteGewinnserie: laengsteSerie(sortiert, .win))
     }
 
-    static func laengsteSerie(_ sortiert: [Trade], _ ergebnis: Trade.Outcome) -> Serie {
+    /// Ein Trade mit der Zeit seines Schlusses in der Analyse (`drawdown`).
+    typealias Schluss = (trade: Trade, zeit: Date)
+
+    static func laengsteSerie(_ sortiert: [Schluss], _ ergebnis: Trade.Outcome) -> Serie {
         let leer = Serie(anzahl: 0, summe: 0, tradeIDs: [], von: nil, bis: nil)
         var beste = leer
         var laufend = leer
-        for t in sortiert {
+        for (t, zeit) in sortiert {
             guard t.outcome == ergebnis else {
                 laufend = leer
                 continue
@@ -100,8 +111,8 @@ extension Tiefenanalyse {
             laufend.anzahl += 1
             laufend.summe += t.netProfit
             laufend.tradeIDs.append(t.id)
-            if laufend.von == nil { laufend.von = t.closeTime }
-            laufend.bis = t.closeTime
+            if laufend.von == nil { laufend.von = zeit }
+            laufend.bis = zeit
             if laufend.anzahl > beste.anzahl { beste = laufend }
         }
         return beste

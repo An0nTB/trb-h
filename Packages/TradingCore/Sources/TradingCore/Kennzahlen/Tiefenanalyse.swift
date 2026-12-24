@@ -9,6 +9,7 @@ import Foundation
 /// - Tag eines Trades ist sein Schlusstag (`Trade.schlusstag`) in der Zeitzone des Nutzers: Das Tagesergebnis
 ///   ist realisiert, wenn der Trade geschlossen ist.
 /// - `tradeIDs` stehen nach Schlusszeit, bei gleicher Zeit nach ID; die App zeigt damit per Klick die Trades.
+///   `drawdown` ordnet mit `zeitzone` nach Schluss im Kalender des Nutzers (`Trade.nachSchluss`).
 public enum Tiefenanalyse {
     static func kalender(_ zeitzone: TimeZone) -> Calendar {
         var k = Calendar(identifier: .gregorian)
