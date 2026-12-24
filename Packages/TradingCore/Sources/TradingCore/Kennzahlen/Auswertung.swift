@@ -16,9 +16,14 @@ public struct Auswertung: Sendable {
     public var befunde: [Befund]
 
     /// - Parameters:
-    ///   - alle: Trades eines Kontos, auch außerhalb des Zeitraums (für den Vergleich).
+    ///   - alle: Trades eines Kontos, auch außerhalb des Zeitraums (für den Vergleich und als Umfeld der
+    ///     Fehlermuster: Ein Einstieg oder Verlust davor zählt, auch wenn sein Trade in einem anderen Zeitraum
+    ///     schloss; ChatGPT-Prüfung 23.12.2026, D12).
+    ///   - umfeld: weitere Trades des Kontos, deren Beträge hier nicht zählen: ohne Wechselkurs
+    ///     (`Waehrungsangleich.ohneKurs`) oder in einer Währung, die diese Auswertung nicht zeigt. Sie stehen in
+    ///     keiner Summe und in keinem Befund, gehören aber zum Umfeld der Fehlermuster (`Fehlermuster.pruefe`).
     ///   - zeitzone: Zeitzone des Nutzers für Tagesgrenzen und Vorzeitraum.
-    public init(trades alle: [Trade], geloeschteOrders: [Date] = [], zeitraum: Zeitspanne,
+    public init(trades alle: [Trade], umfeld: [Trade] = [], geloeschteOrders: [Date] = [], zeitraum: Zeitspanne,
                 zeitzone: TimeZone, schwellen: Fehlermuster.Schwellen = Fehlermuster.Schwellen()) {
         let vor = zeitraum.vorzeitraum(zeitzone: zeitzone)
         var kalender = Calendar(identifier: .gregorian)
@@ -37,7 +42,7 @@ public struct Auswertung: Sendable {
         kennzahlenVorzeitraum = Kennzahlen(trades: alle.filter { vor.enthaelt($0, kalender: kalender) })
         kapitalverlauf = Kapitalverlauf(trades: imZeitraum)
         befunde = Fehlermuster.pruefe(imZeitraum, geloeschteOrders: geloescht, zeitzone: zeitzone,
-                                      schwellen: schwellen)
+                                      schwellen: schwellen, umfeld: alle + umfeld)
     }
 
     public var stornoquote: Decimal? {

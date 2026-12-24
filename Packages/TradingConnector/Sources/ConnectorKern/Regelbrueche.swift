@@ -16,7 +16,7 @@ extension Anfrage {
     /// - Parameter ohneKurs: Trades ohne EZB-Kurs im selben Zeitraum; ihre Verstöße zählen mit wie in App und PDF.
     func verstoesse(_ trades: [Trade], ohneKurs: [Trade] = []) -> [Regelverstoss] {
         let ids = Set((trades + ohneKurs).map(\.id))
-        let andere = andereWaehrungen.values.flatMap { $0 }
+        let andere = andereTrades
         // Setup-Grenzen (E4, E5) aus den Playbookkarten, verbunden über das Setup im Journal; offene Positionen
         // (E5, E6) aus der Datei, geprüft zum Zeitpunkt des Exports wie in der App (Codex-Review 17.10.2026).
         return Regelpruefung.pruefe(konto.trades + andere, regeln: konto.regeln ?? Handelsregeln(),
@@ -39,7 +39,7 @@ extension Anfrage {
     func offeneVerstoesse() -> [Regelverstoss] {
         guard !offen.isEmpty else { return [] }
         let ids = Set(offen.map(\.id))
-        let andere = andereWaehrungen.values.flatMap { $0 }
+        let andere = andereTrades
         return Regelpruefung.pruefe(konto.trades + andere, regeln: konto.regeln ?? Handelsregeln(),
                                     zeitzone: zeitzone, manuell: manuellVerletzt, ohneBetrag: Set(andere.map(\.id)),
                                     setups: konto.journal.compactMapValues(\.setup),

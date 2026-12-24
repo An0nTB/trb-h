@@ -102,6 +102,7 @@ extension Ausgabe {
         var zeilen: [[String]] = []
         var beispiele = 0
         var ohnePlanR = 0
+        var angenommenR = 0
         for konto in export.konten {
             let passend = konto.trades.filter { symbolschluessel($0.symbol) == wunsch && $0.closeTime >= seit }
             // Erfundene Preise neben echten Kursen ergäben unsinnige Vergleiche (Doc 57, Doc 59 B2).
@@ -119,8 +120,13 @@ extension Ausgabe {
                 let angleich = Waehrungsangleich(gruppe, kontowaehrung: konto.waehrung, kurse: export.angleichskurse)
                 ohnePlanR += angleich.ohneKurs.filter(\.risikoAngenommen).count
                 let fuerR = Kennzahlen(trades: angleich.trades + angleich.ohneKurs.map { $0.mitGeplantemRisiko(nil) })
+                // R ohne Stop kommt aus dem geplanten Risiko und heißt überall „angenommen“ (Doc 02 Nr. 64), auch
+                // hier: Die Zeile sagt, wie viele ihrer R-Werte es sind (ChatGPT-Prüfung 23.12.2026, D21).
+                angenommenR += fuerR.anzahlRAngenommen
+                let angenommen = fuerR.anzahlRAngenommen == 0 ? ""
+                    : " (\(fuerR.anzahlRAngenommen) von \(fuerR.anzahlMitR) angenommen)"
                 zeilen.append([export.bezeichnung(konto), waehrung, "\(k.anzahl)", Format.zahl(k.netto),
-                               Format.prozent(k.trefferquote), Format.r(fuerR.erwartungswertR)])
+                               Format.prozent(k.trefferquote), Format.r(fuerR.erwartungswertR) + angenommen])
             }
         }
         let ohneBeispiel = beispiele == 0 ? [] : ["\(beispiele) Trades des Beispielkontos der App sind erfunden und hier "
@@ -131,10 +137,13 @@ extension Ausgabe {
         }
         let ohnePlan = ohnePlanR == 0 ? [] : ["\(ohnePlanR) Trades in fremder Währung ohne EZB-Kurs am Schlusstag: Ihr R "
             + "aus dem geplanten Risiko fehlt in „Erw. R“, weil der Plan in Kontowährung steht."]
+        // Derselbe Satz wie in der Tiefenanalyse (`Tiefenabschnitt`).
+        let angenommen = angenommenR == 0 ? []
+            : ["Angenommen heißt: ohne Stop, R aus dem in der App eingetragenen geplanten Risiko."]
         return ["\n## Eigene Trades in diesem Wert (geschlossen seit \(Format.datum(seit, zone, mitZeit: false)))",
                 Format.tabelle(["Konto", "Währung", "Trades", "Netto", "Treffer", "Erw. R"], zeilen),
                 "Je Konto und Währung getrennt; Beträge verschiedener Währungen nicht zusammenrechnen. "
-                    + "Einzelne Trades über hole_trades mit dem Konto."] + ohnePlan + ohneBeispiel
+                    + "Einzelne Trades über hole_trades mit dem Konto."] + angenommen + ohnePlan + ohneBeispiel
     }
 
     static func kalender(_ zone: TimeZone) -> Calendar {

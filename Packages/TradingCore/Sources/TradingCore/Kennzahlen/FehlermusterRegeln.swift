@@ -6,10 +6,17 @@ extension Fehlermuster {
     ///   - geloeschteOrders: Anzahl gelöschter Pending Orders im selben Zeitraum.
     ///   - zeitzone: Tagesgrenze für „Trades pro Tag“, in der Regel die des Nutzers.
     ///   - schwellen: Bei „Überhandeln“ steht in `Befund.wert` die Grenze (siehe `ueberhandelnGrenze`).
+    ///   - umfeld: alle Trades des Kontos, auch die ohne Wechselkurs und außerhalb von Zeitraum und Filter. Aus
+    ///     ihnen kommt, was vor oder neben einem geprüften Trade geschah: die Nummer seines Einstiegs am Tag
+    ///     (Überhandeln), der Verlust kurz davor (Revanche), die noch offene erste Position (Verbilligen) und die
+    ///     Gewinne in Folge davor (Größe nach Gewinnserie). Gemeldet werden nur geprüfte Trades, und „üblich“
+    ///     (Median von Größe, Risiko und Einstiegen je Tag) bleibt das Maß der geprüften Trades. Ohne Angabe sind
+    ///     die geprüften Trades ihr eigenes Umfeld (ChatGPT-Prüfung 23.12.2026, D12).
     public static func pruefe(_ trades: [Trade], geloeschteOrders: Int = 0, zeitzone: TimeZone,
-                              schwellen s: Schwellen = Schwellen()) -> [Befund] {
+                              schwellen s: Schwellen = Schwellen(), umfeld: [Trade]? = nil) -> [Befund] {
         let nachEroeffnung = trades.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
-        let nachSchluss = trades.sorted { ($0.closeTime, $0.id) < ($1.closeTime, $1.id) }
+        let konto = mitGeprueften(umfeld, trades)
+        let kontoNachSchluss = konto.sorted { ($0.closeTime, $0.id) < ($1.closeTime, $1.id) }
         let n = trades.count
         var befunde: [Befund?] = []
         var kalender = Calendar(identifier: .gregorian)
@@ -22,7 +29,7 @@ extension Fehlermuster {
         let mitUhrzeit = nachEroeffnung.filter { !$0.nurDatum }
         let revanche = mitUhrzeit.filter { t in
             guard let m = medianGroesse[misstEinsatz(t)], groessenmass(t) > m else { return false }
-            return nachSchluss.contains { v in
+            return kontoNachSchluss.contains { v in
                 v.outcome == .loss && !v.nurDatum && v.id != t.id && v.closeTime <= t.openTime
                     && t.openTime.timeIntervalSince(v.closeTime) <= s.revancheMinuten * 60
             }
@@ -33,19 +40,12 @@ extension Fehlermuster {
         // Gezählt wird wie bei der Regel „Höchstens Trades je Tag“: jeder Kauf am Tag des Kaufs, auch ein Nachkauf
         // in eine laufende Position (Tim 23.12.2026, Doc 02 Nr. 83). Teilverkäufe desselben Kaufs zählen einmal:
         // alle Teile tragen seine laufende Nummer. Zu viel ist der Trade, in dem der Kauf steckt.
-        let einstiege = Regelpruefung.Einstieg.alle(trades, offene: [])
-        let jeTag = einstiegeJeTag(einstiege, kalender: kalender)
-        if let grenze = ueberhandelnGrenze(jeTag: jeTag, schwellen: s) {
-            var nummernJeTag: [Date: [String: Int]] = [:]
-            var zuViel: Set<String> = []
-            for e in einstiege {
-                let tag = e.tag(kalender)
-                let nummer = nummernJeTag[tag]?[e.schluessel] ?? (nummernJeTag[tag]?.count ?? 0) + 1
-                nummernJeTag[tag, default: [:]][e.schluessel] = nummer
-                if nummer > grenze { zuViel.insert(e.id) }
-            }
-            let betroffen = nachEroeffnung.filter { zuViel.contains($0.id) }
-            befunde.append(befund(.ueberhandeln, betroffen, stichprobe: jeTag.count, wert: Decimal(grenze)))
+        // Die Nummer zählt über alle Trades des Kontos (`umfeld`), wie die Regel: Ein Einstieg davor zählt auch
+        // dann, wenn sein Trade ohne Kurs ist oder in einem anderen Zeitraum schloss (D12).
+        let zaehlung = Tageszaehlung(trades, konto: konto, kalender: kalender)
+        if let grenze = ueberhandelnGrenze(jeTag: zaehlung.jeTag, schwellen: s) {
+            let betroffen = nachEroeffnung.filter { (zaehlung.hoechsteNummer[$0.id] ?? 0) > grenze }
+            befunde.append(befund(.ueberhandeln, betroffen, stichprobe: zaehlung.jeTag.count, wert: Decimal(grenze)))
         }
 
         // Stop nicht eingehalten: Verlust deutlich über 1 R. Nur Trades mit R aus dem Stop: Bei angenommenem
@@ -69,7 +69,7 @@ extension Fehlermuster {
 
         // Verbilligen: Nachkauf in gleicher Richtung zu schlechterem Kurs, während die erste Position offen ist.
         let verbilligt = nachEroeffnung.filter { t in
-            nachEroeffnung.contains { e in
+            konto.contains { e in
                 e.id != t.id && e.symbol == t.symbol && e.side == t.side
                     && e.openTime < t.openTime && t.openTime < e.closeTime
                     && (t.side == .buy ? t.openPrice < e.openPrice : t.openPrice > e.openPrice)
@@ -97,7 +97,7 @@ extension Fehlermuster {
             guard let medianRisiko, let risiko = t.stopRisiko, risiko > medianRisiko * s.groessenFaktor else {
                 return false
             }
-            let davor = nachSchluss.filter { $0.sicherGeschlossen(vor: t, kalender: kalender) }
+            let davor = kontoNachSchluss.filter { $0.sicherGeschlossen(vor: t, kalender: kalender) }
             return davor.suffix(s.gewinnserie).count == s.gewinnserie
                 && davor.suffix(s.gewinnserie).allSatisfy { $0.outcome == .win }
         }
@@ -115,14 +115,42 @@ extension Fehlermuster {
     /// ein Nachkauf in eine laufende Position; Teilverkäufe desselben Kaufs zählen einmal. Dieselbe Zählung wie die
     /// Regel „Höchstens Trades je Tag“ für geschlossene Trades (`Regelpruefung.Einstieg`; Tim 23.12.2026, Doc 02
     /// Nr. 83). Für die Begründung „22 Trades an diesem Tag, üblich sind 10“.
-    public static func tradesJeTag(_ trades: [Trade], zeitzone: TimeZone) -> [Date: Int] {
+    /// - Parameter umfeld: alle Trades des Kontos wie bei `pruefe`. Die Tage bleiben die der geprüften Trades,
+    ///   gezählt werden an ihnen alle Einstiege des Kontos.
+    public static func tradesJeTag(_ trades: [Trade], zeitzone: TimeZone, umfeld: [Trade]? = nil) -> [Date: Int] {
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = zeitzone
-        return einstiegeJeTag(Regelpruefung.Einstieg.alle(trades, offene: []), kalender: kalender)
+        return Tageszaehlung(trades, konto: mitGeprueften(umfeld, trades), kalender: kalender).jeTag
     }
 
-    static func einstiegeJeTag(_ einstiege: [Regelpruefung.Einstieg], kalender: Calendar) -> [Date: Int] {
-        Dictionary(grouping: einstiege) { $0.tag(kalender) }.mapValues { Set($0.map(\.schluessel)).count }
+    /// Das Umfeld samt der geprüften Trades: Fehlt dort einer, zählt er trotzdem.
+    static func mitGeprueften(_ umfeld: [Trade]?, _ trades: [Trade]) -> [Trade] {
+        guard let umfeld else { return trades }
+        let bekannt = Set(umfeld.map(\.id))
+        return umfeld + trades.filter { !bekannt.contains($0.id) }
+    }
+
+    /// Einstiege je Tag für „Überhandeln“: gezählt über alle Trades des Kontos, gemeldet für die geprüften.
+    struct Tageszaehlung {
+        /// Tage, an denen ein geprüfter Trade einen Einstieg hat, mit allen Einstiegen des Kontos an dem Tag.
+        var jeTag: [Date: Int]
+        /// Höchste laufende Nummer am Tag unter den Einstiegen eines geprüften Trades, je Trade-ID.
+        var hoechsteNummer: [String: Int] = [:]
+
+        init(_ trades: [Trade], konto: [Trade], kalender: Calendar) {
+            let geprueft = Set(trades.map(\.id))
+            var nummernJeTag: [Date: [String: Int]] = [:]
+            var tage: Set<Date> = []
+            for e in Regelpruefung.Einstieg.alle(konto, offene: []) {
+                let tag = e.tag(kalender)
+                let nummer = nummernJeTag[tag]?[e.schluessel] ?? (nummernJeTag[tag]?.count ?? 0) + 1
+                nummernJeTag[tag, default: [:]][e.schluessel] = nummer
+                guard geprueft.contains(e.id) else { continue }
+                tage.insert(tag)
+                hoechsteNummer[e.id] = max(hoechsteNummer[e.id] ?? 0, nummer)
+            }
+            jeTag = nummernJeTag.filter { tage.contains($0.key) }.mapValues(\.count)
+        }
     }
 
     /// Grenze für „Überhandeln“: Einstiege eines Tages mit laufender Nummer darüber gelten als überhandelt.
@@ -130,8 +158,8 @@ extension Fehlermuster {
     /// `ueberhandelnUeberMedian`, aber erst ab `ueberhandelnMindestTage` Tagen mit Trades. `nil`: keine Prüfung.
     /// Ein halber Median wird abgerundet (Median 4,5 + 2 ergibt 6): Gezählt wird in ganzen Einstiegen.
     public static func ueberhandelnGrenze(_ trades: [Trade], zeitzone: TimeZone,
-                                          schwellen: Schwellen = Schwellen()) -> Int? {
-        ueberhandelnGrenze(jeTag: tradesJeTag(trades, zeitzone: zeitzone), schwellen: schwellen)
+                                          schwellen: Schwellen = Schwellen(), umfeld: [Trade]? = nil) -> Int? {
+        ueberhandelnGrenze(jeTag: tradesJeTag(trades, zeitzone: zeitzone, umfeld: umfeld), schwellen: schwellen)
     }
 
     static func ueberhandelnGrenze(jeTag: [Date: Int], schwellen s: Schwellen) -> Int? {

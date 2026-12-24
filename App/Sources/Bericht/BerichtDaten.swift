@@ -163,13 +163,15 @@ extension AppModell {
     /// Der Kern rechnet die Zeile je Trade zum Kurs am Schlusstag. Bei Krypto in fremder Währung stand im Monats-
     /// und Jahresbericht deshalb ein anderer Gewinn als auf der Steuerseite, für denselben Verkauf
     /// (ChatGPT-Nachprüfung 23.12.2026, N4). Ein Verkauf nur mit Datum zählt mit seinem Buchungstag wie die Trades
-    /// des Berichts (`Zeitspanne.bisEndeGeschlossen`).
+    /// des Berichts (`Zeitspanne.bisEndeGeschlossen`). Das Merkmal trägt das Los selbst: Vorher galt jedes Los als
+    /// „nur Datum“, dessen Verkaufszeit irgendeine Buchung ohne Uhrzeit des Kontos trug. Westlich von UTC rückte so
+    /// ein Krypto-Verkauf mit Uhrzeit um 00:00 UTC in den Folgemonat, sobald eine Aktie am selben Tag nur mit
+    /// Datum verkauft war (ChatGPT-Prüfung 23.12.2026, D17).
     func topfsummenBisEnde(_ zeitraum: Zeitspanne, jahr: Int) -> (toepfe: [Topfsumme], lose: Int)? {
         guard hatKrypto else { return nil }
         let kalender = berichtKalender
-        let nurDatum = Set(haltefristAusfuehrungen.filter { $0.nurDatum && $0.seite == .sell }.map(\.zeit))
         let lose = kryptoJahr(jahr).lose.filter { los in
-            let schluss = nurDatum.contains(los.verkaufzeit)
+            let schluss = los.verkaufNurDatum
                 ? Trade.tagesbeginn(los.verkaufzeit, nurDatum: true, kalender: kalender) : los.verkaufzeit
             return schluss < zeitraum.bis
         }

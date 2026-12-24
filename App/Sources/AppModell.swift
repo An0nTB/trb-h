@@ -293,8 +293,13 @@ final class AppModell {
     /// IDs der Trades im Ergebnis-Kalender, bei denen ein Fehlermuster anschlägt (alle Monate, nicht nur der Zeitraum).
     var kalenderTradesMitMuster: Set<String> {
         Set(Fehlermuster.pruefe(kalenderTrades, geloeschteOrders: geloeschteOrders, zeitzone: zeitzone,
-                                schwellen: musterSchwellen).flatMap(\.trades))
+                                schwellen: musterSchwellen, umfeld: musterUmfeld).flatMap(\.trades))
     }
+
+    /// Umfeld der Fehlermuster: alle Trades des Kontos wie in der Regelprüfung (`verstoesse`), auch die ohne Kurs und
+    /// außerhalb von Zeitraum und Instrument. Aus ihnen kommt, der wievielte Einstieg des Tages ein Trade war und
+    /// was kurz vor ihm geschah; gemeldet werden nur die gefilterten Trades (ChatGPT-Prüfung 23.12.2026, D12).
+    var musterUmfeld: [Trade] { angleich.trades + angleich.ohneKurs }
 
     /// Trades nach Zeitraum und Instrument in Kontowährung: Grundlage der Regel-Seite (Grenzen stehen in Kontowährung).
     var kontoTrades: [Trade] { gefiltert(angleich.trades) }
@@ -438,7 +443,7 @@ final class AppModell {
     var kapitalverlauf: Kapitalverlauf { Kapitalverlauf(trades: angeglicheneTrades) }
     var befunde: [Befund] {
         Fehlermuster.pruefe(angeglicheneTrades, geloeschteOrders: geloeschteOrders, zeitzone: zeitzone,
-                            schwellen: musterSchwellen)
+                            schwellen: musterSchwellen, umfeld: musterUmfeld)
     }
 
     /// Trades nach Schlusszeit, neueste zuerst.

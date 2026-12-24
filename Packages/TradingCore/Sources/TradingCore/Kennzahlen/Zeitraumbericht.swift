@@ -46,14 +46,19 @@ public struct Zeitraumbericht: Sendable {
 
     /// - Parameters:
     ///   - trades: alle Trades des Kontos, auch außerhalb der Spanne (Vorzeitraum, Steuerjahr).
+    ///   - umfeld: weitere Trades des Kontos, die dieser Bericht nicht zeigt, etwa die anderer Originalwährung, wenn
+    ///     die Erweiterung nur eine Währung auswertet. Sie stehen in keiner Summe, keiner Liste und nicht in der
+    ///     Disziplin-Kurve, zählen aber wie Trades ohne Kurs bei den Zählregeln (Trades je Tag, Verluste in Folge)
+    ///     und im Umfeld der Fehlermuster mit: Ob ein Trade der dritte Einstieg seines Tages war, hängt nicht davon
+    ///     ab, welche Trades ein Bericht zeigt (ChatGPT-Prüfung 23.12.2026, D12).
     ///   - zeitraum: etwa `Zeitspanne.woche(mit:zeitzone:)` oder `Zeitspanne.kalenderwoche(jahr:woche:zeitzone:)`.
     ///   - manuell: Trades, die im Journal als „nicht regeltreu“ markiert sind.
     ///   - kontowaehrung: alle Summen lauten darauf; Trades in anderer Währung rechnet `kurse` um
     ///     (`Waehrungsangleich`), ohne Kurs fehlen sie und zählen in `ohneKurs`.
     ///   - setups, playbook, offene, jetzt: wie bei `Regelpruefung.pruefe`, damit der Bericht Setup-Grenzen,
     ///     Haltedauer und offene Positionen prüft wie die App (Codex-Review 17.10.2026).
-    public init(trades: [Trade], zeitraum: Zeitspanne, zeitzone: TimeZone, kontowaehrung: String,
-                regeln: Handelsregeln = Handelsregeln(), manuell: Set<String> = [],
+    public init(trades: [Trade], umfeld: [Trade] = [], zeitraum: Zeitspanne, zeitzone: TimeZone,
+                kontowaehrung: String, regeln: Handelsregeln = Handelsregeln(), manuell: Set<String> = [],
                 setups: [String: String] = [:], playbook: [Setup] = [], offene: [OffenerTrade] = [],
                 jetzt: Date = Date(),
                 ziele: [Reviewziel] = [], notizen: [Tagesnotiz] = [], verpasst: [VerpassterTrade] = [],
@@ -65,8 +70,10 @@ public struct Zeitraumbericht: Sendable {
         let alle = angleich.trades
         var schwellen = Fehlermuster.Schwellen()
         schwellen.maxTradesProTag = regeln.maxTradesJeTag
-        auswertung = Auswertung(trades: alle, geloeschteOrders: geloeschteOrders, zeitraum: zeitraum,
-                                zeitzone: zeitzone, schwellen: schwellen)
+        // Trades ohne Kurs und das übrige Umfeld gehören zu den Fehlermustern wie zur Regelprüfung unten (D12).
+        let ohneBetrag = angleich.ohneKurs + umfeld
+        auswertung = Auswertung(trades: alle, umfeld: ohneBetrag, geloeschteOrders: geloeschteOrders,
+                                zeitraum: zeitraum, zeitzone: zeitzone, schwellen: schwellen)
         let imZeitraum = auswertung.trades
         // Nach Buchungstag wie die Trades der Auswertung (ChatGPT-Gegenprüfung 22.12.2026, Befund 20).
         let kalender = Journaltag.gregorianisch(zeitzone)
@@ -74,8 +81,9 @@ public struct Zeitraumbericht: Sendable {
         tage = Self.tage(imZeitraum, zeitzone: zeitzone)
         // Regeln über alle Trades, auch die ohne Kurs (G1): Anzahl zählt, Betrag nicht.
         let ids = Set((imZeitraum + ohneKursImZeitraum).map(\.id))
-        regelverstoesse = Regelpruefung.pruefe(angleich, regeln: regeln, zeitzone: zeitzone, manuell: manuell,
-                                               setups: setups, playbook: playbook, offene: offene, jetzt: jetzt)
+        regelverstoesse = Regelpruefung.pruefe(alle + ohneBetrag, regeln: regeln, zeitzone: zeitzone, manuell: manuell,
+                                               ohneBetrag: Set(ohneBetrag.map(\.id)), setups: setups,
+                                               playbook: playbook, offene: offene, jetzt: jetzt)
             .filter { ids.contains($0.trade) }
         propFirmVerstoesse = regeln.propFirm.map { PropFirmPruefung.pruefe(alle, regeln: $0).verstoesse }?
             .filter { ids.contains($0.trade) } ?? []
@@ -99,9 +107,17 @@ public struct Zeitraumbericht: Sendable {
         fremdwaehrungen = Set((umgerechnetImZeitraum + ohneKursImZeitraum).compactMap { original[$0.id] }).sorted()
     }
 
-    /// Anzahl der Verstöße einer Art in der Spanne.
+    /// Anzahl der Verstöße einer Art in der Spanne: Meldungen, nicht Trades.
     public func anzahl(_ art: Regelverstoss.Art) -> Int {
         regelverstoesse.filter { $0.art == art }.count
+    }
+
+    /// Anzahl der Trades mit mindestens einem Verstoß dieser Art in der Spanne. Ein Trade mit Einstiegen an zwei
+    /// Tagen kann dieselbe Tagesregel zweimal verletzen (zwei Meldungen in `anzahl`); als Trade zählt er einmal,
+    /// wie in der Regeltabelle der Erweiterung. Das PDF nannte die Zahl der Meldungen „Trades“
+    /// (ChatGPT-Prüfung 23.12.2026, D19).
+    public func tradesMitVerstoss(_ art: Regelverstoss.Art) -> Int {
+        Set(regelverstoesse.filter { $0.art == art }.map(\.trade)).count
     }
 
     /// Trades ohne Uhrzeit (Trade Republic, Scalable); ein Bericht nennt sie, weil Stunden und Haltedauer

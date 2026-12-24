@@ -150,7 +150,8 @@ struct TradesJeTagKarte: View {
                 diagramm(ergebnis)
                 Erklaerung(satz(ergebnis))
             }
-            Erklaerung(String(localized: "Ein Punkt je Handelstag. Teilverkäufe einer Position zählen als ein Trade. Klick auf eine Spalte zeigt die Trades dieser Tage."))
+            // Gezählt wird je Einstieg (`Trade.einstiegsschluessel`), nicht je durchgehend gehaltener Position (D23).
+            Erklaerung(String(localized: "Ein Punkt je Handelstag. Teilverkäufe desselben Einstiegs zählen als ein Trade, ein Nachkauf, der für sich verkauft wird, als eigener. Klick auf eine Spalte zeigt die Trades dieser Tage."))
         }
     }
 

@@ -20,6 +20,40 @@ struct SteuerAnlage {
     /// Lose und Trades ohne Los hinter der Krypto-Zeile von Seite 1; `nil` ohne Krypto-Zeile aus der Haltefrist.
     var kryptoherkunft: Kryptoherkunft? { Kryptoherkunft(toepfe: toepfe, lose: krypto?.lose.count) }
 
+    /// Was hinter `ohneKurs` steht: Trades, Krypto-Lose der Haltefrist oder beides.
+    enum Kursluecke: Equatable {
+        case trades
+        case lose
+        case beides(lose: Int, trades: Int)
+    }
+
+    /// Wem der Euro-Wert fehlt; `nil` ohne Lücke. Ein Trade rechnet zum Kurs am Schlusstag. Ein Krypto-Los rechnet
+    /// Kauf und Verkauf je zum Kurs des eigenen Tags: Ihm kann auch der Kurs am Kauftag fehlen. Der Hinweis nannte
+    /// vorher immer den Schlusstag, auch wenn gerade der Verkauf bewertet war (ChatGPT-Prüfung 23.12.2026, D22).
+    /// Gezählt wie die Lücken der Steuerseite (`Steuerluecken`).
+    var kursluecke: Kursluecke? {
+        let luecken = Steuerluecken(toepfe: toepfe, krypto: krypto)
+        switch (luecken.kryptoOhneEuro, luecken.tradesOhneEuro) {
+        case (0, 0): return nil
+        case (0, _): return .trades
+        case (_, 0): return .lose
+        case let (lose, trades): return .beides(lose: lose, trades: trades)
+        }
+    }
+
+    /// Hinweis unter der Zahl ohne Euro-Kurs.
+    var kurslueckeText: String? {
+        guard let kursluecke else { return nil }
+        switch kursluecke {
+        case .trades:
+            return String(localized: "Diese Trades lauten auf eine fremde Währung, für deren Schlusstag kein EZB-Referenzkurs vorliegt. Nach dem nächsten Kursabruf in der App den Bericht neu erstellen.")
+        case .lose:
+            return String(localized: "Diesen Krypto-Losen fehlt der EZB-Referenzkurs am Kauftag oder am Verkaufstag. Nach dem nächsten Kursabruf in der App den Bericht neu erstellen.")
+        case let .beides(lose, trades):
+            return String(localized: "Krypto-Lose: \(lose), ihnen fehlt der EZB-Referenzkurs am Kauftag oder am Verkaufstag. Übrige Trades: \(trades), ihnen fehlt er am Schlusstag. Nach dem nächsten Kursabruf in der App den Bericht neu erstellen.")
+        }
+    }
+
     static var fusshinweis: String {
         String(localized: "Orientierung, keine Steuerberatung und kein Steuerbescheid.")
     }
@@ -104,7 +138,9 @@ struct SteuerToepfeSeite: View {
                 if anlage.ohneKurs > 0 {
                     BerichtZeile(titel: String(localized: "Ohne Euro-Kurs, in keiner Summe enthalten"),
                                  wert: String(anlage.ohneKurs), farbe: thema.verlust)
-                    BerichtHinweis(String(localized: "Diese Trades lauten auf eine fremde Währung, für deren Schlusstag kein EZB-Referenzkurs vorliegt. Nach dem nächsten Kursabruf in der App den Bericht neu erstellen."))
+                    if let hinweis = anlage.kurslueckeText {
+                        BerichtHinweis(hinweis)
+                    }
                 }
                 BerichtHinweis(ezbText)
                 if let herkunft = anlage.kryptoherkunft {

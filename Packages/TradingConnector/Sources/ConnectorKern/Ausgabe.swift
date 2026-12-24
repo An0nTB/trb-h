@@ -68,8 +68,10 @@ public enum Ausgabe {
         t.append("\n## Fehlermuster (Regeln im Rechenkern, Schwellen vorläufig)")
         t.append(contentsOf: a.befunde.map { befund(a, $0, maxTradesJeTag: anfrage.konto.regeln?.maxTradesJeTag) })
         // Überhandeln ohne Grenze (unter 10 Tagen mit Trades) ist nicht geprüft, nicht „ohne Treffer“.
-        let tage = Fehlermuster.tradesJeTag(a.trades, zeitzone: zone).count
-        let grenze = Fehlermuster.ueberhandelnGrenze(a.trades, zeitzone: zone, schwellen: anfrage.musterSchwellen)
+        let umfeld = anfrage.konto.trades + anfrage.andereTrades
+        let tage = Fehlermuster.tradesJeTag(a.trades, zeitzone: zone, umfeld: umfeld).count
+        let grenze = Fehlermuster.ueberhandelnGrenze(a.trades, zeitzone: zone, schwellen: anfrage.musterSchwellen,
+                                                     umfeld: umfeld)
         let ungeprueft = !a.trades.isEmpty && grenze == nil
         let ohneTreffer = Fehlermuster.allCases.filter { m in
             !a.befunde.contains { $0.muster == m } && !(m == .ueberhandeln && ungeprueft)

@@ -8,13 +8,15 @@ extension Anfrage {
     /// selbst an wie die App: mit den Kursen der Datei, wenn die Anfrage umrechnet, sonst bleiben fremde Trades
     /// draußen wie in `lies`. Mit `waehrung` die Trades dieser Währung, auch wenn es die Kontowährung ist: Sonst
     /// zählte der Bericht Gleichgesetztes (USDC im USD-Konto) mit, das `lies` für dieselbe Antwort ausgeschlossen
-    /// hat, und Kopf und Kennzahlen widersprächen sich (ChatGPT-Nachprüfung ab29cd3, N14).
+    /// hat, und Kopf und Kennzahlen widersprächen sich (ChatGPT-Nachprüfung ab29cd3, N14). Die übrigen Trades des
+    /// Kontos gehen dann als Umfeld mit: Zählregeln, Regeltreue und Fehlermuster urteilen über das ganze Konto wie
+    /// der Abschnitt der Handelsregeln (`verstoesse`), sonst widerspräche sich die Antwort (dritte Prüfung, D12).
     func bericht() -> Zeitraumbericht {
         let regeln = konto.regeln ?? Handelsregeln()
         let setups = konto.journal.compactMapValues(\.setup)
         // Alle Muster, damit `musterabschnitt` sie nicht ein zweites Mal sucht.
         guard inKontowaehrung, !waehrungGewaehlt else {
-            return Zeitraumbericht(trades: konto.trades, zeitraum: zeitraum, zeitzone: zeitzone,
+            return Zeitraumbericht(trades: konto.trades, umfeld: andereTrades, zeitraum: zeitraum, zeitzone: zeitzone,
                                    kontowaehrung: konto.waehrung, regeln: regeln, manuell: manuellVerletzt,
                                    setups: setups, playbook: playbookRegeln, offene: offen, jetzt: export.erstellt,
                                    ziele: konto.ziele, geloeschteOrders: konto.geloeschteOrders, musterAnzahl: .max)
@@ -63,9 +65,11 @@ extension Anfrage {
     /// Zeitraums, über alle Trades des Kontos mit den Kursen der Datei wie die Steuerseite der App. Leer mit
     /// `waehrung` in fremder Währung oder ohne Trades im Jahr. Krypto ist hier eine Näherung je Trade: Die App
     /// rechnet die Zeile aus den Losen der Haltefrist, dafür fehlen der Datei die Ausführungen.
+    /// Mit `waehrung` gleich der Kontowährung nur die Trades dieser Währung wie der Rest der Antwort; der Abschnitt
+    /// sagt dann, dass die Steuerseite der App alle Währungen zählt (ChatGPT-Prüfung 23.12.2026, D13).
     func steuerabschnitt(_ b: Zeitraumbericht) -> [String] {
         let kalender = kalender
-        let bisEnde = alleTrades.filter { zeitraum.bisEndeGeschlossen($0, kalender: kalender) }
+        let bisEnde = tradesInOriginalwaehrung.filter { zeitraum.bisEndeGeschlossen($0, kalender: kalender) }
         let toepfe = Steuerorientierung.toepfe(bisEnde, kontowaehrung: konto.waehrung, jahr: b.steuerjahr,
                                                kurse: export.angleichskurse).filter { $0.anzahl > 0 }
         guard inKontowaehrung, !toepfe.isEmpty else { return [] }
@@ -88,8 +92,13 @@ extension Anfrage {
                 + "aus den Losen der Haltefrist, Kauf und Verkauf je zum eigenen Tageskurs: Die Zahlen können "
                 + "abweichen, genauer ist die Steuerseite der App.")
         }
-        t.append((mitKrypto ? "Übrige Summen" : "Summen")
-            + " wie auf der Steuerseite der App; maßgeblich sind Steuerbescheinigung und Steuerberatung.")
+        if nurEineWaehrungGewaehlt {
+            t.append("Nur die Trades in \(konto.waehrung) dieser Antwort; die Steuerseite der App zählt alle Währungen "
+                + "des Kontos. Maßgeblich sind Steuerbescheinigung und Steuerberatung.")
+        } else {
+            t.append((mitKrypto ? "Übrige Summen" : "Summen")
+                + " wie auf der Steuerseite der App; maßgeblich sind Steuerbescheinigung und Steuerberatung.")
+        }
         return t
     }
 }
