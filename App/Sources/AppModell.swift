@@ -1054,7 +1054,7 @@ final class AppModell {
 
     /// Stand der Challenge über alle Trades des Kontos; `nil` ohne Prop-Firm-Regeln.
     var propFirmErgebnis: PropFirmPruefung.Ergebnis? {
-        regeln.propFirm.map { PropFirmPruefung.pruefe(angleich.trades, regeln: $0) }
+        regeln.propFirm.map { PropFirmPruefung.pruefe(angleich.trades, regeln: $0, zeitzone: zeitzone) }
     }
 
     /// Ersetzt die Regeln des gewählten Kontos. Die Speicherung lehnt Grenzen ab, die keine sind

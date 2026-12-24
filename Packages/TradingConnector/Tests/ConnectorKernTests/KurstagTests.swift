@@ -62,10 +62,14 @@ private func trade(_ id: String, _ schluss: String, netto: Decimal, waehrung: St
         #expect(text.contains("Mitgezählt wie in der App: 1 Trades in anderer Währung ohne EZB-Kurs am Schlusstag, "
             + "davon 1 mit Verstoß."))
     }
-    // Mit waehrung nur diese Währung: der USD-Trade gehört in die eigene Abfrage.
+    // Mit waehrung nur diese Währung: der USD-Trade gehört in die eigene Abfrage. Seit der vierten ChatGPT-Prüfung
+    // (24.12.2026) sagt die Teilantwort, dass ihr Urteil den gezeigten Trades gilt und was außerhalb liegt.
     let nurEur = try Anfrage.lies(["monat": "2025-05", "waehrung": "EUR"], export: datei)
     #expect(nurEur.ohneKurs.isEmpty)
-    #expect(nurEur.regelabschnitt(nurEur.auswertung().trades).contains("Kein Verstoß im Zeitraum (2 Trades geprüft)."))
+    let teil = nurEur.regelabschnitt(nurEur.auswertung().trades)
+    #expect(teil.contains("Kein Verstoß an den 2 Trades dieser Antwort."))
+    #expect(teil.contains("Im Zeitraum tragen weitere Trades des Kontos einen Verstoß, die diese Antwort nicht "
+        + "zeigt: 1."))
 }
 
 @Test func usdtImUsdKontoOhneKurseZaehltEinmal() throws {

@@ -40,7 +40,9 @@ private let gemischt = [trade("e1", "2025-05-05T10:00:00", netto: 10), trade("e2
             + "(Auswertung je Währung über waehrung), 0 gelöschte Orders."))
 }
 
-@Test func andereWaehrungOhneZieleUndBetragsgrenzen() throws {
+/// Die Regeln des Kontos bleiben in einer Antwort in fremder Währung ganz: Geprüft wird das Konto in Kontowährung,
+/// nicht die Beträge der Antwort (vierte ChatGPT-Prüfung 24.12.2026, E13). Vorher fielen die Betragsgrenzen weg.
+@Test func andereWaehrungOhneZieleMitDenRegelnDesKontos() throws {
     let regeln = Handelsregeln(maxTagesverlust: 100, maxTradesJeTag: 3, maxRisikoJeTrade: 50)
     let mai = Zeitspanne.monat(jahr: 2025, monat: 5, zeitzone: berlin)!
     let ziel = Reviewziel(id: 1, text: "Netto über 0", von: mai.von, bis: mai.bis, messgroesse: "netto", zielwert: 0)
@@ -48,10 +50,10 @@ private let gemischt = [trade("e1", "2025-05-05T10:00:00", netto: 10), trade("e2
                                    export: export(gemischt, regeln: regeln, ziele: [ziel]))
     #expect(anfrage.konto.waehrung == "USD" && anfrage.kontowaehrung == "EUR")
     #expect(anfrage.konto.trades.map(\.id) == ["u1", "u2"] && anfrage.auswertung().kennzahlen.netto == 500)
-    #expect(anfrage.konto.regeln == Handelsregeln(maxTradesJeTag: 3) && anfrage.konto.ziele.isEmpty)
+    #expect(anfrage.konto.regeln == regeln && anfrage.konto.ziele.isEmpty)
     let text = Ausgabe.auswertung(anfrage)
-    #expect(text.contains("Beträge in USD. Kontowährung ist EUR; Ziele und Betragsgrenzen der Handelsregeln gelten "
-        + "dort und fehlen hier. Nur Trades in USD."))
+    #expect(text.contains("Beträge in USD. Kontowährung ist EUR; Ziele gelten dort und fehlen hier. Handelsregeln "
+        + "sind wie in der App über das ganze Konto in EUR geprüft. Nur Trades in USD."))
     #expect(text.contains("EUR: 3 Trades, davon 3 im Zeitraum"))
     #expect(text.contains("- Ziele früherer Reviews: gelten in der Kontowährung EUR und stehen nur in der Abfrage "
         + "ohne waehrung."))
@@ -79,15 +81,17 @@ private let gemischt = [trade("e1", "2025-05-05T10:00:00", netto: 10), trade("e2
     #expect(!Ausgabe.datenstand(export(Array(gemischt.prefix(3)))).contains("anderer Währung"))
 }
 
-@Test func anzahlRegelnZaehlenAlleWaehrungenBetragsgrenzenNurDieEigene() throws {
-    // Ein Tag mit fünf Trades: drei in EUR, zwei in USD. Grenze 4 Trades je Tag, 100 Tagesverlust.
+@Test func anzahlRegelnZaehlenAlleWaehrungenOhneKursFehlenDieBetraege() throws {
+    // Ein Tag mit fünf Trades: drei in EUR, zwei in USD. Grenze 4 Trades je Tag, 100 Tagesverlust. Die Datei hat
+    // keinen EZB-Kurs: Mit Kurs zählte der USD-Verlust seit Erweiterung 0.43.0 an der Betragsgrenze mit
+    // (`r4E13FremdeAntwortMisstBetragsgrenzenInKontowaehrung`).
     let tag = [trade("e1", "2025-05-05T08:00:00", netto: -30), trade("e2", "2025-05-05T09:00:00", netto: -30),
                trade("u1", "2025-05-05T10:00:00", netto: -500, waehrung: "USD"),
                trade("u2", "2025-05-05T11:00:00", netto: 5, waehrung: "USD"),
                trade("e3", "2025-05-05T12:00:00", netto: 10)]
     let regeln = Handelsregeln(maxTagesverlust: 100, maxTradesJeTag: 4)
     let eur = try Anfrage.lies(["monat": "2025-05"], export: export(tag, regeln: regeln))
-    // e3 ist der fünfte Trade des Tages; der USD-Verlust zählt nicht in den EUR-Tagesverlust.
+    // e3 ist der fünfte Trade des Tages; der USD-Verlust ohne Kurs fehlt im Tagesverlust.
     let inEur = eur.verstoesse(eur.konto.trades)
     #expect(inEur.map(\.trade) == ["e3"] && inEur.map(\.art) == [.tradesJeTag])
     let usd = try Anfrage.lies(["monat": "2025-05", "waehrung": "USD"], export: export(tag, regeln: regeln))

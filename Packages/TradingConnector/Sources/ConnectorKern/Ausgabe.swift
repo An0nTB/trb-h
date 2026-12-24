@@ -111,8 +111,15 @@ public enum Ausgabe {
         t.append("\n## Datenlage")
         t.append(k.genugDaten ? "- \(k.anzahl) Trades: ab 30 belastbar, Gruppen darunter nur beschreiben."
                               : "- Nur \(k.anzahl) Trades (unter 30): nur beschreiben, nicht folgern.")
-        t.append("- R nur für Trades mit Stop. Ein im Journal nachgetragener Stop beim Einstieg gilt; sonst der Stop "
-            + "aus dem Export, bei MetaTrader der letzte Stand (nachgezogene Stops verfälschen R).")
+        // Der Stop ist die erste Quelle für R, der Plan der Ersatz. Vorher stand hier „R nur für Trades mit Stop“,
+        // und die Zeile darunter nannte Trades mit R ohne Stop (vierte ChatGPT-Prüfung 24.12.2026, E17).
+        // In fremder Währung trägt kein Trade den Plan: Er steht in Kontowährung (`Anfrage.lies`).
+        let ohneStop = anfrage.inKontowaehrung
+            ? "Ohne Stop rechnet R aus dem geplanten Risiko, wenn eines eingetragen ist; sonst hat der Trade kein R."
+            : "Ohne Stop hat ein Trade hier kein R: Das geplante Risiko steht in der Kontowährung "
+                + "\(anfrage.kontowaehrung) und fehlt in dieser Antwort."
+        t.append("- R aus dem Stop: Ein im Journal nachgetragener Stop beim Einstieg gilt; sonst der Stop aus dem "
+            + "Export, bei MetaTrader der letzte Stand (nachgezogene Stops verfälschen R). " + ohneStop)
         if let angenommen = rAngenommen(k) { t.append(angenommen) }
         let nurDatum = a.trades.filter(\.nurDatum).count
         if nurDatum > 0 {
@@ -169,8 +176,10 @@ public enum Ausgabe {
     static func waehrungshinweis(_ anfrage: Anfrage) -> String {
         var text = ""
         if anfrage.konto.waehrung != anfrage.kontowaehrung {
-            text += "Kontowährung ist \(anfrage.kontowaehrung); Ziele und Betragsgrenzen der Handelsregeln gelten dort "
-                + "und fehlen hier. "
+            text += "Kontowährung ist \(anfrage.kontowaehrung); Ziele gelten dort und fehlen hier. "
+            if anfrage.hatRegeln {
+                text += "Handelsregeln sind wie in der App über das ganze Konto in \(anfrage.kontowaehrung) geprüft. "
+            }
         }
         // Gleichgesetztes zählt ohne Kurs eins zu eins (wie in der App), alles andere über den EZB-Kurs. Das gilt
         // auch, wenn das Konto selbst in USDT oder USDC steht.

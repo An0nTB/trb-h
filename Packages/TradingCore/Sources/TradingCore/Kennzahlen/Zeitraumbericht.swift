@@ -50,7 +50,8 @@ public struct Zeitraumbericht: Sendable {
     ///     die Erweiterung nur eine Währung auswertet. Sie stehen in keiner Summe, keiner Liste und nicht in der
     ///     Disziplin-Kurve, zählen aber wie Trades ohne Kurs bei den Zählregeln (Trades je Tag, Verluste in Folge)
     ///     und im Umfeld der Fehlermuster mit: Ob ein Trade der dritte Einstieg seines Tages war, hängt nicht davon
-    ///     ab, welche Trades ein Bericht zeigt (ChatGPT-Prüfung 23.12.2026, D12).
+    ///     ab, welche Trades ein Bericht zeigt (ChatGPT-Prüfung 23.12.2026, D12). Mit `regelkonto` läuft die
+    ///     Regelprüfung über dieses statt über `trades` und `umfeld`; das Umfeld gilt dann nur den Fehlermustern.
     ///   - zeitraum: etwa `Zeitspanne.woche(mit:zeitzone:)` oder `Zeitspanne.kalenderwoche(jahr:woche:zeitzone:)`.
     ///   - manuell: Trades, die im Journal als „nicht regeltreu“ markiert sind.
     ///   - kontowaehrung: alle Summen lauten darauf; Trades in anderer Währung rechnet `kurse` um
@@ -60,13 +61,20 @@ public struct Zeitraumbericht: Sendable {
     ///   - waehrungOhneAngabe: Währung der Trades ohne eigene Angabe, wenn es nicht `kontowaehrung` ist: Zeigt die
     ///     Erweiterung nur eine fremde Währung, lautet der Bericht auf sie, und die Trades ohne Angabe im Umfeld
     ///     stehen weiter in der Währung des Kontos. „Verbilligen“ vergleicht Kurse nur in einer Währung (E11).
+    ///   - regelkonto: das ganze Konto in seiner Kontowährung, wenn `trades` nur ein Teil davon ist oder in einer
+    ///     anderen Währung steht (Erweiterung mit `waehrung`). Eigene Regeln und Prop-Firm-Grenzen gelten dem ganzen
+    ///     Konto und lauten auf dessen Währung: Der Bericht prüft sie dann über diesen Angleich wie die App und nimmt
+    ///     daraus die Verstöße an den Trades der Spanne; `regeln` trägt alle Grenzen des Kontos. Vorher zählte ein
+    ///     Verlust in anderer Währung mit Kurs nicht in den Tagesverlust, und die Grenze der Prop-Firm in EUR maß an
+    ///     Beträgen in USD (vierte ChatGPT-Prüfung 24.12.2026, E13 und E14). Ohne Angabe wie bisher über `trades`
+    ///     und `umfeld`.
     public init(trades: [Trade], umfeld: [Trade] = [], zeitraum: Zeitspanne, zeitzone: TimeZone,
                 kontowaehrung: String, regeln: Handelsregeln = Handelsregeln(), manuell: Set<String> = [],
                 setups: [String: String] = [:], playbook: [Setup] = [], offene: [OffenerTrade] = [],
                 jetzt: Date = Date(),
                 ziele: [Reviewziel] = [], notizen: [Tagesnotiz] = [], verpasst: [VerpassterTrade] = [],
                 geloeschteOrders: [Date] = [], kurse: Referenzkurse? = nil, musterAnzahl: Int = 3,
-                topAnzahl: Int = 3, waehrungOhneAngabe: String? = nil) {
+                topAnzahl: Int = 3, waehrungOhneAngabe: String? = nil, regelkonto: Waehrungsangleich? = nil) {
         self.zeitraum = zeitraum
         // Kurstag in deutscher Zeit wie überall (G6); die Zeitzone des Nutzers gilt nur für Tage und Regeln.
         let angleich = Waehrungsangleich(trades, kontowaehrung: kontowaehrung, kurse: kurse)
@@ -83,13 +91,17 @@ public struct Zeitraumbericht: Sendable {
         let kalender = Journaltag.gregorianisch(zeitzone)
         let ohneKursImZeitraum = angleich.ohneKurs.filter { zeitraum.enthaelt($0, kalender: kalender) }
         tage = Self.tage(imZeitraum, zeitzone: zeitzone)
-        // Regeln über alle Trades, auch die ohne Kurs (G1): Anzahl zählt, Betrag nicht.
+        // Regeln über alle Trades, auch die ohne Kurs (G1): Anzahl zählt, Betrag nicht. Mit `regelkonto` über das
+        // ganze Konto in dessen Währung; an den Trades der Spanne stehen dann dieselben Verstöße wie in der App.
         let ids = Set((imZeitraum + ohneKursImZeitraum).map(\.id))
-        regelverstoesse = Regelpruefung.pruefe(alle + ohneBetrag, regeln: regeln, zeitzone: zeitzone, manuell: manuell,
-                                               ohneBetrag: Set(ohneBetrag.map(\.id)), setups: setups,
-                                               playbook: playbook, offene: offene, jetzt: jetzt)
+        let mitBetrag = regelkonto?.trades ?? alle
+        let ohneBetragRegeln = regelkonto?.ohneKurs ?? ohneBetrag
+        regelverstoesse = Regelpruefung.pruefe(mitBetrag + ohneBetragRegeln, regeln: regeln, zeitzone: zeitzone,
+                                               manuell: manuell, ohneBetrag: Set(ohneBetragRegeln.map(\.id)),
+                                               setups: setups, playbook: playbook, offene: offene, jetzt: jetzt)
             .filter { ids.contains($0.trade) }
-        propFirmVerstoesse = regeln.propFirm.map { PropFirmPruefung.pruefe(alle, regeln: $0).verstoesse }?
+        propFirmVerstoesse = regeln.propFirm
+            .map { PropFirmPruefung.pruefe(mitBetrag, regeln: $0, zeitzone: zeitzone).verstoesse }?
             .filter { ids.contains($0.trade) } ?? []
         disziplin = Disziplin(trades: imZeitraum + ohneKursImZeitraum, verstoesse: regelverstoesse,
                               propFirm: propFirmVerstoesse, ohneBetrag: angleich.ohneKursIDs, kalender: kalender)

@@ -77,16 +77,11 @@ public struct Anfrage: Sendable {
             if waehrung != kontowaehrung { konto.trades = konto.trades.map { $0.mitGeplantemRisiko(nil) } }
         }
         konto.waehrung = waehrung
-        if waehrung != kontowaehrung {
-            // Ziele und Betragsgrenzen sind in Kontowährung eingetragen; gegen andere Beträge sind sie bedeutungslos.
-            konto.ziele = []
-            konto.regeln?.maxTagesverlust = nil
-            konto.regeln?.maxRisikoJeTrade = nil
-            konto.regeln?.maxMonatsverlust = nil
-            konto.regeln?.maxOffenesRisiko = nil
-            // Ohne Kontostand gelten die Prozentgrenzen nicht (`Handelsregeln.grenze`); er steht in Kontowährung.
-            konto.regeln?.kontostand = nil
-        }
+        // Ziele sind in Kontowährung eingetragen; gegen die Summen einer anderen Währung sind sie bedeutungslos.
+        // Die Handelsregeln bleiben ganz: Geprüft wird immer das ganze Konto in Kontowährung (`regelkonto`), nie
+        // gegen die Beträge dieser Antwort. Vorher fielen hier die Betragsgrenzen weg, die Prop-Firm-Grenze blieb
+        // und maß an fremden Beträgen (vierte ChatGPT-Prüfung 24.12.2026, E13 und E14).
+        if waehrung != kontowaehrung { konto.ziele = [] }
         let zone = export.nutzerZeitzone
         let kalender = Self.kalender(zone)
         var vorgabe: String?
@@ -177,8 +172,9 @@ public struct Anfrage: Sendable {
     }
 
     /// Trades des Kontos, die nicht in den Summen dieser Antwort stehen: ohne Kurs oder in einer anderen Währung als
-    /// der gewählten. Sie zählen bei den Zählregeln mit (`verstoesse`) und sind Umfeld der Fehlermuster: Ob ein Trade
-    /// der zweite Einstieg seines Tages war, hängt nicht davon ab, welche Währung die Antwort zeigt.
+    /// der gewählten. Sie sind Umfeld der Fehlermuster: Ob ein Trade der zweite Einstieg seines Tages war, hängt
+    /// nicht davon ab, welche Währung die Antwort zeigt. In der Regelprüfung zählen sie über `regelkonto` mit, mit
+    /// Kurs auch an den Betragsgrenzen.
     var andereTrades: [Trade] { andereWaehrungen.values.flatMap { $0 } }
 
     /// Fehlermuster mit dem ganzen Konto als Umfeld wie im Zeitraumbericht (`bericht()`): Ein Einstieg oder Verlust
@@ -187,6 +183,15 @@ public struct Anfrage: Sendable {
         Auswertung(trades: konto.trades, umfeld: andereTrades, geloeschteOrders: konto.geloeschteOrders,
                    zeitraum: zeitraum, zeitzone: zeitzone, schwellen: musterSchwellen,
                    kontowaehrung: waehrungOhneAngabe)
+    }
+
+    /// Das ganze Konto in Kontowährung für die Regelprüfung, gerechnet wie in der App (`Waehrungsangleich` mit den
+    /// Kursen der Datei): fremde Währungen zum EZB-Kurs am Schlusstag, ohne Kurs nur bei den Anzahl-Regeln. Eigene
+    /// Regeln und Prop-Firm-Grenzen gelten dem ganzen Konto und lauten auf seine Währung. Welche Währung eine Antwort
+    /// zeigt, wählt nur, an welchen Trades sie die Verstöße nennt: Das Urteil über einen Trade bleibt dasselbe
+    /// (vierte ChatGPT-Prüfung 24.12.2026, E13 und E14).
+    var regelkonto: Waehrungsangleich {
+        Waehrungsangleich(alleTrades, kontowaehrung: waehrungOhneAngabe, kurse: export.angleichskurse)
     }
 
     /// Währung der Trades ohne eigene Angabe (von Hand eingetragen, Ticket): die des Kontos, auch wenn die Antwort
