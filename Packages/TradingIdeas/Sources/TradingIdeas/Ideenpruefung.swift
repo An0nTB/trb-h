@@ -29,6 +29,9 @@ public enum Ideenpruefung {
         /// Abstand jedes Niveaus vom Bezugskurs, höchstens so viele Tagesspannen.
         public var maxAbstandInTagesspannen: Decimal = 2
         public var maxIdeenJeWertUndTag: Int = 2
+        /// Begründung und "verfällt, wenn" haben höchstens so viele Zeichen (Doc 74 P5: höchstens drei Sätze).
+        /// Richtwert: Die Texte stehen in der Datei und gehen bei jedem Lauf wieder an das Modell.
+        public var maxTextlaenge: Int = 500
         /// Spätester Schluss am Handelstag, volle Stunde in `zeitzone` (Doc 74 P3: 22:00 deutscher Zeit).
         public var schlussStunde: Int = 22
         /// Krypto hat keinen Handelsschluss: Verfall so viele Stunden nach der Annahme (Doc 74 Abschnitt 9b).
@@ -52,6 +55,18 @@ public enum Ideenpruefung {
         }
     }
 
+    /// Freitext einer Idee, den die Prüfung in der Länge begrenzt.
+    public enum Textfeld: String, Sendable, Equatable {
+        case begruendung, verfaelltWenn
+
+        var name: String {
+            switch self {
+            case .begruendung: "Die Begründung"
+            case .verfaelltWenn: "Der Text „verfällt, wenn“"
+            }
+        }
+    }
+
     /// Warum ein Vorschlag abgelehnt wurde. Gemessene Verhältnisse und Abstände in Tagesspannen haben zwei Stellen.
     public enum Grund: Sendable, Equatable {
         /// Für diesen Wert gibt es kein Marktbild.
@@ -61,6 +76,7 @@ public enum Ideenpruefung {
         case pflichtsatzFehlt
         case begruendungFehlt
         case verfallFehlt
+        case textZuLang(Textfeld, erlaubt: Int)
         case kursNichtPositiv(Niveau)
         /// Das Zeitfenster endet nicht nach seinem Beginn.
         case zeitfensterVerkehrt
@@ -68,6 +84,9 @@ public enum Ideenpruefung {
         case zeitfensterNachSchluss(schluss: Date)
         /// Das Zeitfenster ist bei der Annahme schon abgelaufen.
         case zeitfensterVorbei
+        /// Eine Idee für einen späteren Handelstag gilt erst ab dessen Eröffnung (Doc 74 Abschnitt 9b): Bis dahin
+        /// darf der Morgenlauf sie ändern, also darf sie vorher nicht laufen.
+        case zeitfensterVorEroeffnung(eroeffnung: Date)
         case stopFalscheSeite
         case zielFalscheSeite
         case ziel2NichtHinterZiel1
@@ -83,6 +102,13 @@ public enum Ideenpruefung {
         case ausloeserSchonErreicht(letzterKurs: Decimal)
         case terminImFenster(Ideentermin)
         case zuVieleIdeen(erlaubt: Int)
+        /// Die folgenden drei vergibt `Ideenablage`, nicht `pruefe`: Der Vorschlag sollte eine Idee ersetzen.
+        /// Die genannte Idee gibt es nicht oder nicht mehr.
+        case ersetzteIdeeFehlt(kennung: String)
+        /// Die genannte Idee steht fest (`Handelsidee.festAb`) und ist nicht mehr zu ändern.
+        case ersetzteIdeeStehtFest(kennung: String, seit: Date)
+        /// Die genannte Idee gilt für einen anderen Wert oder Handelstag.
+        case ersetzteIdeeAndererPlatz(kennung: String)
     }
 
     public struct Ablehnung: Sendable, Equatable {
@@ -152,12 +178,12 @@ public enum Ideenpruefung {
                 continue
             }
             guard let bild = marktbilder[v.symbol] else {
-                ergebnis.abgelehnt.append(Ablehnung(vorschlag: roh, gruende: [.fremderWert] + formale(v)))
+                ergebnis.abgelehnt.append(Ablehnung(vorschlag: roh, gruende: [.fremderWert] + formale(v, grenzen)))
                 continue
             }
             let schluss = spaetesterSchluss(handelstag: v.handelstag, klasse: bild.klasse, angenommen: angenommenUm,
                                             grenzen: grenzen)
-            var gruende = formale(v)
+            var gruende = formale(v, grenzen)
             gruende += zeitliche(v, bild: bild, heute: heute, angenommenUm: angenommenUm, schluss: schluss,
                                  grenzen: grenzen)
             gruende += kursliche(v, bild: bild, grenzen: grenzen)
@@ -184,8 +210,9 @@ public enum Ideenpruefung {
                 id: kennung, angenommen: angenommenUm, handelstag: v.handelstag,
                 horizont: heute < v.handelstag ? .folgetag : .heute, symbol: v.symbol, klasse: bild.klasse,
                 richtung: v.richtung, art: v.art, bedingung: v.bedingung, ausloeser: v.ausloeser,
-                gueltigVon: v.gueltigVon, gueltigBis: v.gueltigBis, schluss: schluss, stop: v.stop, ziel1: v.ziel1,
-                ziel2: v.ziel2, begruendung: v.begruendung.trimmingCharacters(in: .whitespacesAndNewlines),
+                gueltigVon: v.gueltigVon, gueltigBis: v.gueltigBis, schluss: schluss, eroeffnung: bild.eroeffnung,
+                stop: v.stop, ziel1: v.ziel1, ziel2: v.ziel2,
+                begruendung: v.begruendung.trimmingCharacters(in: .whitespacesAndNewlines),
                 verfaelltWenn: v.verfaelltWenn.trimmingCharacters(in: .whitespacesAndNewlines),
                 konfidenz: v.konfidenz, ueberTermin: v.ueberTermin, hinweis: Handelsidee.pflichtsatz)
             vorhanden.append(idee)
@@ -200,8 +227,11 @@ public enum Ideenpruefung {
     /// Ein verkehrtes oder leeres Zeitfenster überschneidet sich mit nichts: Der Vorschlag läuft durch die Prüfung
     /// und wird dort abgelehnt, statt als Wiederholung bestätigt zu werden.
     /// Texte, Art, Konfidenz, Ziel 2 und die Kennzeichnung "über Termin" entscheiden darüber nicht.
+    /// Krypto handelt durch: Ein Fenster in der Nacht passt zum Handelstag davor und zu dem danach. Dort zählt der
+    /// Handelstag deshalb nicht, sonst stünde derselbe Plan nach Mitternacht ein zweites Mal da.
     private static func gleicht(_ v: Ideenvorschlag, _ idee: Handelsidee) -> Bool {
-        v.symbol == idee.symbol && v.handelstag == idee.handelstag && v.richtung == idee.richtung
+        v.symbol == idee.symbol && (v.handelstag == idee.handelstag || idee.klasse == .krypto)
+            && v.richtung == idee.richtung
             && v.bedingung == idee.bedingung && v.ausloeser == idee.ausloeser && v.stop == idee.stop
             && v.ziel1 == idee.ziel1 && v.gueltigVon < v.gueltigBis
             && v.gueltigVon < idee.gueltigBis && idee.gueltigVon < v.gueltigBis
@@ -226,12 +256,20 @@ public enum Ideenpruefung {
         var tag: Journaltag
     }
 
-    /// Pflichtsatz und Texte.
-    private static func formale(_ v: Ideenvorschlag) -> [Grund] {
+    /// Pflichtsatz und Texte. Die Länge zählt ohne Leerraum am Rand, so wie der Text in der Idee steht.
+    private static func formale(_ v: Ideenvorschlag, _ grenzen: Grenzen) -> [Grund] {
         var gruende: [Grund] = []
         if !v.hinweis.contains(Handelsidee.pflichtsatz) { gruende.append(.pflichtsatzFehlt) }
-        if v.begruendung.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { gruende.append(.begruendungFehlt) }
-        if v.verfaelltWenn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { gruende.append(.verfallFehlt) }
+        let begruendung = v.begruendung.trimmingCharacters(in: .whitespacesAndNewlines)
+        let verfall = v.verfaelltWenn.trimmingCharacters(in: .whitespacesAndNewlines)
+        if begruendung.isEmpty { gruende.append(.begruendungFehlt) }
+        if verfall.isEmpty { gruende.append(.verfallFehlt) }
+        if begruendung.count > grenzen.maxTextlaenge {
+            gruende.append(.textZuLang(.begruendung, erlaubt: grenzen.maxTextlaenge))
+        }
+        if verfall.count > grenzen.maxTextlaenge {
+            gruende.append(.textZuLang(.verfaelltWenn, erlaubt: grenzen.maxTextlaenge))
+        }
         return gruende
     }
 
@@ -245,6 +283,9 @@ public enum Ideenpruefung {
         if v.gueltigVon < v.handelstag.beginn(in: grenzen.zeitzone) { gruende.append(.zeitfensterVorHandelstag) }
         if v.gueltigBis > schluss { gruende.append(.zeitfensterNachSchluss(schluss: schluss)) }
         if v.gueltigBis <= angenommenUm { gruende.append(.zeitfensterVorbei) }
+        if heute < v.handelstag, let eroeffnung = bild.eroeffnung, v.gueltigVon < eroeffnung {
+            gruende.append(.zeitfensterVorEroeffnung(eroeffnung: eroeffnung))
+        }
         return gruende
     }
 
@@ -279,80 +320,53 @@ public enum Ideenpruefung {
         return ergebnis
     }
 
+    /// Was die Prüfung einem Vorschlag für ein Marktbild an Abständen lässt, in Kurspunkten statt in Tagesspannen.
+    /// Für die Antwort an Claude: So rechnet das Modell die Tagesspanne nicht selbst um.
+    public struct Spielraum: Sendable, Equatable {
+        /// Abstand vom Auslöser zum Stop, mindestens und höchstens.
+        public var kleinsterStop: Decimal
+        public var groessterStop: Decimal
+        /// Jedes Niveau (Auslöser, Stop, Ziele) liegt zwischen diesen Kursen, beide eingeschlossen. Das tiefste kann
+        /// unter null liegen; dass Kurse über null liegen müssen, gilt daneben.
+        public var tiefstesNiveau: Decimal
+        public var hoechstesNiveau: Decimal
+
+        public init(kleinsterStop: Decimal, groessterStop: Decimal, tiefstesNiveau: Decimal,
+                    hoechstesNiveau: Decimal) {
+            self.kleinsterStop = kleinsterStop
+            self.groessterStop = groessterStop
+            self.tiefstesNiveau = tiefstesNiveau
+            self.hoechstesNiveau = hoechstesNiveau
+        }
+    }
+
+    /// Der Spielraum für `bild`; `nil`, wenn es keine Tagesspanne über null hat (dann lehnt die Prüfung alles ab).
+    /// Die Prüfung misst an genau diesen Zahlen.
+    public static func spielraum(_ bild: Marktbild, grenzen: Grenzen = Grenzen()) -> Spielraum? {
+        let spanne = bild.tagesspanne
+        guard spanne > 0 else { return nil }
+        let weite = grenzen.maxAbstandInTagesspannen * spanne
+        return Spielraum(kleinsterStop: grenzen.minStopInTagesspannen * spanne,
+                         groessterStop: grenzen.maxStopInTagesspannen * spanne,
+                         tiefstesNiveau: bild.bezugskurs - weite, hoechstesNiveau: bild.bezugskurs + weite)
+    }
+
     private static func abstaende(_ v: Ideenvorschlag, niveaus: [(niveau: Niveau, kurs: Decimal)], bild: Marktbild,
                                   grenzen: Grenzen) -> [Grund] {
+        guard let raum = spielraum(bild, grenzen: grenzen) else { return [.keineTagesspanne] }
         let spanne = bild.tagesspanne
-        guard spanne > 0 else { return [.keineTagesspanne] }
         var gruende: [Grund] = []
-        if v.risiko > grenzen.maxStopInTagesspannen * spanne {
+        if v.risiko > raum.groessterStop {
             gruende.append(.stopZuWeit(tagesspannen: zweiStellen(v.risiko / spanne, .up)))
         }
-        let mindestabstand = grenzen.minStopInTagesspannen * spanne
-        if v.risiko > 0, v.risiko < mindestabstand {
-            gruende.append(.stopZuNah(mindestabstand: mindestabstand,
+        if v.risiko > 0, v.risiko < raum.kleinsterStop {
+            gruende.append(.stopZuNah(mindestabstand: raum.kleinsterStop,
                                       grenzeInTagesspannen: grenzen.minStopInTagesspannen))
         }
-        for (niveau, kurs) in niveaus {
+        for (niveau, kurs) in niveaus where kurs < raum.tiefstesNiveau || kurs > raum.hoechstesNiveau {
             let abstand = abs(kurs - bild.bezugskurs)
-            if abstand > grenzen.maxAbstandInTagesspannen * spanne {
-                gruende.append(.niveauZuWeit(niveau, tagesspannen: zweiStellen(abstand / spanne, .up)))
-            }
+            gruende.append(.niveauZuWeit(niveau, tagesspannen: zweiStellen(abstand / spanne, .up)))
         }
         return gruende
-    }
-}
-
-extension Ideenpruefung.Grund {
-    /// Der Grund als Satz, für die Antwort an Claude und für Protokolle.
-    public var text: String {
-        switch self {
-        case .fremderWert:
-            "Für diesen Wert gibt es kein Marktbild."
-        case .falscherHandelstag(let marktbild):
-            "Das Marktbild gilt für den Handelstag \(marktbild), die Idee nennt einen anderen."
-        case .handelstagVorbei(let heute):
-            "Der Handelstag der Idee liegt vor heute (\(heute))."
-        case .pflichtsatzFehlt:
-            "Der Pflichtsatz fehlt: „\(Handelsidee.pflichtsatz)“"
-        case .begruendungFehlt:
-            "Die Begründung fehlt."
-        case .verfallFehlt:
-            "Es fehlt, wann die Idee verfällt."
-        case .kursNichtPositiv(let niveau):
-            "\(niveau.name) muss über null liegen."
-        case .zeitfensterVerkehrt:
-            "Das Zeitfenster endet nicht nach seinem Beginn."
-        case .zeitfensterVorHandelstag:
-            "Das Zeitfenster beginnt vor dem Handelstag."
-        case .zeitfensterNachSchluss(let schluss):
-            "Das Zeitfenster endet nach dem spätesten Schluss (\(Zeittext.schreibe(schluss)))."
-        case .zeitfensterVorbei:
-            "Das Zeitfenster ist schon abgelaufen."
-        case .stopFalscheSeite:
-            "Der Stop liegt nicht auf der Verlustseite des Auslösers."
-        case .zielFalscheSeite:
-            "Ziel 1 liegt nicht auf der Gewinnseite des Auslösers."
-        case .ziel2NichtHinterZiel1:
-            "Ziel 2 liegt nicht hinter Ziel 1."
-        case .chanceRisikoZuKlein(let verhaeltnis):
-            "Chance zu Risiko ist \(Kurstext.schreibe(verhaeltnis)) und damit zu klein."
-        case .keineTagesspanne:
-            "Das Marktbild hat keine Tagesspanne; Abstände lassen sich nicht prüfen."
-        case .stopZuWeit(let spannen):
-            "Der Stop liegt \(Kurstext.schreibe(spannen)) Tagesspannen vom Auslöser entfernt, das ist zu weit."
-        case .stopZuNah(let mindestabstand, let spannen):
-            "Der Stop liegt zu nah am Auslöser: Der Abstand muss mindestens \(Kurstext.schreibe(mindestabstand)) "
-                + "betragen (\(Kurstext.schreibe(spannen)) Tagesspannen)."
-        case .niveauZuWeit(let niveau, let spannen):
-            "\(niveau.name) liegt \(Kurstext.schreibe(spannen)) Tagesspannen vom Bezugskurs entfernt "
-                + "(letzter Kurs, sonst Vortagesschluss), das ist zu weit."
-        case .ausloeserSchonErreicht(let letzterKurs):
-            "Der Auslöser ist beim letzten Kurs (\(Kurstext.schreibe(letzterKurs))) schon erreicht."
-        case .terminImFenster(let termin):
-            "Im Zeitfenster liegt ein wichtiger Termin (\(termin.titel), \(Zeittext.schreibe(termin.zeit))), "
-                + "die Idee kennzeichnet das nicht."
-        case .zuVieleIdeen(let erlaubt):
-            "Für diesen Wert und Tag gibt es schon \(erlaubt) Ideen."
-        }
     }
 }

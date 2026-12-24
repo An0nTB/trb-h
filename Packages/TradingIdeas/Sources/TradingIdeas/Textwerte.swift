@@ -163,6 +163,23 @@ public struct Zeittext: Sendable, Equatable, Codable {
             + "T\(stellen(t.hour, 2)):\(stellen(t.minute, 2)):\(stellen(t.second, 2))Z"
     }
 
+    /// Schreibt in der Ortszeit von `zone` mit ihrem Abstand zur Weltzeit: "2026-12-28T09:00:00+01:00". `lies` nimmt
+    /// genau diesen Text wieder an. Für Texte an Menschen und an das Modell; in Dateien steht Weltzeit.
+    public static func schreibe(_ zeit: Date, in zone: TimeZone) -> String {
+        schreibe(zeit, versatz: zone.secondsFromGMT(for: abgerundet(zeit)))
+    }
+
+    /// `versatz`: Abstand der Ortszeit zur Weltzeit in Sekunden, östlich von Greenwich über null.
+    static func schreibe(_ zeit: Date, versatz: Int) -> String {
+        let ganz = abgerundet(zeit)
+        // Ein Abstand mit Sekunden (Ortszeiten vor 1900) oder ab 24 Stunden passt nicht in "+hh:mm": dann Weltzeit.
+        guard versatz % 60 == 0, abs(versatz) < 86_400 else { return schreibe(ganz) }
+        let ort = schreibe(ganz.addingTimeInterval(TimeInterval(versatz))).dropLast()
+        let betrag = abs(versatz)
+        func zwei(_ wert: Int) -> String { wert < 10 ? "0\(wert)" : "\(wert)" }
+        return ort + (versatz < 0 ? "-" : "+") + zwei(betrag / 3600) + ":" + zwei(betrag % 3600 / 60)
+    }
+
     private static let weltkalender: Calendar = {
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = TimeZone(secondsFromGMT: 0)!
