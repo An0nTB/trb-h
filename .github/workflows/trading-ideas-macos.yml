@@ -1,0 +1,34 @@
+name: TradingIdeas (macOS)
+
+# Dasselbe Paket unter macOS: Dort laufen App und Erweiterung, und Foundation unterscheidet sich von Linux
+# (Zeittexte nach ISO 8601, Decimal aus Text, JSON). Mac-Läufe sind knapp, deshalb eine eigene Datei mit engerem
+# Pfadfilter: nur bei Änderungen am Paket selbst oder an dieser Datei, nicht bei jeder Änderung am Kern.
+# Kein Pflicht-Check.
+on:
+  pull_request:
+    paths:
+      - "Packages/TradingIdeas/**"
+      - ".github/workflows/trading-ideas-macos.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Packages/TradingIdeas/**"
+      - ".github/workflows/trading-ideas-macos.yml"
+
+jobs:
+  trading-ideas-macos:
+    name: TradingIdeas (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift-Version
+        run: swift --version
+      - name: Tests
+        working-directory: Packages/TradingIdeas
+        run: swift test
+      # Handelstag und Schluss gelten in deutscher Zeit: Die Rechnung darf nicht an der Zeitzone des Rechners hängen.
+      - name: Tests in einer anderen Zeitzone
+        working-directory: Packages/TradingIdeas
+        env:
+          TZ: America/St_Johns
+        run: swift test

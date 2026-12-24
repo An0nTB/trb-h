@@ -35,7 +35,7 @@ jobs:
       matrix:
         # TradingConnector fehlt mit Absicht: Paket nur für macOS (MCP swift-sdk), baut im Connector-Job.
         paket: [TradingCore, TradingStore, TradingQuotes, TradingClock, TradingCalendar, TradingNews, TradingRates,
-                TradingAssistant]
+                TradingAssistant, TradingIdeas]
     steps:
       - uses: actions/checkout@v4
       - name: SQLite-Header installieren
