@@ -33,8 +33,8 @@ private func fassungen(_ trades: [Trade], offen: [OffenerTrade], zone: TimeZone)
 // MARK: F7 Kleines Stoprisiko am offenen Ticket
 
 /// Offenes Ticket: 0,01 Lot zu 100, Kurs 150, +0,50, Stop 99,60: Risiko 0,004 aus dem Stop, der Plan von 100 bleibt
-/// außen vor. Grenze 70: Die Erweiterung meldet an der offenen Position keinen Verstoß. Vorher schrieb die App den
-/// Plan in die Datei, und die Erweiterung meldete den Verstoß.
+/// außen vor. Grenze 70: Die Erweiterung meldet an der offenen Position keinen Verstoß. Vorher schrieb die App als
+/// Risiko aus dem Stop 0 in die Datei; damit galt der Plan, und die Erweiterung meldete den Verstoß.
 @Test func r5F7ErweiterungMeldetKeinenVerstossAmKleinenStoprisiko() throws {
     let ticket = OpenPosition(ticket: "TEST-1", rohzeile: [], side: .buy, lots: zahl("0.01"), symbol: "X",
                               openTime: zeit("2026-10-15T09:00:00"), openPrice: 100, stopLoss: zahl("99.60"),
@@ -72,7 +72,8 @@ private func fassungen(_ trades: [Trade], offen: [OffenerTrade], zone: TimeZone)
 
 /// K1 am 14.10. 12:00 UTC, K2 nur mit Datum 15.10., S1 am 15.10. um 06:00 UTC verkauft K1; Plan 100, Nutzer in
 /// UTC−7. Die Erweiterung rückt K2 auf den Tagesbeginn des Nutzers (07:00 UTC). In beiden Fassungen tragen beide
-/// Käufe den Verstoß, und das offene Risiko zum Stand des Exports ist 100. Vorher gab die Zahl 50.
+/// Käufe den Verstoß, und das offene Risiko zum Stand des Exports ist 100. Vorher gab die Fassung der App 50, die
+/// gerückte 100.
 @Test func r5F8OffenesRisikoIstMitGeruecktemDatumDasselbe() throws {
     let bildung = Positionsbildung.bilde([
         buchung("K1", "2026-10-14T12:00:00", .buy, 1, zu: 100),

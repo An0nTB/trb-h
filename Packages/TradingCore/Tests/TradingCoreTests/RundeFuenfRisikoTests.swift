@@ -86,6 +86,15 @@ private let grenze70 = Handelsregeln(maxOffenesRisiko: 70)
     #expect(geschlossen("TEST-1", .buy, kurs: 110, ergebnis: -5, stop: 105).stopRisiko == nil)
 }
 
+/// Derselbe Auszug mit dem Stop im Verlust (95): Ohne brauchbaren Wert je Kurspunkt gibt es keinen Betrag aus dem
+/// Stop, es gilt der Plan. Das war schon vorher so.
+@Test func r5F7StopImVerlustBeiErgebnisGegenDieKursbewegungKontrolle() {
+    let offen = ausAuszug(ticket("TEST-1", .buy, kurs: 110, ergebnis: -5, stop: 95), plan: 100)
+    #expect(offen.first?.risiko == 0)
+    #expect(Regelpruefung.offenesRisiko([], offene: offen, zeitzone: utc, jetzt: mittag) == 100)
+    #expect(Regelpruefung.offeneOhneRisiko([], offene: offen, zeitzone: utc, jetzt: mittag) == 0)
+}
+
 // MARK: F12 Stop ohne Wert je Kurspunkt
 
 /// Offenes Verkaufsticket zu 100, Kurs 100, Ergebnis 0, Stop 100, kein Plan. Der Stop ist angegeben: Die Position

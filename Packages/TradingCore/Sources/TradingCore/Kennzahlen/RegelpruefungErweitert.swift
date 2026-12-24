@@ -97,9 +97,10 @@ public struct OffenerTrade: Sendable, Equatable, Codable {
     /// am Stop: 0,004 wurden zu 0, statt des Stops galt der Plan, und dasselbe Ticket geschlossen behielt 0,004
     /// (fünfte ChatGPT-Prüfung 24.12.2026, F7).
     /// 0 heißt: ein Stop, aber kein Betrag aus ihm. So bei einem Stop am Einstand oder im Gewinn, und so auch, wenn
-    /// der Auszug keinen Wert je Kurspunkt hergibt (Kurs noch auf dem Einstieg, Ergebnis gegen die Kursbewegung).
-    /// Dann gilt der Plan, ohne Plan 0, und das Ticket steht nicht unter „ohne Stop und Risiko“: Einen Stop hat es.
-    /// Vorher war das Ergebnis ohne Kursbewegung `nil` wie ohne Stop, auch bei einem Stop am Einstand (F12).
+    /// der Auszug keinen brauchbaren Wert je Kurspunkt hergibt (Kurs noch auf dem Einstieg, Ergebnis 0 oder gegen
+    /// die Kursbewegung). Dann gilt der Plan, ohne Plan 0, und das Ticket steht nicht unter „ohne Stop und Risiko“:
+    /// Einen Stop hat es. Vorher war das Ergebnis ohne Kursbewegung `nil` wie ohne Stop, auch bei einem Stop am
+    /// Einstand (F12); dass es auch für den Stop im Verlust ohne Wert je Kurspunkt gilt, ist eine Festlegung.
     /// `nil` nur ohne Stop.
     public static func stopRisiko(_ p: OpenPosition) -> Decimal? {
         guard let stop = p.stopLoss, stop > 0 else { return nil }
@@ -272,9 +273,11 @@ extension Regelpruefung {
                       zeitzone: zeitzone, jetzt: jetzt)
     }
 
-    /// Jetzt offene Positionen, bei denen ein offener Teil weder ein Risiko aus dem Stop noch einen Plan trägt: Ihr
-    /// Betrag fehlt in `offenesRisiko`. Gezählt werden Positionen wie dort, nicht offene Käufe; ein Plan am
-    /// verkauften Teil gilt für den Rest (D2). Im Kalender des Nutzers wie `offenesRisiko`.
+    /// Jetzt offene Positionen, bei denen ein offener Teil weder eine Angabe aus dem Stop noch einen Plan trägt
+    /// (`Regelposition.ohneRisiko`): Ihr Betrag fehlt in `offenesRisiko`. Ein Ticket mit Stop zählt hier nie, auch
+    /// wenn sich aus dem Stop kein Betrag ergibt (`OffenerTrade.stopRisiko`). Gezählt werden Positionen wie dort,
+    /// nicht offene Käufe; ein Plan am verkauften Teil gilt für den Rest (D2). Im Kalender des Nutzers wie
+    /// `offenesRisiko`.
     public static func offeneOhneRisiko(_ trades: [Trade], offene: [OffenerTrade], ohneBetrag: Set<String> = [],
                                         zeitzone: TimeZone, jetzt: Date = Date()) -> Int {
         let kalender = Tiefenanalyse.kalender(zeitzone)
