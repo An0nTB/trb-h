@@ -62,6 +62,14 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// Trade nur wegen eines Kaufs ohne Uhrzeit `nurDatum` trägt: Für die Regelprüfung ist sein Schluss dann
     /// zeitgenau (ChatGPT-Prüfung 23.12.2026, D7). Kein init-Parameter.
     public var schlussNurDatum: Bool?
+    /// Währung der Kurse, wenn der Währungsangleich die Beträge in die Kontowährung umgerechnet hat
+    /// (`Waehrungsangleich`): Die Beträge stehen dann in Kontowährung (`waehrung == nil`), die Kurse weiter in dieser
+    /// Währung. `nil` an jedem Trade, den der Angleich nicht umgerechnet hat. Nicht im Export, kein init-Parameter.
+    public var kurswaehrung: String?
+    /// Ergebnis nach Kosten in `kurswaehrung`, wie es vor dem Währungsangleich war; `nil` wie dort. Damit zählen die
+    /// Teile einer Position in einer Währung zusammen, wenn einem von ihnen der Wechselkurs fehlt
+    /// (`Regelpruefung.folgeergebnis`; vierte ChatGPT-Prüfung 24.12.2026, E3). Nicht im Export, kein init-Parameter.
+    public var nettoVorAngleich: Decimal?
 
     public init(id: String, symbol: String, side: Side, lots: Decimal, openTime: Date, closeTime: Date,
                 openPrice: Decimal, closePrice: Decimal, stopLoss: Decimal? = nil, takeProfit: Decimal? = nil,

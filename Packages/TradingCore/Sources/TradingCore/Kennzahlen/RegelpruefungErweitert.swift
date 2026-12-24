@@ -19,8 +19,10 @@ public struct OffenerTrade: Sendable, Equatable, Codable {
     /// Position, nicht je Ticket. Fehlt in Exporten vor 0.31.0; dann zählt `risiko` wie eines aus dem Stop.
     public var risikoAngenommen: Bool?
     /// Geplantes Risiko des Tickets in Kontowährung, wenn `risiko` aus einem Stop stammt. Der Plan gilt je Position:
-    /// Er steht auch den schon verkauften Stücken ohne eigenes Risiko zu (ChatGPT-Prüfung 23.12.2026, D6). Fehlt in
-    /// Exporten vor 0.40.0 und ohne Plan.
+    /// Er steht auch den schon verkauften Stücken ohne eigenes Risiko zu (ChatGPT-Prüfung 23.12.2026, D6). Er gilt
+    /// auch für das Ticket selbst, wenn sein Stop am Einstand oder im Gewinn liegt (`risiko` 0): Die Regelprüfung
+    /// nimmt dann den Plan statt 0 (vierte ChatGPT-Prüfung 24.12.2026, E6). Fehlt in Exporten vor 0.40.0 und ohne
+    /// Plan.
     public var plan: Decimal?
     /// Offener Kauf ohne eigene Entscheidung: Sparplan-Ausführung oder Gutschrift (`Ausfuehrung.automatisch`). Er
     /// ist kein Einstieg: keine Nummer bei „Trades je Tag“, keine Prüfung an einer Grenze. Als offene Position und
@@ -213,7 +215,8 @@ extension Regelpruefung {
             nimm(Regelposition.Teil(t, ohneBetrag: ohneBetrag.contains(t.id), kalender: kalender), t.positionsschluessel)
         }
         for o in offene { nimm(Regelposition.Teil(o, kalender: kalender), o.positionsschluessel) }
-        return teile.map { Regelposition($0) }.sorted { ($0.openTime, $0.teile[0].id) < ($1.openTime, $1.teile[0].id) }
+        return teile.map { Regelposition($0) }
+            .sorted { ($0.eroeffnung, $0.teile[0].id) < ($1.eroeffnung, $1.teile[0].id) }
     }
 
     /// Kalender für den Stand von jetzt: UTC, also die Zeitpunkte, wie sie gespeichert sind. Was gebucht ist, liegt
@@ -231,8 +234,10 @@ extension Regelpruefung {
     public static func offenesRisiko(_ trades: [Trade], offene: [OffenerTrade], ohneBetrag: Set<String> = [],
                                      jetzt: Date = Date()) -> Decimal {
         let nachEroeffnung = trades.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
-        return regelpositionen(nachEroeffnung, offene: offene, ohneBetrag: ohneBetrag, kalender: kalenderFuerJetzt)
-            .filter { $0.offen(nach: jetzt) }.map { $0.risiko(bei: jetzt) }.reduce(0, +)
+        let stelle = Regelposition.Kaufstelle(jetzt)
+        return Regelposition.summe(
+            regelpositionen(nachEroeffnung, offene: offene, ohneBetrag: ohneBetrag, kalender: kalenderFuerJetzt)
+                .filter { $0.offen(bei: stelle) }.map { $0.risiko(bei: stelle) })
     }
 
     /// Wie oben über alle Trades eines Währungsangleichs; Trades ohne Kurs zählen mit ihrem geplanten Risiko.
@@ -248,7 +253,7 @@ extension Regelpruefung {
                                         jetzt: Date = Date()) -> Int {
         let nachEroeffnung = trades.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
         return regelpositionen(nachEroeffnung, offene: offene, ohneBetrag: ohneBetrag, kalender: kalenderFuerJetzt)
-            .filter { $0.ohneRisiko(bei: jetzt) }.count
+            .filter { $0.ohneRisiko(bei: Regelposition.Kaufstelle(jetzt)) }.count
     }
 
     /// Wie oben über alle Trades eines Währungsangleichs.
@@ -265,7 +270,8 @@ extension Regelpruefung {
     /// noch offen, und wird für sich geprüft, gegen beide Grenzen: Er verstößt auch gegen „offene Positionen“,
     /// wenn neben seiner Position schon so viele offen sind, wie die Grenze erlaubt (ChatGPT-Prüfung 23.12.2026,
     /// D1). Eine Position, die zur selben Zeit eröffnet wird wie der Nachkauf, zählt dabei nicht als schon offen,
-    /// weder bei der Zahl noch beim Risiko: Ihre eigene Eröffnung prüft beide zusammen. Den Verstoß tragen die
+    /// weder bei der Zahl noch beim Risiko: Ihre eigene Eröffnung prüft beide zusammen. Zur selben Zeit steht ein
+    /// Kauf nur mit Datum vor einem mit Uhrzeit (`Regelposition.Kaufstelle`, E4). Den Verstoß tragen die
     /// Teile, hinter denen der Kauf steht: der Verkauf dieser Stücke und ihr offener Rest, nicht ein Teil, der vor
     /// dem Nachkauf schon verkauft war. Der Tag des Verstoßes ist der Tag des Kaufs im Kalender des Nutzers; eine
     /// Buchung nur mit Datum zählt ab dem Beginn ihres Buchungstags (`Regelposition`, D9).
@@ -287,35 +293,32 @@ extension Regelpruefung {
         }
         var verstoesse: [Regelverstoss] = []
         for (n, p) in positionen.enumerated() {
-            // Sortiert nach Eröffnung: Alle davor sind nicht später eröffnet; offen ist, wer erst danach schloss.
-            let offenDabei = positionen[..<n].filter { $0.offen(nach: p.openTime) }
+            // Sortiert nach Eröffnung: Alle davor sind nicht später eröffnet; offen ist, wovon ein gekauftes Stück
+            // dann noch nicht verkauft ist (`Regelposition.offen`, E7).
+            let offenDabei = positionen[..<n].filter { $0.offen(bei: p.eroeffnung) }
             let tag = kalender.startOfDay(for: p.openTime)
-            var treffer: [(art: Regelverstoss.Art, tag: Date, kauf: Date)] = []
-            let eroeffnet = !p.automatisch(bei: p.openTime)
+            var treffer: [(art: Regelverstoss.Art, tag: Date, kauf: Regelposition.Kaufstelle)] = []
+            let eroeffnet = !p.automatisch(bei: p.eroeffnung)
             if eroeffnet, let max = regeln.maxOffenePositionen, offenDabei.count >= max {
-                treffer.append((.offenePositionen, tag, p.openTime))
+                treffer.append((.offenePositionen, tag, p.eroeffnung))
             }
             if eroeffnet, let max = risikogrenze(tag) {
-                let andere = offenDabei.map { $0.risiko(bei: p.openTime) }
-                if andere.reduce(p.risiko(bei: p.openTime, eigene: true), +) > max {
-                    treffer.append((.offenesRisiko, tag, p.openTime))
+                let eigenes = p.risiko(bei: p.eroeffnung, eigene: true)
+                if Regelposition.summe(offenDabei.map { $0.risiko(bei: p.eroeffnung) } + [eigenes]) > max {
+                    treffer.append((.offenesRisiko, tag, p.eroeffnung))
                 }
             }
             // Nachkäufe: Die Position ist größer geworden; daneben zählt alles, was dann offen ist.
-            for zeit in p.nachkaeufe where !p.automatisch(bei: zeit) {
-                let nachkauftag = kalender.startOfDay(for: zeit)
-                if let max = regeln.maxOffenePositionen {
-                    let schonOffen = positionen.enumerated().filter {
-                        $0.offset != n && $0.element.openTime < zeit && $0.element.offen(nach: zeit)
-                    }
-                    if schonOffen.count >= max { treffer.append((.offenePositionen, nachkauftag, zeit)) }
+            for stelle in p.nachkaeufe where !p.automatisch(bei: stelle) {
+                let nachkauftag = kalender.startOfDay(for: stelle.zeit)
+                let vorher = positionen.enumerated().filter { $0.offset != n && $0.element.eroeffnung < stelle }
+                    .map(\.element)
+                if let max = regeln.maxOffenePositionen, vorher.filter({ $0.offen(bei: stelle) }).count >= max {
+                    treffer.append((.offenePositionen, nachkauftag, stelle))
                 }
                 guard let max = risikogrenze(nachkauftag) else { continue }
-                let andere = positionen.enumerated().filter { $0.offset != n && $0.element.openTime < zeit }
-                    .map { $0.element.risiko(bei: zeit) }
-                if andere.reduce(p.risiko(bei: zeit, eigene: true), +) > max {
-                    treffer.append((.offenesRisiko, nachkauftag, zeit))
-                }
+                let risiken = vorher.map { $0.risiko(bei: stelle) } + [p.risiko(bei: stelle, eigene: true)]
+                if Regelposition.summe(risiken) > max { treffer.append((.offenesRisiko, nachkauftag, stelle)) }
             }
             for t in treffer {
                 verstoesse += p.ids(mitKauf: t.kauf).map { Regelverstoss(art: t.art, trade: $0, tag: t.tag) }
