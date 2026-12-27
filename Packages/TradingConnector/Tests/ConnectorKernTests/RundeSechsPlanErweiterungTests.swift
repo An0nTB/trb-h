@@ -106,3 +106,19 @@ private func oktober(_ trades: [Trade], _ notizen: [JournalExport.Notiz], zone: 
     let text = Ausgabe.auswertung(anfrage)
     #expect(text.contains("| mit Plan vor dem ersten Trade | 1 | 1 | 10,00 | 10,00 |"), "\(zeilen(text, mit: "Plan"))")
 }
+
+// MARK: Erster Trade des Tages über die Zeitraumgrenze (Durchsicht zu Paket 3)
+
+/// S handelt am 30.09. von 08:00 bis 08:30, A eröffnet um 09:00 und schließt am 01.10. Der Plan für den 30.09.
+/// entstand um 08:45, nach dem ersten Trade des Tages. Im Oktober zählt nur A, und zwar ohne Plan; mit der Notiz
+/// des Eröffnungstags und nur den Trades des Zeitraums stand A unter „mit Plan“.
+@Test func r6G6ErsterTradeDesTagesAusDemVormonatInDerAuswertung() throws {
+    let trades = [trade("TEST-S", "2026-09-30T08:00:00", "2026-09-30T08:30:00", von: 100, nach: 105),
+                  trade("TEST-A", "2026-09-30T09:00:00", "2026-10-01T10:00:00", von: 100, nach: 110)]
+    let spaet = Ausgabe.auswertung(try oktober(trades, [plan("2026-09-30", um: "2026-09-30T08:45:00")]))
+    #expect(spaet.contains("| mit Plan vor dem ersten Trade | 0 | 0 | 0,00 | – |"), "\(zeilen(spaet, mit: "Plan"))")
+    #expect(spaet.contains("| ohne Plan | 1 | 1 | 10,00 | 10,00 |"), "\(zeilen(spaet, mit: "Plan"))")
+    // Kontrolle: Der Plan stand um 07:45, vor beiden.
+    let frueh = Ausgabe.auswertung(try oktober(trades, [plan("2026-09-30", um: "2026-09-30T07:45:00")]))
+    #expect(frueh.contains("| mit Plan vor dem ersten Trade | 1 | 1 | 10,00 | 10,00 |"), "\(zeilen(frueh, mit: "Plan"))")
+}

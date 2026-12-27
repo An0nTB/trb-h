@@ -34,12 +34,22 @@ public struct Planwirkung: Sendable, Equatable {
         return Set(trades.map { Journaltag($0.eroeffnungstag(kalender), zeitzone: zeitzone) })
     }
 
-    public init(trades: [Trade], notizen: [Tagesnotiz], zeitzone: TimeZone) {
+    /// - Parameter umfeld: weitere Trades des Kontos, die nicht mitzählen (in einem anderen Zeitraum geschlossen,
+    ///   ohne Kurs, andere Währung). Sie bestimmen mit, wann der erste Trade eines Tages war: Ein Plan zwischen dem
+    ///   ersten Trade des Tages und einem späteren ist kein Plan „vor dem ersten Trade“, auch wenn der erste in
+    ///   einem anderen Zeitraum schließt. Ohne `umfeld` gilt der erste der `trades` (Durchsicht zur sechsten
+    ///   ChatGPT-Prüfung, 27.12.2026).
+    public init(trades: [Trade], notizen: [Tagesnotiz], zeitzone: TimeZone, umfeld: [Trade] = []) {
         var notizJeTag: [Journaltag: Tagesnotiz] = [:]
         for n in notizen { notizJeTag[n.tag] = n }
         var jeTag: [Journaltag: [Trade]] = [:]
         let kalender = Journaltag.gregorianisch(zeitzone)
         for t in trades { jeTag[Journaltag(t.eroeffnungstag(kalender), zeitzone: zeitzone), default: []].append(t) }
+        var ersterEinstieg: [Journaltag: Date] = [:]
+        for t in trades + umfeld where !t.einstiegOhneUhrzeit(im: kalender) {
+            let tag = Journaltag(t.eroeffnungstag(kalender), zeitzone: zeitzone)
+            ersterEinstieg[tag] = min(ersterEinstieg[tag] ?? t.openTime, t.openTime)
+        }
 
         tageMitPlan = 0
         tageOhnePlan = 0
@@ -51,10 +61,9 @@ public struct Planwirkung: Sendable, Equatable {
         tageUnklar = 0
         for tag in jeTag.keys.sorted() {
             let tagesTrades = jeTag[tag]!
-            let mitUhrzeit = tagesTrades.filter { !$0.einstiegOhneUhrzeit(im: kalender) }
             let netto = tagesTrades.map(\.netProfit).reduce(0, +)
             let mitPlan: Bool
-            if let erster = mitUhrzeit.map(\.openTime).min() {
+            if let erster = ersterEinstieg[tag] {
                 mitPlan = notizJeTag[tag]?.hatPlan(vor: erster) == true
             } else {
                 // Ohne Uhrzeit: sicher vor dem ersten Trade ist nur ein Plan von vor Tagesbeginn.
