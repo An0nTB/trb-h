@@ -120,6 +120,20 @@ private func g12Trades() -> [Trade] {
     #expect(!ganzesKonto.contains("Ohne EZB-Kurs am Schlusstag im Zeitraum:"))
 }
 
+/// Ohne `waehrung` und ohne Kurse steht die Antwort von selbst in fremder Währung, wenn das Konto keinen Trade in
+/// seiner eigenen führt: EUR-Konto mit zwei Trades in USD. Auch auf diesem Weg nennt die Datenlage die Kurslücke
+/// (Durchsicht zu Paket 7). Mit einem Trade in EUR bliebe die Antwort in EUR (`r6G12OhneLueckeKeinSatz`).
+@Test func r6G12OhneAngabeInFremdwaehrungNenntDieKursluecke() throws {
+    let trades = [trade("TEST-B", "14:00", "15:00", von: 100, nach: 120, symbol: "AAPL", waehrung: "USD"),
+                  trade("TEST-C", "16:00", "17:00", von: 100, nach: 105, symbol: "AAPL", waehrung: "USD")]
+    let anfrage = try oktober(try datei(trades, kurs: false))
+    #expect(anfrage.konto.waehrung == "USD")
+    #expect(!anfrage.waehrungGewaehlt)
+    let text = Ausgabe.auswertung(anfrage)
+    #expect(text.contains("- Ohne EZB-Kurs am Schlusstag im Zeitraum: 2 Trades dieser Antwort, 0 weitere im Konto. "
+        + "In den Summen des Kontos in EUR fehlen sie."), "\(zeilen(text, mit: "Kurs"))")
+}
+
 // MARK: G13 Trade-Liste und Aufschlüsselung in fremder Währung
 
 /// B in USD ohne Stop, Plan des Kontos 10 EUR, 1,25 USD je EUR.
@@ -163,4 +177,20 @@ private func g13Datei(mitStop: Bool = false) throws -> JournalExport {
     #expect(text.contains("2,00 R"), "\(zeilen(text, mit: "TEST-B"))")
     #expect(!text.contains("fehlt in dieser Antwort"))
     #expect(!Ausgabe.aufschluesselung(usd, nach: .kern(.stunde)).contains("fehlt in dieser Antwort"))
+}
+
+/// Der Satz erklärt die Spalte R der gezeigten Trades. Kürzt `anzahl` die Liste auf den Trade mit Stop, gibt es
+/// nichts zu erklären; mit dem zweiten Trade (ohne Stop, in USD ohne R) steht er da (Durchsicht zu Paket 7).
+@Test func r6G13SatzGiltDenGezeigtenTrades() throws {
+    let ohneStop = trade("TEST-B", "14:00", "15:00", von: 100, nach: 120, symbol: "AAPL", waehrung: "USD")
+        .mitGeplantemRisiko(10)
+    let mitStop = trade("TEST-C", "16:00", "17:00", von: 100, nach: 130, symbol: "AAPL", waehrung: "USD", stop: 90)
+    let usd = try oktober(try datei([ohneStop, mitStop]), waehrung: "USD")
+    let einer = Ausgabe.trades(usd, auswahl: .beste, muster: nil, anzahl: 1)
+    #expect(einer.contains("| TEST-C |"), "\(zeilen(einer, mit: "TEST"))")
+    #expect(!einer.contains("| TEST-B |"), "\(zeilen(einer, mit: "TEST"))")
+    #expect(!einer.contains("fehlt in dieser Antwort"))
+    let beide = Ausgabe.trades(usd, auswahl: .beste, muster: nil, anzahl: 2)
+    #expect(beide.contains("| TEST-B |"), "\(zeilen(beide, mit: "TEST"))")
+    #expect(beide.contains(planSatz), "\(zeilen(beide, mit: "Risiko"))")
 }
