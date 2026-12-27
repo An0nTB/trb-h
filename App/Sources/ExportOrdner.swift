@@ -301,8 +301,9 @@ enum ExportOrdner {
     /// Best-Exit der Trades mit R aus den gespeicherten Minutenkerzen (Tradezella-Vergleich, Doc 02 Nr. 65),
     /// nach Trade-ID. Je Symbol in zeitlicher Reihenfolge wie `Ausstiegsdienst`: Jede Monatsdatei wird einmal gelesen
     /// und verworfen, sobald kein späterer Trade sie braucht. Ohne R, ohne Uhrzeit oder ohne Kerze fehlt der Trade.
-    /// - Parameter kurse: EZB-Kurse der Export-Datei, mit denen auch die Erweiterung angleicht.
-    static func bestExits(_ trades: [Trade], kontowaehrung: String, kurse: Referenzkurse? = nil,
+    /// - Parameter kurse: EZB-Kurse der Export-Datei, mit denen auch die Erweiterung angleicht. Ohne Vorgabewert:
+    ///   Kämen sie beim Aufruf nicht an, fehlten die Trades in fremder Währung im Export wieder still.
+    static func bestExits(_ trades: [Trade], kontowaehrung: String, kurse: Referenzkurse?,
                           speicher: Zeitkerzenspeicher = Zeitkerzenspeicher()) -> [String: BestExit] {
         var ergebnis: [String: BestExit] = [:]
         // R aus dem Stop, oder angenommen aus dem geplanten Risiko (Kern 0.26.0). Das steht in Kontowährung: Ein Trade
