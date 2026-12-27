@@ -62,6 +62,10 @@ private func zeilen(_ text: String, mit wort: String) -> String {
     // Ziel 2 R: bei B (112,50) in der Kerze erreicht, bei A (110) nicht, dort gilt der tatsächliche Ausstieg.
     #expect(text.contains("| 2,00 R | 2 | 1 | 0 | 1 | 3,00 R | 1,50 R | 0,00 R (0,00) |"),
             "\(zeilen(text, mit: "| 2,00 R"))")
+    // Ziel 1 R: bei beiden erreicht, zusammen 2 R statt 3 R. Die fehlenden 1 R sind die von B, in Kontowährung
+    // 5,00 EUR (sein Plan), nicht 6,25 USD: Der Betrag steht nur in EUR richtig.
+    #expect(text.contains("| 1,00 R | 2 | 2 | 0 | 0 | 2,00 R | 1,00 R | -1,00 R (-5,00) |"),
+            "\(zeilen(text, mit: "| 1,00 R"))")
     #expect(text.contains("Tatsächlich: Summe 3,00 R, Ø 1,50 R aus 2 Trades; höchste Summe bei 2,00 R."),
             "\(zeilen(text, mit: "Tatsächlich"))")
     #expect(text.contains("Ausgelassen: 0 ohne R, 0 ohne Minutenkerzen."), "\(zeilen(text, mit: "Ausgelassen"))")
