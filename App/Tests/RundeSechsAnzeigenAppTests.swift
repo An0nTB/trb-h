@@ -4,8 +4,9 @@ import TradingCore
 import TradingStore
 @testable import Trading_Buddy
 
-/// Sechste ChatGPT-Prüfung vom 27.12.2026, Paket 8 (G1, G10, G14, G17, G18), dazu der Schluss ohne Uhrzeit in den
-/// Listen. Alle Werte erfunden. Geprüft werden Werte und Namen aus dem Code, keine übersetzten Texte.
+/// Sechste ChatGPT-Prüfung vom 27.12.2026, Paket 8 (G1, G10, G14, G17, G18), dazu Schluss, Eröffnung und Haltedauer
+/// ohne Uhrzeit in Listen, Detailansicht und Bericht. Alle Werte erfunden. Geprüft werden Werte und Namen aus dem
+/// Code, keine übersetzten Texte.
 @Suite @MainActor struct RundeSechsAnzeigenAppTests {
     private typealias T = AppTestdaten
 
@@ -111,6 +112,28 @@ import TradingStore
         #expect(ChallengeKarte.stand(geprueft, ungeprueft: mit.propFirmUngeprueft) == .ohneVerstoss)
     }
 
+    /// Gemischter Fall: der Trade in US-Dollar ohne Kurs neben einem Hand-Trade in Euro. Die Challenge prüft den
+    /// Euro-Trade und behält ihr Urteil; gemeldet wird der eine Trade ohne Kurs, nicht „ungeprüft“.
+    @Test func challengeMitTeilsFehlendenKursenBehaeltIhrUrteil() throws {
+        let m = AppModell(journal: try Journal.imSpeicher(), nebenwirkungen: false)
+        _ = try m.importiereCSV(daten: Data(T.kraken().utf8), dateiname: "appt-kraken.csv",
+                                kontonummer: "KR-00001111", kontoname: "Kraken", waehrung: "EUR", zeitzone: T.berlin)
+        let konto = try #require(m.konto?.id)
+        let einstieg = T.zeit(2026, 4, 2, 9)
+        let hand = ManuellerTrade(symbol: "Testindex", einstieg: einstieg, ausstieg: einstieg.addingTimeInterval(3600),
+                                  markterwartung: .buy, groesse: 1, einstiegskurs: 100, ausstiegskurs: 110,
+                                  stopKurs: nil, produktart: .unbekannt)
+        let angaben = TradeAngaben(setup: nil, zeiteinheit: nil, regeltreue: nil, notiz: nil, risikoEinstieg: nil)
+        let ticket = try m.speichereManuellenTrade(hand, angaben: angaben, kontowahl: .bestehend(konto),
+                                                   neuerKontoname: "Testkonto", waehrung: "EUR")
+        try m.speichereRegeln(Handelsregeln(propFirm: PropFirmRegeln(name: "Test-Challenge", startkapital: 10_000)))
+        #expect(m.angleich.trades.map(\.id) == [ticket])
+        #expect(m.propFirmOhneKurs == 1)
+        #expect(!m.propFirmUngeprueft)
+        let ergebnis = try #require(m.propFirmErgebnis)
+        #expect(ChallengeKarte.stand(ergebnis, ungeprueft: m.propFirmUngeprueft) == .ohneVerstoss)
+    }
+
     // MARK: G17
 
     /// Ein Wert, der wörtlich wie die Gruppe ohne Setup heißt, steht unter „Stärken und Schwächen“ neben ihr und
@@ -151,13 +174,36 @@ import TradingStore
         #expect(Auswertungsquelle.ohneMerkmalName(.setup) == Gruppenname.setup(Gruppenname.ohneSetup))
     }
 
-    /// Ein Tag, der wie die Gruppe ohne Eintrag heißt, steht in Anführungszeichen: zwei Zeilen, zwei Namen.
+    /// Ein Merkmal, das wie die Gruppe ohne Eintrag heißt, steht in Anführungszeichen: zwei Zeilen, zwei Namen. Das
+    /// gilt je Art, auch für ein Setup namens „ohne Setup“.
     @Test func merkmalNamensOhneTagStehtInAnfuehrungszeichen() {
-        let ohne = Auswertungsquelle.ohneMerkmalName(.tags)
         let trades = [trade("TEST-A", netto: 10), trade("TEST-B", netto: -30, minute: 30)]
-        let auswertung = Merkmalauswertung(trades: trades, merkmale: ["TEST-A": [ohne]])
-        let namen = Auswertungsquelle.merkmalgruppen(auswertung, art: .tags).map(\.merkmal)
-        #expect(namen == ["„\(ohne)“", ohne])
+        for art in Merkmalart.allCases {
+            let ohne = Auswertungsquelle.ohneMerkmalName(art)
+            let auswertung = Merkmalauswertung(trades: trades, merkmale: ["TEST-A": [ohne]])
+            let namen = Auswertungsquelle.merkmalgruppen(auswertung, art: art).map(\.merkmal)
+            #expect(namen == ["„\(ohne)“", ohne], "\(art.rawValue)")
+        }
+    }
+
+    /// Dreizehn Merkmale und ein Trade ohne Eintrag: Die Karte zeigt die ersten zwölf, die Gruppe ohne Eintrag steht
+    /// trotzdem dahinter.
+    @Test func gruppeOhneEintragStehtAuchHinterZwoelfMerkmalen() throws {
+        var trades: [Trade] = []
+        var merkmale: [Trade.ID: [String]] = [:]
+        for nr in 1...13 {
+            let id = "TEST-\(nr)"
+            trades.append(trade(id, netto: Decimal(nr), minute: nr * 2))
+            merkmale[id] = ["Tag \(nr)"]
+        }
+        trades.append(trade("TEST-OHNE", netto: -5, minute: 30))
+        let auswertung = Merkmalauswertung(trades: trades, merkmale: merkmale)
+        #expect(auswertung.merkmale.count == 13)
+        let gruppen = Auswertungsquelle.merkmalgruppen(auswertung, art: .tags)
+        #expect(gruppen.count == 13)
+        let ohne = try #require(gruppen.last)
+        #expect(ohne.merkmal == Auswertungsquelle.ohneMerkmalName(.tags))
+        #expect(ohne.tradeIDs == ["TEST-OHNE"])
     }
 
     /// Ohne ein einziges Merkmal bleibt die Liste leer (die Karte erklärt dann, wo es eingetragen wird); trägt jeder
@@ -202,5 +248,78 @@ import TradingStore
         #expect(erwartet != buchungstag)
         // In der Zeitzone des Rechners ist das die bisherige Anzeige der Listen.
         #expect(Format.schluss(mitUhrzeit) == Format.zeit(mitUhrzeit.closeTime))
+
+        // Kauf nur mit Datum, Verkauf mit Uhrzeit: Der Trade trägt `nurDatum`, sein Schluss nicht. Es bleibt bei Tag
+        // und Uhrzeit; maßgeblich ist `schlussOhneUhrzeit`, nicht das Merkmal des Trades.
+        var gemischt = Trade(id: "TEST-G", symbol: "TESTWERT", side: .buy, lots: 1, openTime: T.zeit(2026, 10, 14),
+                             closeTime: T.zeit(2026, 10, 15, 1, 30), openPrice: 100, closePrice: 110, profit: 10,
+                             nurDatum: true)
+        gemischt.schlussNurDatum = false
+        #expect(Format.schluss(gemischt, zeitzone: phoenix) == erwartet)
+    }
+
+    /// Dieselben Fälle mit Jahr, für die Kopfzeile eines Trades und die Trade-Zeilen im Bericht: Die Buchung nur mit
+    /// Datum am 15.10.2026 steht in Phoenix am 15.10., der Schluss um 01:30 UTC am 14.10.
+    @Test func schlussdatumNurMitDatumIstDerBuchungstag() {
+        let phoenix = TimeZone(identifier: "America/Phoenix")!
+        let stil = Date.FormatStyle(timeZone: phoenix).day(.twoDigits).month(.twoDigits).year()
+        let buchungstag = T.zeit(2026, 10, 15, 12).formatted(stil)
+        let vortag = T.zeit(2026, 10, 14, 12).formatted(stil)
+        #expect(buchungstag != vortag)
+        let nurDatum = Trade(id: "TEST-N", symbol: "TESTWERT", side: .buy, lots: 1, openTime: T.zeit(2026, 10, 14),
+                             closeTime: T.zeit(2026, 10, 15), openPrice: 100, closePrice: 110, profit: 10, nurDatum: true)
+        #expect(Format.schlussdatum(nurDatum, zeitzone: phoenix) == buchungstag)
+        let mitUhrzeit = Trade(id: "TEST-U", symbol: "TESTWERT", side: .buy, lots: 1, openTime: T.zeit(2026, 10, 14, 20),
+                               closeTime: T.zeit(2026, 10, 15, 1, 30), openPrice: 100, closePrice: 110, profit: 10)
+        #expect(Format.schlussdatum(mitUhrzeit, zeitzone: phoenix) == vortag)
+        #expect(Format.schlussdatum(mitUhrzeit) == Format.datum(mitUhrzeit.closeTime))
+    }
+
+    // MARK: Eröffnung und Haltedauer ohne Uhrzeit
+
+    /// Kauf nur mit Datum am 14.10.2026 (00:00 UTC): Die Liste zeigt den Tag ohne Uhrzeit, in Phoenix nicht den
+    /// 13.10., 17:00 Uhr. Von Hand ohne Ausstiegszeit kennt der Trade seine Einstiegszeit und zeigt sie.
+    @Test func eroeffnungNurMitDatumZeigtDenTagOhneUhrzeit() {
+        let phoenix = TimeZone(identifier: "America/Phoenix")!
+        let tag = Date.FormatStyle(timeZone: phoenix).day(.twoDigits).month(.twoDigits)
+        let kauftag = T.zeit(2026, 10, 14, 12).formatted(tag)
+        let nurDatum = Trade(id: "TEST-N", symbol: "TESTWERT", side: .buy, lots: 1, openTime: T.zeit(2026, 10, 14),
+                             closeTime: T.zeit(2026, 10, 15), openPrice: 100, closePrice: 110, profit: 10, nurDatum: true)
+        #expect(Format.eroeffnung(nurDatum, zeitzone: phoenix) == kauftag)
+        let hand = Trade(id: "TEST-H", symbol: "TESTWERT", side: .buy, lots: 1, openTime: T.zeit(2026, 10, 15, 20, 30),
+                         closeTime: T.zeit(2026, 10, 15, 20, 30), openPrice: 100, closePrice: 110, profit: 10,
+                         nurDatum: true)
+        let mitUhrzeit = T.zeit(2026, 10, 15, 20, 30).formatted(tag.hour().minute())
+        #expect(Format.eroeffnung(hand, zeitzone: phoenix) == mitUhrzeit)
+        #expect(mitUhrzeit != T.zeit(2026, 10, 15, 20, 30).formatted(tag))
+        // In der Zeitzone des Rechners ist das die bisherige Anzeige der Spalte „Eröffnet“.
+        #expect(Format.eroeffnung(hand) == Format.zeit(hand.openTime))
+    }
+
+    /// Detailansicht: Eine Seite nur mit Datum zeigt den Kurs allein, sonst Uhrzeit und Kurs.
+    @Test func seiteOhneUhrzeitZeigtNurDenKurs() {
+        let zeit = T.zeit(2026, 10, 15, 20, 30)
+        #expect(Format.uhrzeitUndKurs(zeit, 110, ohneUhrzeit: true) == Format.kurs(110))
+        let mit = Format.uhrzeitUndKurs(zeit, 110, ohneUhrzeit: false)
+        #expect(mit.hasPrefix(Format.uhrzeit(zeit)))
+        #expect(mit.hasSuffix(Format.kurs(110)))
+        #expect(mit != Format.kurs(110))
+    }
+
+    /// Von Hand ohne Ausstiegszeit steht der Schluss auf der Einstiegszeit: Die Haltedauer fehlt, gezeigt wird ein
+    /// Strich und keine Dauer von null. Mit beiden Uhrzeiten und über mehrere Tage bleibt die Dauer.
+    @Test func haltedauerOhneAusstiegszeitIstEinStrich() {
+        let hand = Trade(id: "TEST-H", symbol: "TESTWERT", side: .buy, lots: 1, openTime: T.zeit(2026, 10, 15, 20, 30),
+                         closeTime: T.zeit(2026, 10, 15, 20, 30), openPrice: 100, closePrice: 110, profit: 10,
+                         nurDatum: true)
+        #expect(hand.holdingTime == 0)
+        #expect(Format.haltedauer(hand) == "–")
+        #expect(Format.dauer(hand.holdingTime) != "–")
+        let mitZeiten = trade("TEST-A", netto: 10)
+        #expect(Format.haltedauer(mitZeiten) == Format.dauer(1_200))
+        #expect(Format.haltedauer(mitZeiten) != "–")
+        let tage = Trade(id: "TEST-N", symbol: "TESTWERT", side: .buy, lots: 1, openTime: T.zeit(2026, 10, 14),
+                         closeTime: T.zeit(2026, 10, 15), openPrice: 100, closePrice: 110, profit: 10, nurDatum: true)
+        #expect(Format.haltedauer(tage) == Format.dauer(86_400))
     }
 }

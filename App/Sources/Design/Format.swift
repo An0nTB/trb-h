@@ -77,6 +77,47 @@ enum Format {
         return trade.schlusstag(kalender).formatted(tag)
     }
 
+    /// Schlusstag mit Jahr für die Kopfzeile eines Trades und den Bericht, z. B. „15.10.2026“; bei einem Schluss
+    /// ohne Uhrzeit der Buchungstag wie in `schluss`. Vorher stand dort westlich von UTC der Vortag, während die
+    /// Liste daneben den Buchungstag zeigte (Durchsicht zu Paket 8 der sechsten ChatGPT-Prüfung 27.12.2026).
+    static func schlussdatum(_ trade: Trade, zeitzone: TimeZone = .current) -> String {
+        let stil = Date.FormatStyle(timeZone: zeitzone).day(.twoDigits).month(.twoDigits).year()
+        guard trade.schlussOhneUhrzeit else { return trade.closeTime.formatted(stil) }
+        return trade.schlusstag(gregorianisch(zeitzone)).formatted(stil)
+    }
+
+    /// Eröffnung eines Trades für Listen: Tag und Uhrzeit wie `zeit`. Trägt der Einstieg nur ein Datum
+    /// (`Trade.einstiegOhneUhrzeit`), steht der Tag ohne Uhrzeit wie beim Schluss. Ein Hand-Trade ohne
+    /// Ausstiegszeit kennt seine Einstiegszeit und behält sie.
+    static func eroeffnung(_ trade: Trade, zeitzone: TimeZone = .current) -> String {
+        let tag = Date.FormatStyle(timeZone: zeitzone).day(.twoDigits).month(.twoDigits)
+        let kalender = gregorianisch(zeitzone)
+        guard trade.einstiegOhneUhrzeit(im: kalender) else { return trade.openTime.formatted(tag.hour().minute()) }
+        return trade.eroeffnungstag(kalender).formatted(tag)
+    }
+
+    /// Uhrzeit und Kurs einer Seite des Trades, z. B. „18:02 · 101,5“. Trägt die Seite nur ein Datum, steht der Kurs
+    /// allein: Die gespeicherte Zeit (00:00 UTC oder, von Hand ohne Ausstiegszeit, die des Einstiegs) ist keine
+    /// Uhrzeit des Handels.
+    static func uhrzeitUndKurs(_ zeit: Date, _ preis: Decimal, ohneUhrzeit: Bool) -> String {
+        ohneUhrzeit ? kurs(preis) : "\(uhrzeit(zeit)) · \(kurs(preis))"
+    }
+
+    /// Haltedauer eines Trades für Listen. „–“, wenn eine Seite nur ein Datum trägt und Einstieg und Schluss auf
+    /// demselben Zeitpunkt stehen: von Hand ohne Ausstiegszeit (der Schluss steht auf der Einstiegszeit) oder Kauf
+    /// und Verkauf nur mit Datum am selben Tag. Vorher stand dort eine Dauer von null, während das Formular sagt,
+    /// dass die Haltedauer fehlt (Durchsicht zu Paket 8). Über mehrere Tage bleibt der Abstand der gespeicherten
+    /// Zeiten stehen.
+    static func haltedauer(_ trade: Trade) -> String {
+        trade.nurDatum && trade.holdingTime == 0 ? "–" : dauer(trade.holdingTime)
+    }
+
+    private static func gregorianisch(_ zeitzone: TimeZone) -> Calendar {
+        var kalender = Calendar(identifier: .gregorian)
+        kalender.timeZone = zeitzone
+        return kalender
+    }
+
     /// Datum mit Jahr, z. B. „02.06.2025“.
     static func datum(_ datum: Date) -> String {
         datum.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year())

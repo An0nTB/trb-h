@@ -340,7 +340,7 @@ private struct TerminTradesKarte: View {
                     zelle(Format.schluss(trade), trade)
                     zelle(trade.symbol, trade)
                     zelle(Terminformat.imTrade(termine[trade.id] ?? []), trade)
-                    zelle(Format.dauer(trade.holdingTime), trade)
+                    zelle(Format.haltedauer(trade), trade)
                     zelle(Format.geld(trade.netProfit, trade.waehrung(kontowaehrung: modell.waehrung)), trade, farbe: thema.vorzeichen(trade.netProfit))
                         .gridColumnAlignment(.trailing)
                 }
@@ -356,7 +356,7 @@ private struct TerminTradesKarte: View {
                         Text(verbatim: "\(trade.symbol) · \(Format.schluss(trade))")
                             .font(Schrift.fliesstext)
                             .foregroundStyle(thema.text)
-                        Text(verbatim: "\(Terminformat.imTrade(termine[trade.id] ?? [])) · \(Format.dauer(trade.holdingTime))")
+                        Text(verbatim: "\(Terminformat.imTrade(termine[trade.id] ?? [])) · \(Format.haltedauer(trade))")
                             .font(Schrift.beschriftung)
                             .foregroundStyle(thema.textSchwach)
                     }
