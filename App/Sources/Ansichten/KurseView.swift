@@ -406,7 +406,7 @@ struct KurseEinstellungen: View {
                 .foregroundStyle(thema.textSchwach)
         }
         .sheet(isPresented: $zuordnungenZeigen) {
-            ZuordnungenBlatt(symbole: Array(Set(modell.offenePositionen.map(\.symbol))).sorted())
+            ZuordnungenBlatt(symbole: Array(Set(modell.offenePositionen.map(\.kursschluessel))).sorted())
                 .environment(modell)
         }
     }

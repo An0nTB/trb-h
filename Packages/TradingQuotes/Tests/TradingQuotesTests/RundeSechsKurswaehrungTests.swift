@@ -66,11 +66,35 @@ private func zuordnung(_ schluessel: String) -> Kurszuordnung? {
     #expect(w("coinbase", "BTCUSD") == nil)
     #expect(w("binance", "BTCUSDT") == "USDT")
     #expect(w("binance", "ethbtc") == "BTC")
-    // Unbekannte Gegenwährung: „BTCFDUSD“ endet auf „USD“, lautet aber nicht auf US-Dollar.
-    #expect(w("binance", "BTCFDUSD") == nil)
+    // „BTCFDUSD“ endet auf „USD“, lautet aber auf FDUSD, nicht auf US-Dollar.
+    #expect(w("binance", "BTCFDUSD") == "FDUSD")
     #expect(w("binance", "BTC/USDT") == nil)
     #expect(w("alpaca", "AAPL") == "USD")
     #expect(w("unbekannt", "BTC/EUR") == nil)
+}
+
+/// Binance nennt Paare ohne Trennzeichen. Die Währung des Kurses ergibt sich aus dem Ende des Symbols, auch hinter
+/// einem Basiswert, den die Liste der Vorschläge nicht führt (Durchsicht zu Paket 5: „SHIBUSDT“ blieb ohne Währung,
+/// eine richtige eigene Zuordnung damit ohne Bewertung).
+@Test func r6G7BinanceGegenwertAuchOhneBekanntenBasiswert() {
+    func w(_ symbol: String) -> String? { Kurszuordner.kurswaehrung(quelle: "binance", quellSymbol: symbol) }
+    #expect(w("BNBUSDT") == "USDT")
+    #expect(w("SHIBUSDT") == "USDT")
+    #expect(w("shibeur") == "EUR")
+    #expect(w("SOLBNB") == "BNB")
+    #expect(w("ETHTUSD") == "TUSD")
+    // Ein bekannter Basiswert geht vor: ADA gegen Euro, nicht „AD“ gegen einen Gegenwert, der auf EUR endet.
+    #expect(w("ADAEUR") == "EUR")
+    // Binance führt kein USD: Ein Symbol, das nur auf „USD“ endet, bekommt hinter fremdem Basiswert keine Währung.
+    #expect(w("PEPEUSD") == nil)
+    #expect(w("USDT") == nil)
+    #expect(w("XYZ") == nil)
+    let eigene = Kurszuordnung(journalSymbol: "SHIB", quelle: "binance", quellSymbol: "SHIBUSDT")
+    #expect(eigene.sperre(positionswaehrung: "USDT") == nil)
+    #expect(eigene.sperre(positionswaehrung: "EUR") == .andereWaehrung(kurs: "USDT", position: "EUR"))
+    let fd = Kurszuordnung(journalSymbol: "BTC/FDUSD", quelle: "binance", quellSymbol: "BTCFDUSD")
+    #expect(fd.sperre(positionswaehrung: "FDUSD") == nil)
+    #expect(fd.sperre(positionswaehrung: "USD") == .andereWaehrung(kurs: "FDUSD", position: "USD"))
 }
 
 /// Der Euro-Kurs darf eine Position in USDT nicht bewerten, und umgekehrt. Vorher fehlte der Vergleich.

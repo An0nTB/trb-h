@@ -140,8 +140,8 @@ extension AppModell {
                  jetzt: Date = Date()) -> (bericht: Zeitraumbericht, kontext: BerichtKontext) {
         // Mit geplantem Risiko auch für Fremdwährungs-Trades, wie in der App (ChatGPT-Review bd63baa, 3).
         let trades = alleTradesMitRisiko
-        let letzter = Journaltag(zeitraum.bis.addingTimeInterval(-1), zeitzone: zeitzone)
-        let notizen = (try? journal?.tagesnotizen(von: ersterNotiztag(zeitraum, trades: trades), bis: letzter)) ?? []
+        let notizen = (try? journal?.tagesnotizen(von: ersterNotiztag(zeitraum, trades: trades),
+                                                  bis: letzterNotiztag(zeitraum, trades: trades))) ?? []
         let verpasst = (try? journal?.verpassteTrades(von: zeitraum.von, bis: zeitraum.bis)) ?? []
         var bericht = Zeitraumbericht(trades: trades, zeitraum: zeitraum, zeitzone: zeitzone,
                                       kontowaehrung: waehrung, regeln: regeln, manuell: manuellVerletzt,
@@ -165,6 +165,18 @@ extension AppModell {
         let imZeitraum = trades.filter { zeitraum.enthaelt($0, zeitzone: zeitzone) }
         let eroeffnet = Planwirkung.tage(fuer: imZeitraum, zeitzone: zeitzone)
         return eroeffnet.min().map { min($0, anfang) } ?? anfang
+    }
+
+    /// Letzter Tag, dessen Notiz der Bericht über `zeitraum` braucht: der letzte Tag des Zeitraums oder der späteste
+    /// Eröffnungstag eines der `trades`, der in ihm schließt. Dahinter liegt der nur, wenn Einstieg und Schluss in
+    /// verschiedenen Kalendern stehen (Schluss nur mit Datum, Einstieg mit Uhrzeit um Mitternacht); die Erweiterung
+    /// liest die Notiz jedes Eröffnungstags (`Anfrage.notizenZumPlan`), die App las sie nur bis zum Ende des
+    /// Zeitraums.
+    func letzterNotiztag(_ zeitraum: Zeitspanne, trades: [Trade]) -> Journaltag {
+        let ende = Journaltag(zeitraum.bis.addingTimeInterval(-1), zeitzone: zeitzone)
+        let imZeitraum = trades.filter { zeitraum.enthaelt($0, zeitzone: zeitzone) }
+        let eroeffnet = Planwirkung.tage(fuer: imZeitraum, zeitzone: zeitzone)
+        return eroeffnet.max().map { max($0, ende) } ?? ende
     }
 
     /// Verlusttöpfe des Steuerjahrs bis zum Ende von `zeitraum` mit der Krypto-Zeile aus den Losen der Haltefrist,

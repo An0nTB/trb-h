@@ -61,7 +61,9 @@ private func verstoesse(_ trades: [Trade]) throws -> (app: [String], erweiterung
     #expect(beide.erweiterung == beide.app, "App \(beide.app), Erweiterung \(beide.erweiterung)")
 }
 
-/// G8 an der Erweiterung: „Neueste zuerst“ nennt nach dem Rücken des Datums dieselbe Folge wie vorher.
+/// G8, Gegenstück zur App: Die Erweiterung rückt ein Datum an den Tagesbeginn des Nutzers. `Trade.neuesteZuerst`
+/// nennt für die gerückten Trades dieselbe Folge wie für die der App. Die Erweiterung selbst sortiert nirgends
+/// „neueste zuerst“; der Test hält nur fest, dass beide Fassungen derselben Trades gleich geordnet sind.
 @Test func r6G8NeuesteZuerstGleichNachDemRuecken() throws {
     let trades = Positionsbildung.bilde([
         buchung("KA", "2026-10-13T12:00:00", .buy, "A", 1, zu: 100),

@@ -63,3 +63,58 @@ private func plan(_ tag: String, um iso: String) -> Tagesnotiz {
     #expect(nurOktober.tageMitPlan == 1)
     #expect(nurOktober.tageOhnePlan == 1)
 }
+
+// MARK: Erster Trade des Tages über die Zeitraumgrenze (Durchsicht zu Paket 3)
+
+/// S handelt am 30.09. von 08:00 bis 08:30. A eröffnet am 30.09. um 09:00 und schließt am 01.10. Der Plan für den
+/// 30.09. entstand um 08:45, nach dem ersten Trade des Tages. Im Bericht für Oktober zählt nur A, der erste Trade
+/// des Tages bleibt S: ohne Plan. Im September steht S ebenso. Mit dem Plan von 07:45 stehen beide unter „mit Plan“.
+@Test func r6G6ErsterTradeDesTagesZaehltAuchAusDemVormonat() throws {
+    let s = trade("TEST-S", "2026-09-30T08:00:00", "2026-09-30T08:30:00", gewinn: 5)
+    let a = trade("TEST-A", "2026-09-30T09:00:00", "2026-10-01T10:00:00", gewinn: 10)
+    let spaet = plan("2026-09-30", um: "2026-09-30T08:45:00")
+    let frueh = plan("2026-09-30", um: "2026-09-30T07:45:00")
+    let oktober = try #require(Zeitspanne.monat(jahr: 2026, monat: 10, zeitzone: utc))
+    let september = try #require(Zeitspanne.monat(jahr: 2026, monat: 9, zeitzone: utc))
+    func wirkung(_ zeitraum: Zeitspanne, _ notiz: Tagesnotiz) -> Planwirkung {
+        Zeitraumbericht(trades: [s, a], zeitraum: zeitraum, zeitzone: utc, kontowaehrung: "EUR",
+                        notizen: [notiz]).planwirkung
+    }
+    let imOktober = wirkung(oktober, spaet)
+    #expect(imOktober.tageMitPlan == 0)
+    #expect(imOktober.tageOhnePlan == 1 && imOktober.tradesOhnePlan == 1 && imOktober.nettoOhnePlan == 10)
+    let imSeptember = wirkung(september, spaet)
+    #expect(imSeptember.tageMitPlan == 0)
+    #expect(imSeptember.tageOhnePlan == 1 && imSeptember.tradesOhnePlan == 1 && imSeptember.nettoOhnePlan == 5)
+    let mitPlan = wirkung(oktober, frueh)
+    #expect(mitPlan.tageMitPlan == 1 && mitPlan.tradesMitPlan == 1 && mitPlan.nettoMitPlan == 10)
+    #expect(mitPlan.tageOhnePlan == 0)
+}
+
+/// Spiegelbild am Ende des Zeitraums: S eröffnet am 15.10. um 08:00 und schließt erst am 02.11., A handelt am 15.10.
+/// von 09:00 bis 10:00, der Plan entstand um 08:45. Im Oktober zählt nur A; der erste Trade des Tages war S.
+@Test func r6G6ErsterTradeDesTagesSchliesstErstImFolgemonat() throws {
+    let s = trade("TEST-S", "2026-10-15T08:00:00", "2026-11-02T09:00:00", gewinn: 5)
+    let a = trade("TEST-A", "2026-10-15T09:00:00", "2026-10-15T10:00:00", gewinn: 20)
+    let oktober = try #require(Zeitspanne.monat(jahr: 2026, monat: 10, zeitzone: utc))
+    let w = Zeitraumbericht(trades: [s, a], zeitraum: oktober, zeitzone: utc, kontowaehrung: "EUR",
+                            notizen: [plan("2026-10-15", um: "2026-10-15T08:45:00")]).planwirkung
+    #expect(w.tageMitPlan == 0)
+    #expect(w.tageOhnePlan == 1 && w.tradesOhnePlan == 1 && w.nettoOhnePlan == 20)
+}
+
+/// `umfeld` zählt nicht mit und bestimmt nur den ersten Einstieg. Ohne Umfeld gilt der erste der Trades wie bisher;
+/// ein Umfeld-Trade nur mit Datum sagt nichts über die Uhrzeit; einer an einem anderen Tag ändert nichts.
+@Test func r6G6UmfeldBestimmtNurDenErstenEinstieg() {
+    let s = trade("TEST-S", "2026-09-30T08:00:00", "2026-09-30T08:30:00", gewinn: 5)
+    let a = trade("TEST-A", "2026-09-30T09:00:00", "2026-10-01T10:00:00", gewinn: 10)
+    let notiz = plan("2026-09-30", um: "2026-09-30T08:45:00")
+    let mit = Planwirkung(trades: [a], notizen: [notiz], zeitzone: utc, umfeld: [s, a])
+    #expect(mit.tageOhnePlan == 1 && mit.tradesOhnePlan == 1 && mit.nettoOhnePlan == 10 && mit.tageMitPlan == 0)
+    let ohne = Planwirkung(trades: [a], notizen: [notiz], zeitzone: utc)
+    #expect(ohne.tageMitPlan == 1 && ohne.tradesMitPlan == 1 && ohne.tageOhnePlan == 0)
+    let nurDatum = trade("TEST-D", "2026-09-30T00:00:00", "2026-09-30T00:00:00", gewinn: 1, nurDatum: true)
+    #expect(Planwirkung(trades: [a], notizen: [notiz], zeitzone: utc, umfeld: [nurDatum]).tageMitPlan == 1)
+    let vortag = trade("TEST-V", "2026-09-29T08:00:00", "2026-09-29T08:30:00", gewinn: 1)
+    #expect(Planwirkung(trades: [a], notizen: [notiz], zeitzone: utc, umfeld: [vortag]).tageMitPlan == 1)
+}

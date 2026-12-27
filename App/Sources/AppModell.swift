@@ -472,10 +472,11 @@ final class AppModell {
     /// Trades ohne Stop im Export: ohne Stop kein R.
     var ohneStop: Int { trades.filter { $0.stopLoss == nil }.count }
 
-    /// Die Trades eines Befunds, neueste zuerst.
+    /// Die Trades eines Befunds, neueste zuerst. Erst auswählen, dann ordnen: Die Seite ruft das je Befund auf, und
+    /// die Folge des Kerns rechnet je Schluss nur mit Datum im Kalender.
     func trades(zu befund: Befund) -> [Trade] {
         let ids = Set(befund.trades)
-        return tradesNeuesteZuerst.filter { ids.contains($0.id) }
+        return Trade.neuesteZuerst(trades.filter { ids.contains($0.id) }, zeitzone: zeitzone)
     }
 
     /// Springt in die Trade-Tabelle, gefiltert auf ein Fehlermuster, und wählt einen Trade für den Inspektor.
