@@ -52,7 +52,7 @@ private func ticket(_ id: String, von: String, bis: String, ergebnis: Decimal, s
     let jetzt = zeit("2026-10-15T12:00:00Z")
     // 09:00: 50 von 100 (10 von 20 Stück). 10:00: 100. Nach dem Verkauf bleiben 5 von 20 Stück: 25.
     #expect(kurz(Regelpruefung.pruefe(trades, regeln: regeln, zeitzone: utc, offene: offen, jetzt: jetzt)) == [])
-    #expect(Regelpruefung.offenesRisiko(trades, offene: offen, jetzt: jetzt) == 25)
+    #expect(Regelpruefung.offenesRisiko(trades, offene: offen, zeitzone: utc, jetzt: jetzt) == 25)
 }
 
 @Test func n2ZweiVerkaeufeNachNachkaufBleibenEinePosition() {
@@ -91,9 +91,9 @@ private func ticket(_ id: String, von: String, bis: String, ergebnis: Decimal, s
     let jetzt = zeit("2026-10-16T12:00:00Z")
     let regeln = Handelsregeln(maxOffenePositionen: 1, maxOffenesRisiko: 100)
     #expect(kurz(Regelpruefung.pruefe([], regeln: regeln, zeitzone: utc, offene: offen, jetzt: jetzt)) == [])
-    #expect(Regelpruefung.offenesRisiko([], offene: offen, jetzt: jetzt) == 100)
+    #expect(Regelpruefung.offenesRisiko([], offene: offen, zeitzone: utc, jetzt: jetzt) == 100)
     // Vor dem Nachkauf trug die Position nur die Hälfte ihrer heutigen Stücke.
-    #expect(Regelpruefung.offenesRisiko([], offene: offen, jetzt: zeit("2026-10-15T12:00:00Z")) == 50)
+    #expect(Regelpruefung.offenesRisiko([], offene: offen, zeitzone: utc, jetzt: zeit("2026-10-15T12:00:00Z")) == 50)
 }
 
 @Test func n2KaeufeOhneNamenUeberZweiPaareSindEinePosition() {
@@ -122,7 +122,7 @@ private func ticket(_ id: String, von: String, bis: String, ergebnis: Decimal, s
                                           kauf("K2", "2026-10-15T11:00:00Z", menge: 5, preis: 105)])
     let trades = bildung.trades.map { $0.mitGeplantemRisiko(100) }
     let offen = offene(bildung, geplant: 100)
-    func risiko(_ iso: String) -> Decimal { Regelpruefung.offenesRisiko(trades, offene: offen, jetzt: zeit(iso)) }
+    func risiko(_ iso: String) -> Decimal { Regelpruefung.offenesRisiko(trades, offene: offen, zeitzone: utc, jetzt: zeit(iso)) }
     #expect(risiko("2026-10-15T09:30:00Z") == 100 && risiko("2026-10-15T10:30:00Z") == 50)
     #expect(risiko("2026-10-15T12:00:00Z") == 100)
     // Daneben ein Ticket mit 50 Risiko ab 10:30 Uhr. Grenze 140: Erst der Nachkauf reißt sie (100 + 50). Den Verstoß
@@ -207,7 +207,7 @@ private func ticket(_ id: String, von: String, bis: String, ergebnis: Decimal, s
     let jetzt = zeit("2026-10-15T12:00:00Z")
     #expect(kurz(Regelpruefung.pruefe(trades, regeln: Handelsregeln(maxOffenesRisiko: 80), zeitzone: utc,
                                       offene: offen, jetzt: jetzt)) == ["S offenesRisiko", "K offenesRisiko"])
-    #expect(Regelpruefung.offenesRisiko(trades, offene: offen, jetzt: jetzt) == 40)
+    #expect(Regelpruefung.offenesRisiko(trades, offene: offen, zeitzone: utc, jetzt: jetzt) == 40)
 }
 
 @Test func n6bSplitNachTeilverkaufMischtKeineStueckzahlen() {
@@ -220,7 +220,7 @@ private func ticket(_ id: String, von: String, bis: String, ergebnis: Decimal, s
     let trades = bildung.trades.map { $0.mitGeplantemRisiko(90) }
     let offen = offene(bildung, geplant: 90)
     #expect(bildung.offen.map(\.menge) == [10])
-    #expect(Regelpruefung.offenesRisiko(trades, offene: offen, jetzt: zeit("2026-10-15T12:00:00Z")) == 45)
+    #expect(Regelpruefung.offenesRisiko(trades, offene: offen, zeitzone: utc, jetzt: zeit("2026-10-15T12:00:00Z")) == 45)
 }
 
 // MARK: N7 Nachkauf nach erreichter Verlustgrenze

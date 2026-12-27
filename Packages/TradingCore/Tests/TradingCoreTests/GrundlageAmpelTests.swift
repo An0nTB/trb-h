@@ -75,13 +75,13 @@ private func ausfuehrung(_ id: String, _ iso: String, _ seite: Side, menge: Deci
     let trades = bildung.trades.map { $0.mitGeplantemRisiko(100) }
     let offen = OffenerTrade.sammle(auszug: [], kaeufe: bildung.offeneKaeufe, hand: [], geschlossen: [], geplant: { _ in 100 })
     let jetzt = zeit("2026-10-20T08:00:00Z")
-    #expect(Regelpruefung.offenesRisiko(trades, offene: offen, jetzt: jetzt) == 60)
+    #expect(Regelpruefung.offenesRisiko(trades, offene: offen, zeitzone: berlin, jetzt: jetzt) == 60)
     // Eine zweite offene Position mit Risiko 25 aus dem Stop kommt dazu; eine geschlossene zählt nicht mehr.
     let zweite = OffenerTrade(id: "O2", openTime: zeit("2026-10-19T08:00:00Z"), risiko: 25, risikoAngenommen: false)
     let geschlossen = handel("G", von: "2026-10-17T08:00:00Z", bis: "2026-10-17T09:00:00Z", ergebnis: -5)
         .mitGeplantemRisiko(40)
-    #expect(Regelpruefung.offenesRisiko(trades + [geschlossen], offene: offen + [zweite], jetzt: jetzt) == 85)
-    #expect(Regelpruefung.offenesRisiko([], offene: [], jetzt: jetzt) == 0)
+    #expect(Regelpruefung.offenesRisiko(trades + [geschlossen], offene: offen + [zweite], zeitzone: berlin, jetzt: jetzt) == 85)
+    #expect(Regelpruefung.offenesRisiko([], offene: [], zeitzone: berlin, jetzt: jetzt) == 0)
 }
 
 // MARK: 23 Zwei Karten, deren Namen sich nur in der Schreibweise unterscheiden

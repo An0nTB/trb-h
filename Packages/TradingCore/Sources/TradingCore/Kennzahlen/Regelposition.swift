@@ -162,7 +162,8 @@ struct Regelposition {
         }
 
         /// Fehlt dem Teil an `stelle` jede Angabe aus dem Stop? Ein Stop am Einstand oder im Gewinn eines offenen
-        /// Tickets ist eine Angabe (Risiko 0): Ohne Plan trägt das Ticket 0 und steht nicht unter „ohne Stop und
+        /// Tickets ist eine Angabe (Risiko 0), ebenso ein Stop, zu dem der Auszug keinen Betrag hergibt
+        /// (`OffenerTrade.stopRisiko`, F12): Ohne Plan trägt das Ticket 0 und steht nicht unter „ohne Stop und
         /// Risiko“, denn einen Stop hat es.
         func ohneStop(bis stelle: Kaufstelle) -> Bool {
             stoprisiken == nil ? ausStop == nil : stopRisiko(bis: stelle) == nil

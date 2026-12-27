@@ -111,8 +111,8 @@ private func zweiTage(erster: Decimal, zweiter: Decimal) -> Positionsbildung.Erg
                                           offene: offen, jetzt: jetzt)
     #expect(kurz(verstoesse) == ["S offenesRisiko", "K offenesRisiko"])
     // Nach dem Verkauf bleiben die 40 € des Rests, und er zählt nicht als „ohne Risiko“.
-    #expect(Regelpruefung.offenesRisiko(trades, offene: offen, jetzt: jetzt) == 40)
-    #expect(Regelpruefung.offeneOhneRisiko(trades, offene: offen, jetzt: jetzt) == 0)
+    #expect(Regelpruefung.offenesRisiko(trades, offene: offen, zeitzone: utc, jetzt: jetzt) == 40)
+    #expect(Regelpruefung.offeneOhneRisiko(trades, offene: offen, zeitzone: utc, jetzt: jetzt) == 0)
 }
 
 @Test func d6PlanAmOffenenTicketMitStopGiltFuerDenVerkauftenTeil() throws {
@@ -130,7 +130,7 @@ private func zweiTage(erster: Decimal, zweiter: Decimal) -> Positionsbildung.Erg
     let verstoesse = Regelpruefung.pruefe([a], regeln: Handelsregeln(maxOffenesRisiko: 70), zeitzone: utc,
                                           offene: offen, jetzt: jetzt)
     #expect(kurz(verstoesse) == ["A offenesRisiko", "B offenesRisiko"])
-    #expect(Regelpruefung.offenesRisiko([a], offene: offen, jetzt: jetzt) == 20)
+    #expect(Regelpruefung.offenesRisiko([a], offene: offen, zeitzone: utc, jetzt: jetzt) == 20)
     // Der Plan steht in der Exportdatei; eine Datei vor 0.40.0 hat das Feld nicht.
     let gelesen = try JSONDecoder().decode([OffenerTrade].self, from: try JSONEncoder().encode(offen))
     #expect(gelesen == offen)

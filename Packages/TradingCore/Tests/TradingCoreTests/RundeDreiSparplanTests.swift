@@ -149,7 +149,7 @@ private func offene(_ bildung: Positionsbildung.Ergebnis, geplant: Decimal? = ni
     // M ist ein Einstieg: 60 der Sparplan-Position plus die eigenen 60 liegen über 100. Q kommt später und ist keiner.
     #expect(kurz(verstoesse) == ["KM offenesRisiko"])
     // Die Ampel zeigt weiter das Risiko aller offenen Positionen.
-    #expect(Regelpruefung.offenesRisiko([], offene: offen, jetzt: jetzt) == 180)
+    #expect(Regelpruefung.offenesRisiko([], offene: offen, zeitzone: utc, jetzt: jetzt) == 180)
 }
 
 // MARK: Was je Trade gilt, bleibt
