@@ -100,18 +100,33 @@ public enum Kurszuordner {
     }
 
     /// Währung, in der eine Quelle den Kurs zu einem Quellsymbol nennt: bei Kraken („BTC/USDT“) und Coinbase
-    /// („BTC-USDT“) die Gegenwährung hinter dem Trennzeichen, bei Binance („BTCUSDT“) die bekannte Gegenwährung
-    /// hinter einem bekannten Basiswert, bei Alpaca immer US-Dollar. `nil`, wenn sie sich daraus nicht sicher
-    /// ergibt.
+    /// („BTC-USDT“) die Gegenwährung hinter dem Trennzeichen, bei Binance („BTCUSDT“) der Gegenwert am Ende des
+    /// Symbols (`binanceGegenwert`), bei Alpaca immer US-Dollar. `nil`, wenn sie sich daraus nicht sicher ergibt.
     public static func kurswaehrung(quelle: String, quellSymbol: String) -> String? {
         let symbol = quellSymbol.trimmingCharacters(in: .whitespaces).uppercased()
         switch quelle {
         case "alpaca": return "USD"
         case "kraken": return hinter("/", in: symbol)
         case "coinbase": return hinter("-", in: symbol)
-        case "binance": return symbol.contains("/") || symbol.contains("-") ? nil : kryptoPaar(symbol)?.gegen
+        case "binance": return binanceGegenwert(symbol)
         default: return nil
         }
+    }
+
+    /// Gegenwerte, auf die ein Binance-Paar ohne Trennzeichen enden kann, die längsten zuerst. Eine Auswahl: Was
+    /// fehlt, bekommt keine Währung und damit keine Bewertung. „USD“ fehlt mit Absicht: Binance führt kein USD
+    /// (`Minutenzuordnung`), auf „USD“ endet dort ein Stablecoin („BTCFDUSD“ lautet auf FDUSD).
+    static let binanceGegenwerte = ["FDUSD", "USDT", "USDC", "TUSD", "BUSD", "DAI", "EUR", "GBP", "TRY", "BRL",
+                                    "JPY", "PLN", "BTC", "ETH", "BNB"]
+
+    /// Gegenwert eines Binance-Symbols („BNBUSDT“ lautet auf USDT). Zuerst wie bisher über einen bekannten
+    /// Basiswert, damit „ADAEUR“ ADA gegen Euro bleibt; sonst das Ende des Symbols aus `binanceGegenwerte`, auch
+    /// hinter einem Basiswert, den die Liste `krypto` nicht führt. Vorher bekam ein solches Paar keine Währung, und
+    /// eine eigene Zuordnung wie „SHIBUSDT“ für eine Position in USDT blieb ohne Bewertung (Durchsicht zu Paket 5).
+    static func binanceGegenwert(_ symbol: String) -> String? {
+        guard !symbol.contains("/"), !symbol.contains("-") else { return nil }
+        if let paar = kryptoPaar(symbol) { return paar.gegen }
+        return binanceGegenwerte.first { symbol.hasSuffix($0) && symbol.count > $0.count }
     }
 
     /// Darf ein Kurs aus `quelle` zu `quellSymbol` eine Position bewerten, deren Einstand auf `positionswaehrung`
