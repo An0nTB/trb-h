@@ -126,6 +126,10 @@ public enum Kurszuordner {
     static func binanceGegenwert(_ symbol: String) -> String? {
         guard !symbol.contains("/"), !symbol.contains("-") else { return nil }
         if let paar = kryptoPaar(symbol) { return paar.gegen }
+        // „BTCAEUR“ lautet auf den Stablecoin AEUR, nicht auf Euro. Eindeutig ist das nur hinter einem Basiswert,
+        // den die Listen führen: „IOTAEUR“ ist IOTA gegen Euro und bleibt es (Durchsicht zu Paket 6).
+        let vorAEUR = String(symbol.dropLast(4))
+        if symbol.hasSuffix("AEUR"), krypto.contains(vorAEUR) || binanceGegenwerte.contains(vorAEUR) { return "AEUR" }
         return binanceGegenwerte.first { symbol.hasSuffix($0) && symbol.count > $0.count }
     }
 
