@@ -9,6 +9,17 @@ extension Anfrage {
         (export.tagesnotizen ?? []).filter { zeitraum.enthaelt($0.tag.beginn(in: zeitzone)) }
     }
 
+    /// Notizen für „Plan vor dem Handel“: die des Zeitraums und die der Eröffnungstage von `trades`. Der Vergleich
+    /// liest den Plan am Eröffnungstag (`Planwirkung`); die Trades des Zeitraums sind die, die in ihm schließen. Ein
+    /// Trade, der am letzten Tag des Vormonats mit Plan eröffnet, stand vorher unter „ohne Plan“ (sechste
+    /// ChatGPT-Prüfung 27.12.2026, G6).
+    func notizenZumPlan(_ trades: [Trade]) -> [JournalExport.Notiz] {
+        let eroeffnet = Planwirkung.tage(fuer: trades, zeitzone: zeitzone)
+        return (export.tagesnotizen ?? []).filter {
+            eroeffnet.contains($0.tag) || zeitraum.enthaelt($0.tag.beginn(in: zeitzone))
+        }
+    }
+
     func verpassteImZeitraum() -> [JournalExport.Verpasst] {
         (export.verpassteTrades ?? []).filter { zeitraum.enthaelt($0.zeit) }
     }
@@ -16,7 +27,7 @@ extension Anfrage {
     /// Abschnitte „Plan vor dem Handel“ und „Verpasste Trades“ für die Auswertung; leer ohne Einträge.
     func notizabschnitt(_ trades: [Trade]) -> [String] {
         var t: [String] = []
-        let notizen = notizenImZeitraum()
+        let notizen = notizenZumPlan(trades)
         if notizen.contains(where: { $0.plan != nil }) {
             let w = Planwirkung(trades: trades, notizen: notizen.map(\.modell), zeitzone: zeitzone)
             t.append("\n## Plan vor dem Handel (Tagesnotizen)")

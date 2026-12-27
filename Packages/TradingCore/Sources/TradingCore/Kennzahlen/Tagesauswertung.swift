@@ -25,6 +25,15 @@ public struct Planwirkung: Sendable, Equatable {
     public var nettoJeTagOhnePlan: Decimal? { tageOhnePlan > 0 ? nettoOhnePlan / Decimal(tageOhnePlan) : nil }
     public var genugDaten: Bool { tageMitPlan >= Self.mindestTage && tageOhnePlan >= Self.mindestTage }
 
+    /// Die Tage, deren Notiz für `trades` zählt: ihre Eröffnungstage im Kalender des Nutzers. Wer Notizen für einen
+    /// Bericht lädt, lädt sie für diese Tage und nicht für den Zeitraum der Schlüsse: Ein Trade, der vor dem
+    /// Zeitraum eröffnet und in ihm schließt, galt sonst trotz Plan als „ohne Plan“ (sechste ChatGPT-Prüfung
+    /// 27.12.2026, G6).
+    public static func tage(fuer trades: [Trade], zeitzone: TimeZone) -> Set<Journaltag> {
+        let kalender = Journaltag.gregorianisch(zeitzone)
+        return Set(trades.map { Journaltag($0.eroeffnungstag(kalender), zeitzone: zeitzone) })
+    }
+
     public init(trades: [Trade], notizen: [Tagesnotiz], zeitzone: TimeZone) {
         var notizJeTag: [Journaltag: Tagesnotiz] = [:]
         for n in notizen { notizJeTag[n.tag] = n }
