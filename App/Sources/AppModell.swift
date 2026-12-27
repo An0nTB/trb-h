@@ -305,6 +305,12 @@ final class AppModell {
     /// Trades nach Zeitraum und Instrument in Kontowährung: Grundlage der Regel-Seite (Grenzen stehen in Kontowährung).
     var kontoTrades: [Trade] { gefiltert(angleich.trades) }
 
+    /// Trades nach Zeitraum und Instrument für Rechnungen je Trade in R (Best-Exit): wie `trades`, ein Trade in
+    /// fremder Währung ohne Risiko aus einem Stop aber in der Fassung nach dem Angleich, in der sein geplantes Risiko
+    /// gilt (`Waehrungsangleich.fuerR`). Roh fehlte er dort als „ohne Risiko“, obwohl Trade-Liste und Kennzahlen sein
+    /// R zeigen (sechste ChatGPT-Prüfung 27.12.2026, G9).
+    var tradesFuerR: [Trade] { angleich.fuerR(trades) }
+
     private func gefiltert(_ trades: [Trade]) -> [Trade] {
         let kalender = self.kalender
         return trades.filter { trade in

@@ -111,6 +111,22 @@ public struct BestExit: Sendable, Equatable {
         risikoAngenommen = trade.risikoAngenommen
     }
 
+    /// Warum ein Trade nicht in Best-Exit eingeht, bevor die Kerzen zählen.
+    public enum Ausschluss: Sendable, Equatable {
+        /// Kein Risiko: weder aus einem Stop noch geplant.
+        case ohneRisiko
+        /// Risiko bekannt, aber der Kursabstand für 1 R lässt sich nicht bestimmen: angenommenes Risiko ohne
+        /// Kursbewegung oder ohne Kursergebnis.
+        case ohneAbstand
+    }
+
+    /// Grund, aus dem der Trade unabhängig von den Kerzen ausfällt; `nil`, wenn er mit Kerzen auswertbar ist. App und
+    /// Erweiterung zählen damit dieselben Gründe (sechste ChatGPT-Prüfung 27.12.2026, GÜ1).
+    public static func ausschluss(_ trade: Trade) -> Ausschluss? {
+        guard let risiko = trade.risk, risiko > 0 else { return .ohneRisiko }
+        return abstandEinR(trade) == nil ? .ohneAbstand : nil
+    }
+
     /// Kursabstand für 1 R, positiv. Mit Risiko aus dem Stop der Abstand Einstieg bis Stop; bei angenommenem
     /// Risiko `Trade.risk` ÷ Wert je Kurspunkt (|Kursergebnis| ÷ |Kursbewegung|). `nil` ohne Risiko, bei Stop
     /// auf der Gewinnseite ohne geplantes Risiko oder, bei angenommenem Risiko, ohne Kursbewegung oder Ergebnis.
@@ -196,8 +212,11 @@ public struct BestExitAuswertung: Sendable, Equatable {
     public var einzeln: [BestExit]
     /// Analysierte Trades.
     public var anzahl: Int
-    /// Ausgelassen: ohne Risiko (weder Stop noch geplantes Risiko, Stop auf der Gewinnseite, keine Kursbewegung).
+    /// Ausgelassen: ohne Risiko (weder Stop noch geplantes Risiko, Stop auf der Gewinnseite ohne geplantes Risiko).
     public var ohneRisiko: Int
+    /// Ausgelassen: mit Risiko, aber ohne bestimmbaren Kursabstand für 1 R (`BestExit.Ausschluss.ohneAbstand`). Bis
+    /// Kern 0.61.0 stand dieser Fall in `ohneRisiko`.
+    public var ohneAbstand: Int
     /// Ausgelassen: mit Risiko, aber ohne nutzbare Kerzen (keine Kerze in der Haltedauer oder ohne Uhrzeit).
     public var ohneKerzen: Int
     /// Analysierte Trades, deren Kerzen deutlich über Ein- oder Ausstieg hinausreichen.
@@ -222,11 +241,18 @@ public struct BestExitAuswertung: Sendable, Equatable {
                 gleicheWaehrung: Bool) {
         var einzeln: [BestExit] = []
         var ohneRisiko = 0
+        var ohneAbstand = 0
         var ohneKerzen = 0
         for trade in trades {
-            guard BestExit.abstandEinR(trade) != nil else {
+            switch BestExit.ausschluss(trade) {
+            case .ohneRisiko?:
                 ohneRisiko += 1
                 continue
+            case .ohneAbstand?:
+                ohneAbstand += 1
+                continue
+            case nil:
+                break
             }
             let kerzen = kerzenJeTrade[trade.id] ?? []
             if let analyse = BestExit(trade: trade, kerzen: kerzen, ziele: ziele) {
@@ -235,13 +261,13 @@ public struct BestExitAuswertung: Sendable, Equatable {
                 ohneKerzen += 1
             }
         }
-        self.init(einzeln, ziele: ziele, ohneRisiko: ohneRisiko, ohneKerzen: ohneKerzen,
+        self.init(einzeln, ziele: ziele, ohneRisiko: ohneRisiko, ohneAbstand: ohneAbstand, ohneKerzen: ohneKerzen,
                   gleicheWaehrung: gleicheWaehrung)
     }
 
     /// Fasst fertige Analysen zusammen; die Zähler der ausgelassenen Trades gibt der Aufrufer mit.
     public init(_ einzeln: [BestExit], ziele: [Decimal] = BestExit.standardZiele, ohneRisiko: Int = 0,
-                ohneKerzen: Int = 0, gleicheWaehrung: Bool) {
+                ohneAbstand: Int = 0, ohneKerzen: Int = 0, gleicheWaehrung: Bool) {
         let bereinigt = BestExit.bereinigt(ziele)
         var summeTatsaechlich: Decimal = 0
         var summeMaximum: Decimal = 0
@@ -263,6 +289,7 @@ public struct BestExitAuswertung: Sendable, Equatable {
         self.einzeln = einzeln
         anzahl = einzeln.count
         self.ohneRisiko = ohneRisiko
+        self.ohneAbstand = ohneAbstand
         self.ohneKerzen = ohneKerzen
         anzahlKerzenUnscharf = einzeln.filter(\.kerzenUnscharf).count
         anzahlRisikoAngenommen = einzeln.filter(\.risikoAngenommen).count

@@ -266,7 +266,8 @@ struct BestExitKarte: View {
 
     var body: some View {
         let dienst = Ausstiegsdienst.geteilt
-        let trades = modell.trades
+        // Mit dem R der Trade-Liste: Fremdwährung ohne Stop zählt mit ihrem geplanten Risiko nach dem Angleich (G9).
+        let trades = modell.tradesFuerR
         let schluessel = Schluessel(trades: trades, stand: dienst.stand, konto: modell.kontoId, waehrung: modell.waehrung)
         Karte("Best-Exit") {
             if istBeispiel {
@@ -312,6 +313,9 @@ struct BestExitKarte: View {
             diagramm(ergebnis)
             tabelle(ergebnis)
             Erklaerung(String(localized: "\(ergebnis.anzahl) Trades ausgewertet, \(ergebnis.ohneRisiko) ohne Risiko, \(ergebnis.ohneKerzen) ohne Kurse."))
+            if ergebnis.ohneAbstand > 0 {
+                Erklaerung(String(localized: "Bei \(ergebnis.ohneAbstand) Trades fehlt der Abstand für 1 R: Ohne Kursbewegung lässt er sich aus dem geplanten Risiko nicht bestimmen."))
+            }
         }
     }
 

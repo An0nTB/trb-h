@@ -298,20 +298,27 @@ extension Ausgabe {
 
 extension Anfrage {
     /// Best-Exit der Trades mit R (`BestExitAuswertung`) aus den Analysen der App, auch mit angenommenem Risiko
-    /// (Kern 0.26.0); leer, wenn die App für keinen Trade des Zeitraums Minutenkerzen hat.
+    /// (Kern 0.26.0); leer, wenn die App für keinen Trade des Zeitraums Minutenkerzen hat. Warum ein Trade fehlt,
+    /// sagt der Kern (`BestExit.ausschluss`), nicht die Differenz der Anzahlen: Ein Trade ohne Kursbewegung hat
+    /// Kerzen und stand vorher als „ohne Minutenkerzen“ (sechste ChatGPT-Prüfung 27.12.2026, GÜ1).
     func bestExitAbschnitt(_ trades: [Trade]) -> [String] {
         guard konto.ausstieg != nil else { return [] }
         let jeTrade = konto.ausstiegJeTrade
-        let mitR = trades.filter { $0.risk != nil }
-        let einzeln = mitR.compactMap { t in jeTrade[t.id]?.bestExit?.bestExit(tradeID: t.id) }
+        let gruende = trades.map(BestExit.ausschluss)
+        let moeglich = zip(trades, gruende).filter { $0.1 == nil }.map(\.0)
+        let einzeln = moeglich.compactMap { t in jeTrade[t.id]?.bestExit?.bestExit(tradeID: t.id) }
         guard !einzeln.isEmpty else { return [] }
-        // Beträge nur, wenn alle analysierten Trades in Kontowährung lauten (1 R in der Währung des Trades).
+        // Beträge nur, wenn 1 R bei allen analysierten Trades in Kontowährung steht: Der Trade lautet auf sie, oder
+        // sein Risiko ist angenommen, also das geplante Risiko in Kontowährung (bei fremder Währung rechnet die App
+        // Best-Exit dann nach dem Angleich, G9).
         let original = Dictionary(alleTrades.map { ($0.id, $0.waehrung(kontowaehrung: kontowaehrung)) },
                                   uniquingKeysWith: { erste, _ in erste })
-        let ids = Set(einzeln.map(\.tradeID))
-        let gleich = !kontowaehrung.isEmpty && ids.allSatisfy { original[$0] == kontowaehrung }
-        let b = BestExitAuswertung(einzeln, ohneRisiko: trades.count - mitR.count,
-                                   ohneKerzen: mitR.count - einzeln.count, gleicheWaehrung: gleich)
+        let gleich = !kontowaehrung.isEmpty && einzeln.allSatisfy {
+            original[$0.tradeID] == kontowaehrung || $0.risikoAngenommen
+        }
+        let b = BestExitAuswertung(einzeln, ohneRisiko: gruende.filter { $0 == .ohneRisiko }.count,
+                                   ohneAbstand: gruende.filter { $0 == .ohneAbstand }.count,
+                                   ohneKerzen: moeglich.count - einzeln.count, gleicheWaehrung: gleich)
         var t = ["\n## Best-Exit (feste Ziele in R gegen den tatsächlichen Ausstieg)"]
         func zeile(_ s: BestExitAuswertung.Stufe) -> [String] {
             var differenz = Format.r(s.differenzR)
@@ -327,6 +334,10 @@ extension Anfrage {
             + "Ausstieg jeweils am besten Kurs (nicht planbar, nur Obergrenze): Summe "
             + "\(Format.r(b.summeTheoretischesMaximumR)).")
         var lage = "Ausgelassen: \(b.ohneRisiko) ohne R, \(b.ohneKerzen) ohne Minutenkerzen."
+        if b.ohneAbstand > 0 {
+            lage += " \(b.ohneAbstand) weitere ohne Kursbewegung: Aus dem geplanten Risiko lässt sich dort kein "
+                + "Kursabstand für 1 R bestimmen."
+        }
         let unscharf = b.stufen.map(\.anzahlUnscharf).reduce(0, +)
         if unscharf > 0 { lage += " \(unscharf) Fälle mit Stop und Ziel in derselben Kerze, als Stop gezählt." }
         if b.anzahlKerzenUnscharf > 0 {

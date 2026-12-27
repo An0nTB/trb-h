@@ -195,8 +195,9 @@ private func angenommenOhneBewegung(stop: Decimal? = nil) -> Trade {
     let kerzen = ["ab1": angenommenKaufKerzen, "ab2": angenommenKaufKerzen, "ab3": angenommenKaufKerzen]
     let a = BestExitAuswertung(trades: trades, kerzenJeTrade: kerzen, gleicheWaehrung: true)
     #expect(a.anzahl == 2 && a.anzahlRisikoAngenommen == 1)
-    // Ohne Kursbewegung fehlt der Abstand für 1 R: ausgelassen ohne Risiko, nicht ohne Kerzen.
-    #expect(a.ohneRisiko == 1 && a.ohneKerzen == 0)
+    // Ohne Kursbewegung fehlt der Abstand für 1 R: ausgelassen mit eigenem Grund, nicht ohne Kerzen. Bis Kern 0.61.0
+    // stand der Fall unter „ohne Risiko“, obwohl der Trade ein geplantes Risiko hat (sechste ChatGPT-Prüfung, GÜ1).
+    #expect(a.ohneRisiko == 0 && a.ohneAbstand == 1 && a.ohneKerzen == 0)
     #expect(a.summeTatsaechlichR == 3)
 
     let leer = BestExitAuswertung([], gleicheWaehrung: true)

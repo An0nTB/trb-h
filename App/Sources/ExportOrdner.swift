@@ -223,7 +223,8 @@ enum ExportOrdner {
                                      uniquingKeysWith: { erste, _ in erste })
             let waehrungen = Dictionary(daten.konten.map { (ausstiegskonto($0.broker, $0.kontonummer), $0.waehrung) },
                                         uniquingKeysWith: { erste, _ in erste })
-            aktualisiereAusstieg(jeKonto, waehrungen: waehrungen, journal: journal, zeitzone: zeitzone)
+            aktualisiereAusstieg(jeKonto, waehrungen: waehrungen, kurse: daten.angleichskurse, journal: journal,
+                                 zeitzone: zeitzone)
             let trades = daten.konten.reduce(0) { $0 + $1.trades.count }
             return String(localized: "Export: \(trades) Trades aus \(daten.konten.count) Konten, \(Date.now.formatted(date: .omitted, time: .shortened))")
         } catch {
@@ -245,11 +246,13 @@ enum ExportOrdner {
     /// Während eines Laufs kam ein neuer Export: danach noch einmal mit dessen Trades rechnen.
     @MainActor private static var ausstiegNachlauf = false
 
-    /// Wozu die Analysen passen: Kerzenspeicher und Trades. Gleich bleibt gleich, dann rechnet nichts neu.
+    /// Wozu die Analysen passen: Kerzenspeicher, Trades und die EZB-Kurse der Datei (Best-Exit rechnet einen Trade
+    /// in fremder Währung mit geplantem Risiko nach dem Angleich). Gleich bleibt gleich, dann rechnet nichts neu.
     private struct Ausstiegsstand: Equatable {
         var kerzen: Int
         var bestand: [Kerzenbestand]
         var trades: [String: [Trade]]
+        var kurse: Referenzkurse?
     }
 
     /// Rechnet die Ausstiegsanalysen im Hintergrund wie die Seite „Ausstieg“ (`Ausstiegsdienst`, Minutenkerzen
@@ -257,7 +260,7 @@ enum ExportOrdner {
     /// Speicher oder Trades seit dem letzten Lauf geändert haben, nicht bei jedem Nachrichtenabruf.
     @MainActor
     private static func aktualisiereAusstieg(_ trades: [String: [Trade]], waehrungen: [String: String],
-                                             journal: Journal, zeitzone: TimeZone) {
+                                             kurse: Referenzkurse?, journal: Journal, zeitzone: TimeZone) {
         guard !ausstiegLaeuft else {
             ausstiegNachlauf = true
             return
@@ -267,7 +270,7 @@ enum ExportOrdner {
         Task { @MainActor in
             let dienst = Ausstiegsdienst.geteilt
             await dienst.ladeBestand()
-            let stand = Ausstiegsstand(kerzen: dienst.stand, bestand: dienst.bestand, trades: trades)
+            let stand = Ausstiegsstand(kerzen: dienst.stand, bestand: dienst.bestand, trades: trades, kurse: kurse)
             guard stand != ausstiegStand else {
                 ausstiegLaeuft = false
                 if ausstiegNachlauf { schreibe(journal, zeitzone: zeitzone) }
@@ -281,7 +284,7 @@ enum ExportOrdner {
                 let mitAnalyse = liste.filter { analysen[$0.id] != nil }
                 let waehrung = waehrungen[konto] ?? ""
                 let besteAusstiege = await Task.detached {
-                    ExportOrdner.bestExits(mitAnalyse, kontowaehrung: waehrung)
+                    ExportOrdner.bestExits(mitAnalyse, kontowaehrung: waehrung, kurse: kurse)
                 }.value
                 if !besteAusstiege.isEmpty { neuBest[konto] = besteAusstiege }
             }
@@ -298,15 +301,17 @@ enum ExportOrdner {
     /// Best-Exit der Trades mit R aus den gespeicherten Minutenkerzen (Tradezella-Vergleich, Doc 02 Nr. 65),
     /// nach Trade-ID. Je Symbol in zeitlicher Reihenfolge wie `Ausstiegsdienst`: Jede Monatsdatei wird einmal gelesen
     /// und verworfen, sobald kein späterer Trade sie braucht. Ohne R, ohne Uhrzeit oder ohne Kerze fehlt der Trade.
-    static func bestExits(_ trades: [Trade], kontowaehrung: String,
+    /// - Parameter kurse: EZB-Kurse der Export-Datei, mit denen auch die Erweiterung angleicht.
+    static func bestExits(_ trades: [Trade], kontowaehrung: String, kurse: Referenzkurse? = nil,
                           speicher: Zeitkerzenspeicher = Zeitkerzenspeicher()) -> [String: BestExit] {
         var ergebnis: [String: BestExit] = [:]
-        // R aus dem Stop, oder angenommen aus dem geplanten Risiko (Kern 0.26.0). Das steht in Kontowährung und passt
-        // roh nur zu Trades in Kontowährung; Fremdwährungs-Trades mit angenommenem Risiko fehlen deshalb.
+        // R aus dem Stop, oder angenommen aus dem geplanten Risiko (Kern 0.26.0). Das steht in Kontowährung: Ein Trade
+        // in fremder Währung ohne Risiko aus einem Stop rechnet deshalb in der Fassung nach dem Angleich, wie ihn die
+        // Erweiterung sieht (`Waehrungsangleich.fuerR`); ohne Kurs am Schlusstag fehlt er. Vorher fehlte er immer und
+        // stand in der Erweiterung als „ohne Minutenkerzen“ (sechste ChatGPT-Prüfung 27.12.2026, G9).
         let konto = kontowaehrung.uppercased()
-        let passend = trades.filter { t in
-            !t.nurDatum && (t.stopRisiko != nil || (t.risikoAngenommen && t.waehrung(kontowaehrung: konto) == konto))
-        }
+        let passend = Waehrungsangleich(trades, kontowaehrung: konto, kurse: kurse).fuerR(trades)
+            .filter { !$0.nurDatum && $0.risk != nil }
         for (symbol, gruppe) in Dictionary(grouping: passend, by: \.symbol) {
             var geladen: [String: [Zeitkerze]] = [:]
             for trade in gruppe.sorted(by: { $0.openTime < $1.openTime }) {
