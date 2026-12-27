@@ -163,22 +163,24 @@ public enum Positionsbildung {
         for ereignis in ereignisse {
             switch ereignis {
             case .split(let m):
-                // Der Split gilt für alle Käufe der Kennung, gleich in welcher Währung.
+                // Der Split gilt für alle Käufe der Kennung, gleich in welcher Währung. Die Bestände stehen in
+                // fester Folge (nach Währung): Wer den Ausgleich der Rundung trägt, hängt so nicht am Zufall.
                 let kennung = Bestand.kennung(m.kennung)
-                let schluessel = bestand.keys.filter { $0.kennung == kennung }
-                let kaeufe = schluessel.flatMap { bestand[$0] ?? [] }
-                var geteilt = teile(kaeufe, zusatz: m.menge)[...]
-                for s in schluessel {
-                    let anzahl = bestand[s]?.count ?? 0
-                    bestand[s] = Array(geteilt.prefix(anzahl))
-                    geteilt = geteilt.dropFirst(anzahl)
+                let schluessel = bestand.keys.filter { $0.kennung == kennung }.sorted { $0.waehrung < $1.waehrung }
+                let vorher = schluessel.map { bestand[$0] ?? [] }
+                for (s, kaeufe) in zip(schluessel, teile(vorher, zusatz: m.menge)) {
+                    restlose[s] = kaeufe.prefix(restlose[s] ?? 0).filter { $0.menge > 0 }.count
+                    bestand[s] = ohneNullstuecke(kaeufe)
                 }
                 // Die schon verkauften Teile der laufenden Positionen zählen ab jetzt in neuen Stücken (N6).
-                guard let faktor = splitfaktor(kaeufe, zusatz: m.menge) else { continue }
-                for i in schluessel.flatMap({ phasen[$0]?.verkaeufe ?? [] }) {
-                    trades[i].splitfaktor = (trades[i].splitfaktor ?? 1) * faktor
+                if let faktor = splitfaktor(vorher.flatMap { $0 }, zusatz: m.menge), faktor > 0 {
+                    for i in schluessel.flatMap({ phasen[$0]?.verkaeufe ?? [] }) {
+                        trades[i].splitfaktor = (trades[i].splitfaktor ?? 1) * faktor
+                    }
+                    for s in schluessel { phasen[s]?.groesster *= faktor }
                 }
-                for s in schluessel { phasen[s]?.groesster *= faktor }
+                // Die Buchung nahm alle Stücke: Die Position ist zu, der nächste Kauf beginnt eine neue.
+                for s in schluessel where bestand[s]?.isEmpty == true { phasen[s] = nil }
             case .kauf(let a):
                 let s = Bestand(a)
                 kaufe(a, in: &bestand[s, default: []], phase: &phasen[s], reste: &restlose[s, default: 0], regel: regel)
@@ -290,23 +292,6 @@ public enum Positionsbildung {
         teil.gebuehr = a.gebuehr * faktor
         teil.steuer = a.steuer * faktor
         return teil
-    }
-
-    /// Faktor eines Splits: neue Stückzahl zu alter über alle offenen Käufe der Kennung; `nil` ohne Bestand.
-    static func splitfaktor(_ kaeufe: [Ausfuehrung], zusatz: Decimal) -> Decimal? {
-        let summe = kaeufe.map(\.menge).reduce(0, +)
-        return summe > 0 ? (summe + zusatz) / summe : nil
-    }
-
-    /// Split: Stückzahl je Kauf im Verhältnis neu zu alt, gerundet auf zehn Stellen wie beim Broker.
-    static func teile(_ kaeufe: [Ausfuehrung], zusatz: Decimal) -> [Ausfuehrung] {
-        guard let faktor = splitfaktor(kaeufe, zusatz: zusatz) else { return kaeufe }
-        return kaeufe.map { kauf in
-            var neu = kauf
-            neu.menge = (kauf.menge * faktor).gerundet(10)
-            neu.preis = (kauf.preis / faktor).gerundet(10)
-            return neu
-        }
     }
 
     private static func trade(verkauf v: Ausfuehrung, lose: [(kauf: Ausfuehrung, menge: Decimal)],
