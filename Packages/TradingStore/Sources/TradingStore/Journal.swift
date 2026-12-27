@@ -216,11 +216,14 @@ public final class Journal: Sendable {
             .updateAll(db, Column("produktart").set(to: produktart.rawValue))
     }
 
+    /// Das Konto zu Broker und Nummer, so wie `konto(_:broker:nummer:name:waehrung:)` es vor dem Anlegen sucht.
+    static func vorhandenesKonto(_ db: Database, broker: String, nummer: String) throws -> Konto? {
+        try Konto.filter(Column("broker") == broker && Column("kontonummer") == nummer).fetchOne(db)
+    }
+
     static func konto(_ db: Database, broker: String, nummer: String,
                               name: String, waehrung: String) throws -> Konto {
-        if let konto = try Konto
-            .filter(Column("broker") == broker && Column("kontonummer") == nummer)
-            .fetchOne(db) {
+        if let konto = try vorhandenesKonto(db, broker: broker, nummer: nummer) {
             guard konto.waehrung == waehrung else {
                 throw SpeicherFehler.andereKontowaehrung(gespeichert: konto.waehrung, angegeben: waehrung)
             }

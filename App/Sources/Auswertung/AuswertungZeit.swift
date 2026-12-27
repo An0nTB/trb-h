@@ -188,6 +188,11 @@ struct ZeitBalkenKarte: View {
                 }
             }
             Erklaerung(String(localized: "Klick auf einen Balken zeigt die Trades. Die kleine Zahl ist die Anzahl der Trades."))
+            // Die Balken zählen die Trades der Heatmap. Die Aufteilung nach Wochentag daneben zählt auch Trades ohne
+            // Uhrzeit des Einstiegs; ohne diesen Satz stünden zwei Zahlen für denselben Montag da.
+            if heatmap.ohneUhrzeit > 0 {
+                Erklaerung(String(localized: "\(heatmap.ohneUhrzeit) Trades ohne Uhrzeit fehlen hier."))
+            }
         }
     }
 

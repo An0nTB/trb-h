@@ -15,6 +15,26 @@ extension Journal {
     /// zusammenfallen.
     static func vonHandKennung(_ kontoId: Int64) -> String { "von-hand-\(kontoId)" }
 
+    /// Das Konto, das `legeKontoAn` für diesen Broker, diese Nummer und diese Währung zurückgäbe, ohne eines
+    /// anzulegen; `nil`, solange es keines gibt. Gesucht wird wie dort: Leerraum am Rand zählt nicht, die
+    /// Schreibweise der Nummer schon, die Währung in Großbuchstaben. Führt das vorhandene Konto eine andere
+    /// Währung, bricht `legeKontoAn` ab (`andereKontowaehrung`): Der Trade landet dann in keinem Konto, und es
+    /// kommt `nil` zurück.
+    ///
+    /// Für die Vorschau beim Eintragen von Hand: Trägt „Neues Konto“ den Namen eines vorhandenen Kontos, landet
+    /// der Trade in diesem, mit dessen Standard-Risiko. Die Vorschau fragt hier, statt nur die Auswahl eines
+    /// bestehenden Kontos aufzulösen (fünfte ChatGPT-Prüfung 24.12.2026, F11).
+    public func vorhandenesKonto(broker: String, kontonummer: String, waehrung: String) throws -> Konto? {
+        let broker = broker.trimmingCharacters(in: .whitespacesAndNewlines)
+        let nummer = kontonummer.trimmingCharacters(in: .whitespacesAndNewlines)
+        let waehrung = waehrung.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return try lies { db -> Konto? in
+            guard let konto = try Self.vorhandenesKonto(db, broker: broker, nummer: nummer),
+                  konto.waehrung == waehrung else { return nil }
+            return konto
+        }
+    }
+
     /// Legt ein Konto an, etwa für Trades von Hand ohne Import. Gibt es Broker und Nummer schon, kommt das
     /// vorhandene zurück; mit anderer Währung bricht es ab (`andereKontowaehrung`).
     @discardableResult

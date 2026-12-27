@@ -62,9 +62,29 @@ extension Kennzahlen {
                                       zeitzone: TimeZone) -> [Gruppe] {
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = zeitzone
-        let schluessel = schluesselJeTrade(trades, dimension: dimension, kalender: kalender)
-        let gruppen = Dictionary(grouping: trades.indices) { schluessel[$0] }
-        return gruppen
+        return gruppen(trades, schluessel: schluesselJeTrade(trades, dimension: dimension, kalender: kalender))
+    }
+
+    /// Trade-Nummer am Tag (`Aufteilung.tradeNummerAmTag`) mit einer Sammelgruppe: Ab der Nummer `sammelnAb` stehen
+    /// alle Trades unter dem Schlüssel dieser Nummer, bei 8 also der achte und jeder spätere unter „8“. Die Trades
+    /// ohne Uhrzeit des Einstiegs bleiben unter `Gruppe.ohneUhrzeit`.
+    ///
+    /// Für Ansichten, die späte Trades zusammenfassen. Die Zuordnung kommt von hier, damit keine Ansicht sie
+    /// nachrechnet: Die Karte der App zählte die Nummer selbst und je Trade statt je Eröffnung. Ein Kauf, in zwei
+    /// Teilen verkauft, stand dort unter Nummer 1 und 2, in der Erweiterung beide unter 1 (fünfte ChatGPT-Prüfung
+    /// 24.12.2026, FÜ1).
+    public static func tradeNummernAmTag(_ trades: [Trade], zeitzone: TimeZone, sammelnAb: Int) -> [Gruppe] {
+        var kalender = Calendar(identifier: .gregorian)
+        kalender.timeZone = zeitzone
+        let schluessel = schluesselJeTrade(trades, dimension: .tradeNummerAmTag, kalender: kalender).map { einzeln in
+            Int(einzeln).map { String(min($0, sammelnAb)) } ?? einzeln
+        }
+        return gruppen(trades, schluessel: schluessel)
+    }
+
+    /// Kennzahlen je Schlüssel; `schluessel` trägt einen Eintrag je Trade, in der Reihenfolge von `trades`.
+    private static func gruppen(_ trades: [Trade], schluessel: [String]) -> [Gruppe] {
+        Dictionary(grouping: trades.indices) { schluessel[$0] }
             .map { Gruppe(schluessel: $0.key, kennzahlen: Kennzahlen(trades: $0.value.map { trades[$0] })) }
             .sorted { a, b in
                 if let x = Int(a.schluessel), let y = Int(b.schluessel) { return x < y }

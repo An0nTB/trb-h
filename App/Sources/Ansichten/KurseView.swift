@@ -125,10 +125,13 @@ struct KurseKarte: View {
             kurse.stand.kurse[p.symbol]?.kurs.bewertungskurs(kaufposition: p.seite == .buy).map { p.bewertung(kurs: $0) }
         }
         HStack(spacing: Abstand.raster * 2) {
-            if let summe = OffeneBewertung.summe(bewertungen), bewertungen.count == positionen.count {
-                Text("Summe \(Format.geld(summe, modell.waehrung))")
+            // Die Summe lautet auf die Währung ihrer Zeilen, nicht immer auf die Kontowährung (offene Käufe in
+            // US-Dollar auf einem Euro-Konto); welche das ist und ob sie gemischt sind, sagt der Kern.
+            if let summe = OffeneBewertung.summe(bewertungen, kontowaehrung: modell.waehrung),
+               bewertungen.count == positionen.count {
+                Text("Summe \(Format.geld(summe.betrag, summe.waehrung))")
                     .font(Schrift.tabelle)
-                    .foregroundStyle(thema.vorzeichen(summe))
+                    .foregroundStyle(thema.vorzeichen(summe.betrag))
             } else if !bewertungen.isEmpty {
                 Text("Summe unvollständig: nicht jede Position hat einen Kurs in derselben Währung.")
                     .font(Schrift.beschriftung)

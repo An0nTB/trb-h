@@ -268,3 +268,54 @@ private func sicherung(notiz: String = "erste Notiz", exit2: String = "21", mitT
         try journal.loescheManuellenTrade(konto: konto, ticket: p.ticket)
     }
 }
+
+// MARK: Fünfte ChatGPT-Prüfung 24.12.2026, F11
+
+/// Die Vorschau beim Eintragen fragt, in welchem Konto ein Trade unter „Neues Konto“ landet. Die Suche ist die von
+/// `legeKontoAn`: Leerraum am Rand zählt nicht, Schreibweise und Broker zählen. Die Suche legt nichts an.
+@Test func r5F11VorhandenesKontoSuchtWieDasAnlegen() throws {
+    let journal = try Journal.imSpeicher()
+    let vorher = try journal.vorhandenesKonto(broker: "Von Hand", kontonummer: "TEST-Depot", waehrung: "EUR")
+    #expect(vorher == nil)
+    #expect(try journal.konten().isEmpty)
+
+    let konto = try journal.legeKontoAn(broker: "Von Hand", kontonummer: "TEST-Depot", waehrung: "EUR")
+    let gefunden = try journal.vorhandenesKonto(broker: " Von Hand ", kontonummer: " TEST-Depot\n", waehrung: " eur ")
+    #expect(gefunden?.id == konto.id)
+    let andereSchreibweise = try journal.vorhandenesKonto(broker: "Von Hand", kontonummer: "test-depot",
+                                                          waehrung: "EUR")
+    #expect(andereSchreibweise == nil)
+    let andererBroker = try journal.vorhandenesKonto(broker: "Beispiel Broker Ltd.", kontonummer: "TEST-Depot",
+                                                     waehrung: "EUR")
+    #expect(andererBroker == nil)
+    // Mit anderer Währung bricht das Anlegen ab: Der Trade landet in keinem Konto, also gibt es keines zurück.
+    let andereWaehrung = try journal.vorhandenesKonto(broker: "Von Hand", kontonummer: "TEST-Depot", waehrung: "USD")
+    #expect(andereWaehrung == nil)
+    #expect(throws: SpeicherFehler.andereKontowaehrung(gespeichert: "EUR", angegeben: "USD")) {
+        try journal.legeKontoAn(broker: "Von Hand", kontonummer: "TEST-Depot", waehrung: "USD")
+    }
+    #expect(try journal.konten().count == 1)
+
+    // Kontrolle: Das Anlegen entscheidet genauso. Derselbe Name gibt das vorhandene Konto zurück, die andere
+    // Schreibweise ein neues.
+    let nochmal = try journal.legeKontoAn(broker: "Von Hand", kontonummer: " TEST-Depot ", waehrung: "EUR")
+    #expect(nochmal.id == konto.id)
+    let neues = try journal.legeKontoAn(broker: "Von Hand", kontonummer: "test-depot", waehrung: "EUR")
+    #expect(neues.id != konto.id)
+    #expect(try journal.konten().count == 2)
+}
+
+/// Standard-Risiko des Kontos 50, kein Setup. Für das vorhandene Konto gilt die Vorgabe, für ein Konto, das es
+/// noch nicht gibt, keine. Mit dem Namen des vorhandenen Kontos unter „Neues Konto“ ist es das vorhandene.
+@Test func r5F11StandardRisikoDesKontosDasDerNameTrifft() throws {
+    let journal = try Journal.imSpeicher()
+    let konto = try journal.legeKontoAn(broker: "Von Hand", kontonummer: "TEST-Depot", waehrung: "EUR")
+    try journal.setzeStandardRisiko(50, konto: konto)
+
+    let ziel = try journal.vorhandenesKonto(broker: "Von Hand", kontonummer: "TEST-Depot", waehrung: "EUR")
+    let mitKonto = try journal.standardRisiko(setup: "", konto: ziel)
+    #expect(mitKonto == WirksamesRisiko(betrag: 50, herkunft: .konto))
+    let unbekannt = try journal.vorhandenesKonto(broker: "Von Hand", kontonummer: "TEST-Neu", waehrung: "EUR")
+    let ohneKonto = try journal.standardRisiko(setup: "", konto: unbekannt)
+    #expect(ohneKonto == nil)
+}

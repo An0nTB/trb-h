@@ -113,12 +113,33 @@ extension AppModell {
     /// (`Journal.standardRisiko(setup:konto:)`): Von zwei Altkarten gleicher Schreibweise gilt die erste. Vorher
     /// suchte die Vorschau den Namen genau und zeigte ein anderes R als das Journal danach (dritte ChatGPT-Prüfung
     /// 23.12.2026, AÜ1).
-    func standardRisiko(setup: String, kontowahl: TradeEntwurf.Kontowahl) -> (betrag: Decimal, herkunft: Risikoherkunft)? {
+    ///
+    /// Auch das Konto löst der Speicher auf (`zielkonto`). Vorher galt „Neues Konto“ in der Vorschau immer als
+    /// Konto ohne Vorgabe: Trug es den Namen eines vorhandenen Kontos mit Standard-Risiko 50, zeigte die Vorschau
+    /// kein R, und derselbe Trade stand nach dem Speichern mit 2 R im Journal (fünfte ChatGPT-Prüfung 24.12.2026,
+    /// F11).
+    /// - Parameter neuerKontoname: der Name aus dem Feld „Name des Kontos“; zählt nur bei der Wahl „Neues Konto“.
+    func standardRisiko(setup: String, kontowahl: TradeEntwurf.Kontowahl, neuerKontoname: String = "",
+                        neueWaehrung: String = "") -> (betrag: Decimal, herkunft: Risikoherkunft)? {
         guard let journal else { return nil }
-        var konto: Konto?
-        if case .bestehend(let id) = kontowahl { konto = konten.first { $0.id == id } }
+        let konto = zielkonto(kontowahl, neuerKontoname: neuerKontoname, neueWaehrung: neueWaehrung)
         guard let risiko = try? journal.standardRisiko(setup: setup, konto: konto) else { return nil }
         return (risiko.betrag, risiko.herkunft)
+    }
+
+    /// Das vorhandene Konto, in dem ein Trade aus dem Formular landet; `nil`, wenn das Speichern ein neues anlegt
+    /// oder abbricht. Bei „Neues Konto“ sucht der Speicher wie beim Speichern selbst (`Journal.legeKontoAn`): Gibt
+    /// es das Konto für Handeinträge mit diesem Namen und dieser Währung schon, ist es dieses. Mit anderer Währung
+    /// bricht das Speichern ab; die Vorschau nennt dann nicht das Standard-Risiko eines Kontos in fremder Währung.
+    func zielkonto(_ kontowahl: TradeEntwurf.Kontowahl, neuerKontoname: String, neueWaehrung: String) -> Konto? {
+        switch kontowahl {
+        case .bestehend(let id):
+            return konten.first { $0.id == id }
+        case .neu:
+            guard let journal else { return nil }
+            return try? journal.vorhandenesKonto(broker: Self.handBroker, kontonummer: neuerKontoname,
+                                                 waehrung: neueWaehrung)
+        }
     }
 
     /// Symbole bisheriger Trades des gewählten Kontos, für die Vorschläge im Feld „Asset“.
