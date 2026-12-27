@@ -97,6 +97,23 @@ private func zuordnung(_ schluessel: String) -> Kurszuordnung? {
     #expect(fd.sperre(positionswaehrung: "USD") == .andereWaehrung(kurs: "FDUSD", position: "USD"))
 }
 
+/// „BTCAEUR“ lautet auf den Stablecoin AEUR, nicht auf Euro: Hinter einem Basiswert, den die Listen führen, ist das
+/// eindeutig. Hinter einem unbekannten bleibt es beim Euro, weil „IOTAEUR“ IOTA gegen Euro ist. Vorher galt der
+/// AEUR-Kurs als Euro-Kurs und bewertete eine Position in Euro (Durchsicht zu Paket 6).
+@Test func r6G7BinanceEuroStablecoinIstNichtEuro() {
+    func w(_ symbol: String) -> String? { Kurszuordner.kurswaehrung(quelle: "binance", quellSymbol: symbol) }
+    #expect(w("BTCAEUR") == "AEUR")
+    #expect(w("ETHAEUR") == "AEUR")
+    #expect(w("BNBAEUR") == "AEUR")
+    #expect(w("ADAAEUR") == "AEUR")
+    #expect(w("ADAEUR") == "EUR")
+    #expect(w("IOTAEUR") == "EUR")
+    #expect(w("BTCEUR") == "EUR")
+    let aeur = Kurszuordnung(journalSymbol: "BTC", quelle: "binance", quellSymbol: "BTCAEUR")
+    #expect(aeur.sperre(positionswaehrung: "EUR") == .andereWaehrung(kurs: "AEUR", position: "EUR"))
+    #expect(aeur.sperre(positionswaehrung: "AEUR") == nil)
+}
+
 /// Der Euro-Kurs darf eine Position in USDT nicht bewerten, und umgekehrt. Vorher fehlte der Vergleich.
 @Test func r6G7KursInAndererWaehrungIstGesperrt() {
     let euro = Kurszuordnung(journalSymbol: "BTC", quelle: "kraken", quellSymbol: "BTC/EUR")

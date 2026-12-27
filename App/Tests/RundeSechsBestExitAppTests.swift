@@ -86,7 +86,8 @@ import TradingStore
         #expect(best.risiko == 10)
         #expect(best.tatsaechlichR == T.d("3.512"))
 
-        // Ohne Kurs am Schlusstag fehlt der Trade weiter; die Erweiterung zählt ihn dann als „ohne R“.
+        // Ohne Kurs am Schlusstag fehlt der Trade weiter. In der Erweiterung steht er dann bei den Trades ohne Kurs
+        // und im Abschnitt Best-Exit gar nicht; nur in einer Antwort in fremder Währung zählt er als „ohne R“.
         let ohneKurs = ExportOrdner.bestExits(trades, kontowaehrung: "EUR", kurse: nil, speicher: speicher)
         #expect(ohneKurs.isEmpty)
     }
