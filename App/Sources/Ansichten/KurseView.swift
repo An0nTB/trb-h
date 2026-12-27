@@ -25,7 +25,8 @@ struct KurseKarte: View {
                 }
             }
             .sheet(isPresented: $zuordnungenZeigen) {
-                ZuordnungenBlatt(symbole: Array(Set(positionen.map(\.symbol))).sorted())
+                // Je Schlüssel der Kurse, nicht je Symbol: „BTC“ in USDT ordnet sich unter „BTC/USDT“ zu.
+                ZuordnungenBlatt(symbole: Array(Set(positionen.map(\.kursschluessel))).sorted())
             }
             .sheet(item: $bearbeitung) { entwurf in TradeEintragenBlatt(bearbeite: entwurf) }
         }
@@ -38,10 +39,12 @@ struct KurseKarte: View {
     }
 
     @ViewBuilder private func zeile(_ p: OffenePosition, jetzt: Date) -> some View {
-        let kurse = modell.kurse
-        let wahl = kurse.zuordnung(fuer: p.symbol)
-        let eintrag = kurse.stand.kurse[p.symbol]
-        let bewertung = eintrag?.kurs.bewertungskurs(kaufposition: p.seite == .buy).map { p.bewertung(kurs: $0) }
+        // Zuordnung, Kurs und Ergebnis kommen aus einer Stelle (`Kursdienst.bewertung`): Bewertet wird nur mit
+        // einem Kurs in der Währung der Position (Doc 02 Nr. 109).
+        let lage = modell.kurse.bewertung(p)
+        let wahl = lage.wahl
+        let eintrag = lage.eintrag
+        let bewertung = lage.ergebnis
         let waehrung = p.waehrung ?? modell.waehrung
         HStack(alignment: .firstTextBaseline, spacing: Abstand.raster * 2) {
             VStack(alignment: .leading, spacing: Abstand.raster) {
@@ -64,7 +67,7 @@ struct KurseKarte: View {
                             .font(Schrift.beschriftung)
                     }
                 }
-                Text(verbatim: untertitel(p, eintrag: eintrag, wahl: wahl, jetzt: jetzt))
+                Text(verbatim: untertitel(p, lage: lage, jetzt: jetzt))
                     .font(Schrift.beschriftung)
                     .foregroundStyle(veraltet(eintrag, jetzt: jetzt) ? thema.verlust : thema.textSchwach)
             }
@@ -91,27 +94,31 @@ struct KurseKarte: View {
         }
     }
 
-    private func untertitel(_ p: OffenePosition, eintrag: Kursstand.Eintrag?, wahl: Zuordnungswahl, jetzt: Date) -> String {
+    private func untertitel(_ p: OffenePosition, lage: Kursbewertung, jetzt: Date) -> String {
+        let eintrag = lage.eintrag
+        let wahl = lage.wahl
         var teile = [String(localized: "Einstieg \(Format.kurs(p.einstieg))")]
         if let eintrag, let preis = eintrag.kurs.bewertungskurs(kaufposition: p.seite == .buy) {
             let alter = Int(eintrag.kurs.alter(jetzt: jetzt).rounded())
             let wann = alter < 60 ? String(localized: "vor \(alter) s") : String(localized: "vor \(alter / 60) Min.")
             teile.append(String(localized: "Kurs \(Format.kurs(preis)) (\(wann), \(modell.kurse.quellenname(eintrag.kurs.quelle)))"))
             if let hinweis = eintrag.naeherung { teile.append(hinweis.uebersetzt) }
-        } else if let grund = modell.kurse.stand.ohneQuelle[p.symbol] ?? wahl.grund {
+        } else if let grund = modell.kurse.stand.ohneQuelle[p.kursschluessel] ?? wahl.grund {
             teile.append(grund.uebersetzt)
-        } else if let auszugskurs = p.auszugskurs {
+        } else if lage.sperre == nil, let auszugskurs = p.auszugskurs {
             teile.append(String(localized: "Kurs laut Auszug \(Format.kurs(auszugskurs))"))
             if let zuordnung = wahl.zuordnung {
                 teile.append(modell.kurse.aktiv
                     ? String(localized: "wartet auf \(modell.kurse.quellenname(zuordnung.quelle))")
                     : String(localized: "Kurse aus"))
             }
-        } else if let zuordnung = wahl.zuordnung {
+        } else if lage.sperre == nil, let zuordnung = wahl.zuordnung {
+            // Mit Sperre steht unten ihr Grund; „wartet auf …“ wäre falsch, dieser Kurs würde nicht bewerten.
             teile.append(modell.kurse.aktiv
                 ? String(localized: "wartet auf \(modell.kurse.quellenname(zuordnung.quelle))")
                 : String(localized: "Kurse aus"))
         }
+        if let sperre = lage.sperre { teile.append(Kurssperrtext.text(sperre)) }
         return teile.joined(separator: " · ")
     }
 
@@ -121,9 +128,7 @@ struct KurseKarte: View {
 
     @ViewBuilder private func fusszeile(_ positionen: [OffenePosition], jetzt: Date) -> some View {
         let kurse = modell.kurse
-        let bewertungen = positionen.compactMap { p in
-            kurse.stand.kurse[p.symbol]?.kurs.bewertungskurs(kaufposition: p.seite == .buy).map { p.bewertung(kurs: $0) }
-        }
+        let bewertungen = positionen.compactMap { kurse.bewertung($0).ergebnis }
         HStack(spacing: Abstand.raster * 2) {
             // Die Summe lautet auf die Währung ihrer Zeilen, nicht immer auf die Kontowährung (offene Käufe in
             // US-Dollar auf einem Euro-Konto); welche das ist und ob sie gemischt sind, sagt der Kern.

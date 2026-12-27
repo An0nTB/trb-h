@@ -71,10 +71,16 @@ public enum OffeneBewertung {
     }
 
     /// Wert einer Kurseinheit in Kontowährung aus dem Auszug selbst: Kursergebnis ÷ Kursbewegung seit dem Einstieg.
-    /// `nil`, solange der Kurs auf dem Einstieg steht.
+    /// `nil`, solange der Kurs auf dem Einstieg steht, und wenn sich kein positiver Wert ergibt: Ein Auszug, der
+    /// sich widerspricht (Kauf, Kurs über dem Einstieg, Ergebnis negativ), gäbe einen negativen Wert je Punkt, und
+    /// jeder neue Kurs würde in die falsche Richtung bewertet; ein Ergebnis von 0 bei bewegtem Kurs gäbe zu jedem
+    /// Kurs 0. Beides sagt nichts über den Wert einer Kurseinheit (sechste ChatGPT-Prüfung 27.12.2026, Vermutung
+    /// zu B2).
     static func wertJePunkt(_ p: OpenPosition) -> Decimal? {
         let bisher = bewegung(p.side, von: p.openPrice, nach: p.currentPrice)
-        return bisher == 0 ? nil : p.profit / bisher
+        guard bisher != 0 else { return nil }
+        let wert = p.profit / bisher
+        return wert > 0 ? wert : nil
     }
 
     /// Kursbewegung in Gewinnrichtung: Kauf gewinnt bei steigendem, Verkauf bei fallendem Kurs.
