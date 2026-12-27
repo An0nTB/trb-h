@@ -24,7 +24,8 @@ public struct ClosedPosition: Sendable, Equatable {
     public var produktart: Produktart
     /// `false`, wenn die Quelle keine Ausstiegszeit kennt (Browser-Journal, von Hand ohne Ausstieg):
     /// `closeTime` ist dann gleich `openTime`, Haltedauer und Ausstiegsstunde sind unbekannt.
-    /// Der zugehörige `Trade` hat dann `nurDatum`, damit die Zeitauswertungen ihn auslassen.
+    /// Der zugehörige `Trade` hat dann `nurDatum`: Die Auswertungen nach Haltedauer lassen ihn aus, die nach der
+    /// Stunde des Einstiegs nicht (`Trade.einstiegOhneUhrzeit`).
     public var ausstiegszeitBekannt: Bool
 
     public init(ticket: String, rohzeile: [String], side: Side, lots: Decimal, symbol: String, openTime: Date, openPrice: Decimal, stopLoss: Decimal? = nil, takeProfit: Decimal? = nil, closeTime: Date, closePrice: Decimal, commission: Decimal, swap: Decimal, profit: Decimal, produktart: Produktart = .unbekannt, ausstiegszeitBekannt: Bool = true) {

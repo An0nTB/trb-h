@@ -36,7 +36,8 @@ extension Aufteilung {
 
     /// Schlüssel einer Gruppe im Klartext (Schlüsselformat siehe `Gruppe.schluessel`).
     func berichtSchluessel(_ schluessel: String) -> String {
-        if schluessel == Gruppe.ohneUhrzeit { return String(localized: "ohne Uhrzeit") }
+        // Den Platzhalter gibt es nur bei Stunde, Trade-Nummer und Haltedauer; ein Symbol dieses Namens bleibt eines.
+        if hatZeitplatzhalter, schluessel == Gruppe.ohneUhrzeit { return String(localized: "ohne Uhrzeit") }
         switch self {
         case .symbol:
             return schluessel

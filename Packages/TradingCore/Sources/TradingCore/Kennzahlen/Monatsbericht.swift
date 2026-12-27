@@ -58,7 +58,8 @@ public struct Monatsbericht: Sendable {
     /// Anzahl der Verstöße einer Art im Monat.
     public func anzahl(_ art: Regelverstoss.Art) -> Int { bericht.anzahl(art) }
 
-    /// Trades ohne Uhrzeit (Trade Republic, Scalable); das PDF nennt sie, weil Stunden und Haltedauer
-    /// für sie fehlen.
+    /// Trades ohne Uhrzeit an Kauf oder Schluss; das PDF nennt sie, weil die Haltedauer für sie fehlt.
     public var tradesOhneUhrzeit: Int { bericht.tradesOhneUhrzeit }
+    /// Davon die ohne Uhrzeit des Einstiegs: Ihnen fehlen auch Stunde und Reihenfolge am Tag.
+    public var tradesOhneEinstiegszeit: Int { bericht.tradesOhneEinstiegszeit }
 }

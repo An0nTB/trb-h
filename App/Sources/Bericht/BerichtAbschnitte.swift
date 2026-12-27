@@ -313,8 +313,12 @@ struct BerichtDatenhinweise: View {
             if let fremd = fremdwaehrungText {
                 BerichtHinweis(fremd)
             }
-            if bericht.tradesOhneUhrzeit > 0 {
+            // Die Stunde braucht nur den Einstieg, die Haltedauer beide Seiten: Ein Hand-Trade ohne Ausstiegszeit hat
+            // eine Stunde und einen Platz am Tag (`Zeitraumbericht.tradesOhneEinstiegszeit`).
+            if bericht.tradesOhneUhrzeit > 0, bericht.tradesOhneEinstiegszeit == bericht.tradesOhneUhrzeit {
                 BerichtHinweis(String(localized: "\(bericht.tradesOhneUhrzeit) Trades ohne Uhrzeit: Trade Republic und Scalable Capital liefern im Export nur das Datum. Für diese Trades fehlen Stunde, Haltedauer und die Reihenfolge am Tag; in Netto, Trefferquote und Steuer zählen sie mit."))
+            } else if bericht.tradesOhneUhrzeit > 0 {
+                BerichtHinweis(String(localized: "\(bericht.tradesOhneUhrzeit) Trades ohne Uhrzeit an Kauf oder Verkauf: Trade Republic und Scalable Capital liefern im Export nur das Datum, und ein von Hand eingetragener Trade kann ohne Ausstiegszeit sein. Für diese Trades fehlt die Haltedauer; bei \(bericht.tradesOhneEinstiegszeit) davon fehlen auch Stunde und Reihenfolge am Tag. In Netto, Trefferquote und Steuer zählen sie mit."))
             }
             if bericht.auswertung.geloeschteOrders > 0 {
                 BerichtHinweis(String(localized: "Gelöschte Pending Orders: \(bericht.auswertung.geloeschteOrders), Stornoquote \(Format.prozent(bericht.auswertung.stornoquote))."))

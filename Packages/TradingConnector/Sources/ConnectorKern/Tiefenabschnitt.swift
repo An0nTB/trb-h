@@ -29,9 +29,15 @@ extension Ausgabe {
         let k = a.kennzahlen
         t.append(k.genugDaten ? "- \(k.anzahl) Trades: ab 30 belastbar, Gruppen darunter nur beschreiben."
                               : "- Nur \(k.anzahl) Trades (unter 30): nur beschreiben, nicht folgern.")
+        // Die Stunde braucht nur den Einstieg, die Haltedauer beide Seiten (`Trade.einstiegOhneUhrzeit`).
         let ohneUhrzeit = trades.filter(\.nurDatum).count
-        if ohneUhrzeit > 0 {
+        let ohneStunde = trades.filter { $0.einstiegOhneUhrzeit(im: anfrage.kalender) }.count
+        if ohneUhrzeit > 0, ohneStunde == ohneUhrzeit {
             t.append("- \(ohneUhrzeit) Trades nur mit Datum: fehlen bei Wochentag × Stunde, Stunde und Haltedauer.")
+        } else if ohneUhrzeit > 0 {
+            t.append("- \(ohneUhrzeit) Trades ohne Uhrzeit an Kauf oder Schluss: fehlen bei der Haltedauer"
+                + (ohneStunde > 0 ? "; \(ohneStunde) davon ohne Uhrzeit des Einstiegs fehlen auch bei Wochentag × "
+                    + "Stunde und Stunde." : ". Die Uhrzeit des Einstiegs ist bei allen bekannt."))
         }
         t.append("- Die App zeigt dieselben Rechnungen auf der Seite „Auswertung“; Trades einer Gruppe über hole_trades "
             + "mit ticket.")
@@ -134,7 +140,10 @@ extension Ausgabe {
         case .wochentag: gruppenname(g.schluessel, .wochentag)
         case .stunde: gruppenname(g.schluessel, .stunde)
         case .haltedauer: gruppenname(g.schluessel, .haltedauer)
-        case .symbol, .setup, .monat: g.schluessel
+        case .symbol, .monat: g.schluessel
+        // Die Trades ohne Setup heißen wie in jeder Gruppierung der Erweiterung: „ohne Angabe“.
+        case .setup:
+            Journalgruppe.gruppenname(g.schluessel == Tiefenanalyse.Gruppenbefund.ohneSetup ? nil : g.schluessel)
         }
     }
 

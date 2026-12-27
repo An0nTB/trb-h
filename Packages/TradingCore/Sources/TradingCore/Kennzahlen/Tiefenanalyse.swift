@@ -5,7 +5,8 @@ import Foundation
 ///
 /// Gemeinsame Regeln:
 /// - Beträge in Kontowährung: Trades vorher durch `Waehrungsangleich` geben.
-/// - Trades ohne Uhrzeit (`Trade.nurDatum`) fehlen bei Stunde, Haltedauer und Zeitstrahl; sie werden dort gezählt.
+/// - Trades ohne Uhrzeit fehlen bei Stunde, Haltedauer und Zeitstrahl; sie werden dort gezählt. Bei der Stunde
+///   entscheidet der Kauf zur Eröffnung (`Trade.einstiegOhneUhrzeit`), sonst der ganze Trade (`Trade.nurDatum`).
 /// - Tag eines Trades ist sein Schlusstag (`Trade.schlusstag`) in der Zeitzone des Nutzers: Das Tagesergebnis
 ///   ist realisiert, wenn der Trade geschlossen ist.
 /// - `tradeIDs` stehen nach Schlusszeit, bei gleicher Zeit nach ID; die App zeigt damit per Klick die Trades.
@@ -67,7 +68,7 @@ extension Tiefenanalyse {
     /// - Parameter mindestanzahl: ab dieser Zahl Trades ist eine Zelle `belastbar` (Vorschlag 5).
     public static func heatmap(_ trades: [Trade], zeitzone: TimeZone, mindestanzahl: Int = 5) -> Heatmap {
         let k = kalender(zeitzone)
-        let mitUhrzeit = nachSchluss(trades).filter { !$0.nurDatum }
+        let mitUhrzeit = nachSchluss(trades).filter { !$0.einstiegOhneUhrzeit(im: k) }
         var gruppen: [Int: [Trade]] = [:]
         for t in mitUhrzeit {
             let schluessel = isoWochentag(t.openTime, kalender: k) * 100 + k.component(.hour, from: t.openTime)

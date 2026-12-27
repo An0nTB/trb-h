@@ -100,14 +100,15 @@ extension Ausgabe {
         return t.joined(separator: "\n")
     }
 
-    /// „ja“, „nein“ oder „unklar“ wie `Tagesauswertung` im Rechenkern: Trades ohne Uhrzeit (`nurDatum`) zählen
-    /// nicht als erster Trade; hat der Tag nur solche, ist sicher nur ein Plan von vor Tagesbeginn.
+    /// „ja“, „nein“ oder „unklar“ wie `Planwirkung` im Rechenkern: Trades, deren Kauf zur Eröffnung nur ein
+    /// Datum trägt (`Trade.einstiegOhneUhrzeit`), zählen nicht als erster Trade; hat der Tag nur solche, ist sicher
+    /// nur ein Plan von vor Tagesbeginn. Ein Hand-Trade ohne Ausstiegszeit kennt seine Einstiegszeit und zählt.
     static func planVorErstemTrade(_ notiz: Tagesnotiz, _ trades: [Trade], tag: Journaltag, _ zone: TimeZone) -> String {
-        if let erster = trades.filter({ !$0.nurDatum }).map(\.openTime).min() {
-            return notiz.hatPlan(vor: erster) ? "ja" : "nein"
-        }
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = zone
+        if let erster = trades.filter({ !$0.einstiegOhneUhrzeit(im: kalender) }).map(\.openTime).min() {
+            return notiz.hatPlan(vor: erster) ? "ja" : "nein"
+        }
         let beginn = tag.beginn(in: zone)
         let ende = kalender.date(byAdding: .day, value: 1, to: beginn) ?? beginn
         if notiz.hatPlan(vor: beginn) { return "ja" }

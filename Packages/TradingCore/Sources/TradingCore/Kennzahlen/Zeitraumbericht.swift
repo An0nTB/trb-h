@@ -36,6 +36,10 @@ public struct Zeitraumbericht: Sendable {
     public var ohneKurs: Int
     /// Fremde Währungen der Trades in der Spanne, sortiert.
     public var fremdwaehrungen: [String]
+    /// Trades der Spanne, deren Kauf zur Eröffnung nur ein Datum trägt (`Trade.einstiegOhneUhrzeit`): Ihnen fehlen
+    /// auch Stunde und Reihenfolge am Tag. Höchstens `tradesOhneUhrzeit`; der Rest dort hat eine Uhrzeit am
+    /// Einstieg und keine am Schluss (Hand-Trade ohne Ausstiegszeit, Verkauf nur mit Datum).
+    public var tradesOhneEinstiegszeit: Int
 
     /// Netto und Anzahl der an einem Tag geschlossenen Trades, in Kontowährung.
     public struct Tagesergebnis: Sendable, Equatable {
@@ -90,6 +94,7 @@ public struct Zeitraumbericht: Sendable {
         let imZeitraum = auswertung.trades
         // Nach Buchungstag wie die Trades der Auswertung (ChatGPT-Gegenprüfung 22.12.2026, Befund 20).
         let kalender = Journaltag.gregorianisch(zeitzone)
+        tradesOhneEinstiegszeit = imZeitraum.filter { $0.einstiegOhneUhrzeit(im: kalender) }.count
         let ohneKursImZeitraum = angleich.ohneKurs.filter { zeitraum.enthaelt($0, kalender: kalender) }
         tage = Self.tage(imZeitraum, zeitzone: zeitzone)
         // Regeln über alle Trades, auch die ohne Kurs (G1): Anzahl zählt, Betrag nicht. Mit `regelkonto` über das
@@ -139,8 +144,9 @@ public struct Zeitraumbericht: Sendable {
         Set(regelverstoesse.filter { $0.art == art }.map(\.trade)).count
     }
 
-    /// Trades ohne Uhrzeit (Trade Republic, Scalable); ein Bericht nennt sie, weil Stunden und Haltedauer
-    /// für sie fehlen.
+    /// Trades ohne Uhrzeit an Kauf oder Schluss (Trade Republic, Scalable, von Hand ohne Ausstiegszeit); ein
+    /// Bericht nennt sie, weil die Haltedauer für sie fehlt. Wie vielen davon auch die Stunde fehlt, sagt
+    /// `tradesOhneEinstiegszeit`.
     public var tradesOhneUhrzeit: Int { auswertung.trades.filter(\.nurDatum).count }
 
     private static func tage(_ trades: [Trade], zeitzone: TimeZone) -> [Tagesergebnis] {

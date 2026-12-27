@@ -82,6 +82,17 @@ extension Fehlermuster {
         /// Verbilligen: Einstieg in gleicher Richtung zu schlechterem Kurs, während die erste Position offen ist.
         /// Beide Kurse stehen in derselben Währung. Ist eine nicht bekannt (Trade ohne Angabe, Kontowährung nicht
         /// übergeben), gilt sie nur neben einem Trade, dem sie ebenso fehlt: im Zweifel kein Treffer.
+        /// Verglichen wird der Kurs der Käufe am Beginn des Trades (`Regelposition.Teil.einstiegskurs`) mit dem
+        /// Einstand dessen, was von der ersten Position bis dahin gekauft war (`Teil.einstand(vor:)`). Vorher
+        /// standen auf beiden Seiten die Mischkurse aller Käufe hinter dem Verkauf: Eine spätere Sparplan-Ausführung
+        /// zu 80 machte aus dem eigenen Kauf zu 110 einen Einstieg zu 95, unter den 100 der ersten Position, und ein
+        /// späterer teurer Kauf verdeckte umgekehrt einen echten Nachkauf unter Einstand (fünfte ChatGPT-Prüfung
+        /// 24.12.2026, F3). Ebenso bei der ersten Position: Ein Kauf nach dem Nachkauf verschob ihren Einstand, bei
+        /// zwei Beständen eines Namens und westlich von UTC, wo ein Kauf nur mit Datum im Kalender des Nutzers
+        /// hinter einem Kauf mit Uhrzeit steht, den FIFO erst danach verkauft.
+        /// Beurteilt wird die Eröffnung eines Trades. Ein späterer Kauf, der mit ihr zusammen verkauft wird, wird
+        /// nicht gemeldet (bekannte Grenze). Ohne Einstand je Kauf (Ticket, Hand-Trade, Datei einer App vor 0.36.0)
+        /// steht auf der jeweiligen Seite der Einstiegskurs des Trades.
         func verbilligt() -> [Trade] {
             let erste = Dictionary(grouping: sicht.values.filter { $0.trade.ausRest != true }) { $0.trade.symbol }
             return eigene.filter { trade in
@@ -90,8 +101,8 @@ extension Fehlermuster {
                     guard e.trade.id != trade.id, e.trade.side == trade.side, e.kurswaehrung == t.kurswaehrung,
                           e.eroeffnung < t.eroeffnung,
                           e.teil.offen(bei: t.eroeffnung, eigene: e.position == t.position) else { return false }
-                    let erster = e.trade.openPrice
-                    let nachkauf = t.trade.openPrice
+                    let erster = e.teil.einstand(vor: t.eroeffnung) ?? e.trade.openPrice
+                    let nachkauf = t.teil.einstiegskurs ?? t.trade.openPrice
                     return trade.side == .buy ? nachkauf < erster : nachkauf > erster
                 }
             }

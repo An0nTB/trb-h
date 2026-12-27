@@ -204,7 +204,8 @@ extension Ausgabe {
     }
 
     static func gruppenname(_ schluessel: String, _ d: Aufteilung) -> String {
-        if schluessel == Gruppe.ohneUhrzeit { return "ohne Uhrzeit (nur Datum)" }
+        // Den Platzhalter gibt es nur bei Stunde, Trade-Nummer und Haltedauer; ein Symbol dieses Namens bleibt eines.
+        if d.hatZeitplatzhalter, schluessel == Gruppe.ohneUhrzeit { return "ohne Uhrzeit (nur Datum)" }
         let namen: [String: String] = switch d {
         case .richtung: ["buy": "Kauf", "sell": "Verkauf"]
         case .wochentag: ["1": "Mo", "2": "Di", "3": "Mi", "4": "Do", "5": "Fr", "6": "Sa", "7": "So"]

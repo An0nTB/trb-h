@@ -363,11 +363,21 @@ private func tiefeBefund(_ muster: Fehlermuster, _ ids: [String]) -> Befund {
     #expect(alle.staerkste[0].trefferquote == 1)
     #expect(alle.staerkste[0].durchschnittR == 1)  // nur D hat ein Risiko
     #expect(alle.staerkste[1].r.durchschnittVerlustR == -1)
-    // Negativ: −15 Stunde 10 und US100, dann −5 Montag vor Haltedauer unter 1 Stunde.
-    #expect(alle.schwaechste.map(\.dimension) == [.stunde, .symbol, .wochentag])
-    #expect(alle.schwaechste.map(\.schluessel) == ["10", "US100", "1"])
-    #expect(alle.schwaechste[2].trefferquote == Decimal(1) / Decimal(3))
-    #expect(alle.schwaechste[2].durchschnittR == tiefeDez("0.5"))
+    // Negativ: −15 Stunde 10 und US100, dann −8 die Trades ohne Setup (C und E). Sie sind eine Gruppe, sobald ein
+    // Setup eingetragen ist; vorher fehlten sie, und an dritter Stelle stand der Montag (fünfte ChatGPT-Prüfung
+    // 24.12.2026, FÜ2).
+    #expect(alle.schwaechste.map(\.dimension) == [.stunde, .symbol, .setup])
+    #expect(alle.schwaechste.map(\.schluessel) == ["10", "US100", Tiefenanalyse.Gruppenbefund.ohneSetup])
+    #expect(alle.schwaechste[2].netto == -8)
+    #expect(alle.schwaechste[2].tradeIDs.sorted() == ["C", "E"])
+    #expect(alle.schwaechste[2].trefferquote == tiefeDez("0.5"))
+    // Danach −5 Montag vor Haltedauer unter 1 Stunde.
+    let vier = Tiefenanalyse.staerkenUndSchwaechen(tiefeBasis, zeitzone: tiefeZone, setups: setups, mindestanzahl: 1,
+                                                   anzahl: 4)
+    #expect(vier.schwaechste.map(\.dimension) == [.stunde, .symbol, .setup, .wochentag])
+    #expect(vier.schwaechste[3].schluessel == "1")
+    #expect(vier.schwaechste[3].trefferquote == Decimal(1) / Decimal(3))
+    #expect(vier.schwaechste[3].durchschnittR == tiefeDez("0.5"))
 
     // Ab 3 Trades: Montag, Haltedauer unter 1 Stunde (E ohne Uhrzeit zählt nicht) und der Monat Oktober.
     let drei = Tiefenanalyse.staerkenUndSchwaechen(tiefeBasis, zeitzone: tiefeZone, setups: setups, mindestanzahl: 3)
