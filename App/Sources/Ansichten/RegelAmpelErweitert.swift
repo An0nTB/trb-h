@@ -127,6 +127,23 @@ extension Ampellampe {
         return String(localized: "\(ergebnis), Tief \(Format.geld(tief, waehrung)) von −\(bis)")
     }
 
+    /// Wert der Lampe „Risiko je Trade“: das größte Risiko aus dem Stop gegen die Grenze, dazu der größte Verlust,
+    /// wenn er über der Grenze liegt (auch er ist ein Verstoß). Ohne Risiko aus einem Stop steht ein solcher
+    /// Verlust allein gegen die Grenze, sonst „kein Risiko aus einem Stop“; das gilt auch für einen Tag, an dem die
+    /// Prüfung keinen Trade misst. Ein geplantes Risiko nennt die Lampe nicht, die Prüfung misst es nicht
+    /// (Tim 27.12.2026, Doc 02 Nr. 107).
+    static func risikowert(_ mass: Regelpruefung.Risikomass, grenze: Decimal, waehrung: String) -> String {
+        let bis = Format.betrag(grenze, waehrung)
+        let verlust = mass.verlust.flatMap { $0 > grenze ? Format.betrag($0, waehrung) : nil }
+        guard let stop = mass.stopRisiko else {
+            guard let verlust else { return String(localized: "kein Risiko aus einem Stop") }
+            return String(localized: "größter Verlust \(verlust) von \(bis)")
+        }
+        let groesstes = Format.betrag(stop, waehrung)
+        guard let verlust else { return String(localized: "größtes \(groesstes) von \(bis)") }
+        return String(localized: "größtes \(groesstes) von \(bis), Verlust \(verlust)")
+    }
+
     /// Offene Positionen und offenes Risiko jetzt (E6); die neue Position zählt mit, also ist die vierte bei
     /// Grenze 3 ein Verstoß.
     ///
