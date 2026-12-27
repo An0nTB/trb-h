@@ -248,7 +248,11 @@ struct TradeEntwurf: Equatable {
     var hinderungsgruende: [String] { gruende(jetzt: Date()) }
 
     func gruende(jetzt: Date) -> [String] {
-        luecken().map(Self.text) + probleme.map(Self.text) + zeitprobleme(jetzt: jetzt).map(Self.text)
+        // Je Art einzeln: `text` hat drei Fassungen, in einem Ausdruck müsste die Typprüfung alle Paarungen durchgehen.
+        let fehlend: [String] = luecken().map { Self.text($0) }
+        let unstimmig: [String] = probleme.map { Self.text($0) }
+        let zeitlich: [String] = zeitprobleme(jetzt: jetzt).map { Self.text($0) }
+        return fehlend + unstimmig + zeitlich
     }
 
     private static func ohneLeere(_ text: String) -> String? {

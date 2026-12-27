@@ -65,3 +65,24 @@ private let b = OffenerTrade(id: "B", openTime: zeit("2026-10-15T14:00:00"), ris
     let inUTC: [String] = Regelpruefung.jetztOffen([heute, morgen], zeitzone: utc, jetzt: jetzt).map(\.id)
     #expect(inUTC == ["H"])
 }
+
+/// Westlich von UTC am Abend (Durchsicht zu Paket 4): Nutzer in UTC−7, es ist 18:00 (01:00 UTC am 16.10.). A ist
+/// seit 09:00 offen, B trägt den Einstieg 22:00 desselben Abends (05:00 UTC), H ist ein Kauf nur mit Datum vom
+/// 16.10., der in UTC schon läuft. Offen sind A und H mit zusammen 50; B zählt erst ab 22:00. Vorher galt für alle
+/// die Stelle der Buchungen mit Datum (Mitternacht des Nutzers), und B zählte schon mit.
+@Test func r6G3AbendsWestlichVonUTCZaehltDieUhr() {
+    let frueh = OffenerTrade(id: "A", openTime: zeit("2026-10-15T16:00:00"), risiko: 20)
+    let abends = OffenerTrade(id: "B", openTime: zeit("2026-10-16T05:00:00"), risiko: 60)
+    let gebucht = OffenerTrade(id: "H", openTime: zeit("2026-10-16T00:00:00"), nurDatum: true, risiko: 30)
+    let alle = [frueh, abends, gebucht]
+    let jetzt = zeit("2026-10-16T01:00:00")
+    let offen: [String] = Regelpruefung.jetztOffen(alle, zeitzone: phoenix, jetzt: jetzt).map(\.id)
+    #expect(offen == ["A", "H"])
+    #expect(Regelpruefung.offenesRisiko([], offene: alle, zeitzone: phoenix, jetzt: jetzt) == 50)
+    #expect(Regelpruefung.offeneOhneRisiko([], offene: alle, zeitzone: phoenix, jetzt: jetzt) == 0)
+    // Ab 22:00 des Nutzers zählt auch B.
+    let nacht = zeit("2026-10-16T05:00:00")
+    let dann: [String] = Regelpruefung.jetztOffen(alle, zeitzone: phoenix, jetzt: nacht).map(\.id)
+    #expect(dann == ["A", "B", "H"])
+    #expect(Regelpruefung.offenesRisiko([], offene: alle, zeitzone: phoenix, jetzt: nacht) == 110)
+}

@@ -262,10 +262,16 @@ extension Regelpruefung {
     /// so denselben Zeitpunkt. Vorher zählte ein Hand-Trade mit Einstieg um 14:00 schon um 12:00 als Position und
     /// färbte mit seinem Verstoß beide Lampen rot, während die Risikosumme ihn nicht enthielt (sechste
     /// ChatGPT-Prüfung 27.12.2026, G3; Tim 27.12.2026, Doc 02 Nr. 108).
+    /// Ein Eintrag mit Uhrzeit zählt nach der Uhr, nur eine Buchung mit bloßem Datum nach `stelleJetzt`: Westlich von
+    /// UTC liegt diese Stelle abends an der nächsten Mitternacht des Nutzers, und ein Einstieg um 22:00 zählte sonst
+    /// schon um 20:00 (Durchsicht zu Paket 4).
     public static func jetztOffen(_ offene: [OffenerTrade], zeitzone: TimeZone, jetzt: Date = Date()) -> [OffenerTrade] {
         let kalender = Tiefenanalyse.kalender(zeitzone)
         let stelle = stelleJetzt(jetzt, kalender: kalender)
-        return offene.filter { Regelposition.Teil($0, kalender: kalender).beginn <= stelle }
+        return offene.filter {
+            let beginn = Regelposition.Teil($0, kalender: kalender).beginn
+            return beginn.nurDatum ? beginn <= stelle : beginn.zeit <= jetzt
+        }
     }
 
     /// Offenes Risiko der jetzt offenen Positionen in Kontowährung, gerechnet wie beim Einstieg: nur die Stücke,
@@ -282,9 +288,25 @@ extension Regelpruefung {
         let kalender = Tiefenanalyse.kalender(zeitzone)
         let nachEroeffnung = trades.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
         let stelle = stelleJetzt(jetzt, kalender: kalender)
+        let eintraege = hinterJetzt(offene, jetzt: jetzt, stelle: stelle, kalender: kalender)
         return Regelposition.summe(
-            regelpositionen(nachEroeffnung, offene: offene, ohneBetrag: ohneBetrag, kalender: kalender)
+            regelpositionen(nachEroeffnung, offene: eintraege, ohneBetrag: ohneBetrag, kalender: kalender)
                 .filter { $0.offen(bei: stelle) }.map { $0.risiko(bei: stelle) })
+    }
+
+    /// Die offenen Einträge für eine Rechnung an `stelleJetzt`: Ein Eintrag mit Uhrzeit nach `jetzt` steht hinter
+    /// dieser Stelle, auch wenn sie westlich von UTC abends bis zur nächsten Mitternacht des Nutzers reicht. Er
+    /// bleibt Teil seiner Position (größter Bestand, Anteil am Plan) und ist nur noch nicht gekauft; so zählen
+    /// Risikosumme und `jetztOffen` dieselben Einträge (Durchsicht zu Paket 4).
+    private static func hinterJetzt(_ offene: [OffenerTrade], jetzt: Date, stelle: Regelposition.Kaufstelle,
+                                    kalender: Calendar) -> [OffenerTrade] {
+        offene.map { eintrag in
+            let beginn = Regelposition.Teil(eintrag, kalender: kalender).beginn
+            guard !beginn.nurDatum, beginn.zeit > jetzt, beginn.zeit <= stelle.zeit else { return eintrag }
+            var spaeter = eintrag
+            spaeter.openTime = stelle.zeit.addingTimeInterval(1)
+            return spaeter
+        }
     }
 
     /// Wie oben über alle Trades eines Währungsangleichs; Trades ohne Kurs zählen mit ihrem geplanten Risiko.
@@ -304,7 +326,8 @@ extension Regelpruefung {
         let kalender = Tiefenanalyse.kalender(zeitzone)
         let nachEroeffnung = trades.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
         let stelle = stelleJetzt(jetzt, kalender: kalender)
-        return regelpositionen(nachEroeffnung, offene: offene, ohneBetrag: ohneBetrag, kalender: kalender)
+        let eintraege = hinterJetzt(offene, jetzt: jetzt, stelle: stelle, kalender: kalender)
+        return regelpositionen(nachEroeffnung, offene: eintraege, ohneBetrag: ohneBetrag, kalender: kalender)
             .filter { $0.ohneRisiko(bei: stelle) }.count
     }
 
