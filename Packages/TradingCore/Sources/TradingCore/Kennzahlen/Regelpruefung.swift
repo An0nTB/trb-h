@@ -132,8 +132,7 @@ public enum Regelpruefung {
         let einstiege = Einstieg.alle(trades, offene: offene, kalender: kalender)
         let jeTag = Dictionary(grouping: einstiege) { $0.tag(kalender) }
         let geschlossenJeTag = schlussJeTag(trades, kalender: kalender)
-        let ergebnis = folgeergebnis(trades, ohneBetrag: ohneBetrag)
-        let frueher = nettoVorTag(trades, kalender: kalender, ergebnis: ergebnis)
+        let folge = Folgestand(trades, ohneBetrag: ohneBetrag, kalender: kalender)
         let karten = Dictionary(playbook.map { (Setup.schluessel($0.name), $0) }, uniquingKeysWith: { erste, _ in erste })
         func karte(_ id: String) -> Setup? { setups[id].flatMap { karten[Setup.schluessel($0)] } }
         let mitBetrag = trades.filter { !ohneBetrag.contains($0.id) }
@@ -148,7 +147,7 @@ public enum Regelpruefung {
             var eroeffnungen: [String] = []
             var jeSetup: [String: [String]] = [:]
             let standTag = stand(tag)
-            let vorTag = frueher(tag)
+            let vorTag = folge.vor(tag)
             let tagesgrenze = Handelsregeln.grenze(betrag: regeln.maxTagesverlust,
                                                    prozent: regeln.maxTagesverlustProzent, stand: standTag)
             let risikogrenze = Handelsregeln.grenze(betrag: regeln.maxRisikoJeTrade,
@@ -169,9 +168,11 @@ public enum Regelpruefung {
                        tiefststand(vorher.filter { !ohneBetrag.contains($0.id) }, kalender: kalender) <= -max {
                         arten.append(.tagesverlust)
                     }
-                    if let n = regeln.stoppNachVerlusten, n > 0,
-                       verlusteInFolge(vorher, frueher: vorTag, ergebnis: ergebnis) >= n {
-                        arten.append(.stoppNachVerlusten)
+                    if let n = regeln.stoppNachVerlusten, n > 0 {
+                        let bisher = vorTag.stand(geschlossen: vorher)
+                        if verlusteInFolge(vorher, frueher: bisher.frueher, ergebnis: bisher.ergebnis) >= n {
+                            arten.append(.stoppNachVerlusten)
+                        }
                     }
                 }
                 if let t = e.trade, erster {
@@ -280,21 +281,21 @@ public enum Regelpruefung {
         let jeTag = Dictionary(grouping: alle.filter(\.zaehlt)) { $0.tag(kalender) }
         let ohneEinstiegJeTag = Dictionary(grouping: alle.filter(\.automatisch)) { $0.tag(kalender) }
         let geschlossenJeTag = schlussJeTag(trades, kalender: kalender)
-        let ergebnis = folgeergebnis(trades, ohneBetrag: ohneBetrag)
-        let frueher = nettoVorTag(trades, kalender: kalender, ergebnis: ergebnis)
+        let folge = Folgestand(trades, ohneBetrag: ohneBetrag, kalender: kalender)
         return Set(jeTag.keys).union(geschlossenJeTag.keys).union(verstoesse.map(\.tag)).sorted().map { tag in
             let nachSchluss = geschlossenJeTag[tag] ?? []
             let betroffen = Set(verstoesse.filter { $0.tag == tag }.map(\.trade))
             let eroeffnungen = Set((jeTag[tag] ?? []).map(\.schluessel)).count
             let mitBetrag = nachSchluss.filter { !ohneBetrag.contains($0.id) }
+            let amTagesende = folge.vor(tag).stand(geschlossen: nachSchluss)
             var jeSetup: [String: Set<String>] = [:]
             for e in jeTag[tag] ?? [] {
                 guard let setup = setups[e.id] else { continue }
                 jeSetup[Setup.schluessel(setup), default: []].insert(e.schluessel)
             }
             return Tagesstand(tag: tag, trades: eroeffnungen, netto: mitBetrag.map(\.netProfit).reduce(0, +),
-                              verlusteInFolge: verlusteInFolge(nachSchluss, frueher: frueher(tag),
-                                                               ergebnis: ergebnis),
+                              verlusteInFolge: verlusteInFolge(nachSchluss, frueher: amTagesende.frueher,
+                                                               ergebnis: amTagesende.ergebnis),
                               verstoesse: betroffen.count,
                               tiefststand: tiefststand(mitBetrag, kalender: kalender),
                               tradesJeSetup: jeSetup.mapValues(\.count),
@@ -333,7 +334,7 @@ public enum Regelpruefung {
 
     /// Verluste am Ende der Folge, ohne Unterbrechung durch einen Gewinner oder Breakeven.
     /// Teilverkäufe einer Position zählen zusammen, nach ihrem letzten Schluss: auch die von früheren Tagen
-    /// (`frueher`, aus `nettoVorTag`). Vorher zählte nur der Teil des Tages: +20 gestern und −10 heute aus einer
+    /// (`frueher`, aus `Folgestand`). Vorher zählte nur der Teil des Tages: +20 gestern und −10 heute aus einer
     /// Position galten als Verlust (ChatGPT-Prüfung 23.12.2026, D4).
     /// - Parameter ergebnis: Ergebnis je Trade in einer Währung je Position (`folgeergebnis`).
     static func verlusteInFolge(_ nachSchluss: [Trade], frueher: [String: Decimal] = [:],
@@ -370,8 +371,12 @@ public enum Regelpruefung {
             }
         }
         let gemischt = ohneKurs.filter { mitKurs.contains($0.key) }
-        guard !gemischt.isEmpty else { return { $0.netProfit } }
-        var unbestimmt = Set(gemischt.filter { $0.value.count != 1 || $0.value.contains("") }.keys)
+        // Mehr als eine Währung ohne Kurs unter einem Schlüssel: nicht verrechenbar, auch wenn kein Teil einen Kurs
+        // hat. Vorher kehrte die Funktion ohne gemischte Position zurück und addierte die nackten Zahlen: −110 GBP
+        // und +100 USD galten als Verlust von 10 (fünfte ChatGPT-Prüfung 24.12.2026, F6).
+        var unbestimmt = Set(ohneKurs.filter { $0.value.count > 1 }.keys)
+        guard !gemischt.isEmpty || !unbestimmt.isEmpty else { return { $0.netProfit } }
+        unbestimmt.formUnion(gemischt.filter { $0.value.contains("") }.keys)
         for t in trades where !ohneBetrag.contains(t.id) {
             guard let waehrungen = gemischt[t.positionsschluessel] else { continue }
             if t.nettoVorAngleich == nil || t.kurswaehrung.map({ waehrungen == [Referenzkurse.code($0)] }) != true {
@@ -380,21 +385,90 @@ public enum Regelpruefung {
         }
         return { t in
             let position = t.positionsschluessel
-            guard gemischt[position] != nil else { return t.netProfit }
             guard !unbestimmt.contains(position) else { return 0 }
+            guard gemischt[position] != nil else { return t.netProfit }
             return ohneBetrag.contains(t.id) ? t.netProfit : t.nettoVorAngleich ?? 0
+        }
+    }
+
+    /// „Verluste in Folge“ zu einem Zeitpunkt: das Netto je Position aus früheren Tagen und das Ergebnis je Trade,
+    /// beides in einer Währung je Position. Die Währung einer Position wird nur aus den Teilen gewählt, die bis zu
+    /// dem Zeitpunkt geschlossen sind (`folgeergebnis`): Was danach schließt, ändert das Urteil davor nicht. Vorher
+    /// fiel die Wahl einmal über alle Trades. Ein Restverkauf ohne Kurs eine Woche später stellte die Position
+    /// rückwirkend auf die Kurswährung um: Aus −2,50 EUR wurden +1 USD, und der Stopp am Einstieg davor verschwand
+    /// (fünfte ChatGPT-Prüfung 24.12.2026, F4).
+    struct Folgestand {
+        private let ohneBetrag: Set<String>
+        /// Je Position mit einem Teil ohne Wechselkurs: ihre Teile mit Schlusstag. Nur ihre Währung hängt am
+        /// Zeitpunkt.
+        private let teile: [String: [(tag: Date, trade: Trade)]]
+        /// Netto der übrigen Positionen aus früheren Tagen (`nettoVorTag`), in Kontowährung.
+        private let frueherOhneWahl: (Date) -> [String: Decimal]
+
+        init(_ trades: [Trade], ohneBetrag: Set<String>, kalender: Calendar) {
+            self.ohneBetrag = ohneBetrag
+            let mitWahl = Set(trades.filter { ohneBetrag.contains($0.id) }.map(\.positionsschluessel))
+            guard !mitWahl.isEmpty else {
+                self.teile = [:]
+                self.frueherOhneWahl = Regelpruefung.nettoVorTag(trades, kalender: kalender)
+                return
+            }
+            var jePosition: [String: [(tag: Date, trade: Trade)]] = [:]
+            var uebrige: [Trade] = []
+            for t in trades {
+                let position = t.positionsschluessel
+                if mitWahl.contains(position) {
+                    jePosition[position, default: []].append((tag: t.schlusstag(kalender), trade: t))
+                } else {
+                    uebrige.append(t)
+                }
+            }
+            self.teile = jePosition
+            self.frueherOhneWahl = Regelpruefung.nettoVorTag(uebrige, kalender: kalender)
+        }
+
+        /// Was vor `tag` geschlossen wurde: einmal je Tag, für alle Zeitpunkte dieses Tags.
+        func vor(_ tag: Date) -> VorTag { VorTag(folge: self, tag: tag, frueher: frueherOhneWahl(tag)) }
+
+        struct VorTag {
+            fileprivate let folge: Folgestand
+            fileprivate let tag: Date
+            /// Netto der Positionen ohne Wahl aus früheren Tagen.
+            fileprivate let frueher: [String: Decimal]
+
+            /// - Parameter geschlossen: Trades des Tags, die zum Zeitpunkt geschlossen sind: vor einem Einstieg die
+            ///   aus `geschlossenVor`, am Tagesende alle des Tags.
+            /// - Returns: `frueher` und `ergebnis` für `verlusteInFolge`. Dort zählen nur Positionen, die in
+            ///   `geschlossen` vorkommen; nur für sie werden die Teile früherer Tage herangezogen. So wächst der
+            ///   Aufwand je Zeitpunkt nicht mit allen früheren Trades ohne Wechselkurs.
+            func stand(geschlossen: [Trade]) -> (frueher: [String: Decimal], ergebnis: (Trade) -> Decimal) {
+                guard !folge.teile.isEmpty else { return (frueher, { $0.netProfit }) }
+                var heute: [Trade] = []
+                var davor: [Trade] = []
+                var gesehen: Set<String> = []
+                for t in geschlossen {
+                    let position = t.positionsschluessel
+                    guard let ihreTeile = folge.teile[position] else { continue }
+                    heute.append(t)
+                    if gesehen.insert(position).inserted { davor += ihreTeile.filter { $0.tag < tag }.map(\.trade) }
+                }
+                guard !heute.isEmpty else { return (frueher, { $0.netProfit }) }
+                let ergebnis = Regelpruefung.folgeergebnis(davor + heute, ohneBetrag: folge.ohneBetrag)
+                var alle = frueher
+                for t in davor { alle[t.positionsschluessel, default: 0] += ergebnis(t) }
+                return (alle, ergebnis)
+            }
         }
     }
 
     /// Netto je Position aus den Schlusstagen vor einem Tag, für `verlusteInFolge`. Nur Positionen, deren Verkäufe
     /// an mehr als einem Tag schlossen; die anderen brauchen es nicht. Was an einem früheren Tag schloss, ist vor
-    /// jedem Einstieg des Tages sicher geschlossen.
-    /// - Parameter ergebnis: Ergebnis je Trade in einer Währung je Position (`folgeergebnis`).
-    static func nettoVorTag(_ trades: [Trade], kalender: Calendar,
-                            ergebnis: (Trade) -> Decimal = { $0.netProfit }) -> (Date) -> [String: Decimal] {
+    /// jedem Einstieg des Tages sicher geschlossen. Für Positionen, deren Teile alle in Kontowährung stehen; die
+    /// mit einem Teil ohne Wechselkurs rechnet `Folgestand` je Zeitpunkt.
+    static func nettoVorTag(_ trades: [Trade], kalender: Calendar) -> (Date) -> [String: Decimal] {
         var jePosition: [String: [(tag: Date, netto: Decimal)]] = [:]
         for t in trades {
-            jePosition[t.positionsschluessel, default: []].append((tag: t.schlusstag(kalender), netto: ergebnis(t)))
+            jePosition[t.positionsschluessel, default: []].append((tag: t.schlusstag(kalender), netto: t.netProfit))
         }
         let mehrtaegig = jePosition.filter { Set($0.value.map(\.tag)).count > 1 }
         return { tag in

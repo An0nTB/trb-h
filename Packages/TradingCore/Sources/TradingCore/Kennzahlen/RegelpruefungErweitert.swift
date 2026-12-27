@@ -13,7 +13,9 @@ public struct OffenerTrade: Sendable, Equatable, Codable {
     /// zur Position seines Bestands (ChatGPT-Nachprüfung 23.12.2026, N2). `nil` zählt als eigene Position.
     public var positionsschluessel: String?
     /// Offene Stückzahl oder Lots. Damit verteilt die Regelprüfung ein geplantes Risiko auf die Teile einer
-    /// Position (ChatGPT-Gegenprüfung 22.12.2026, Befund 08). Fehlt in Exporten vor 0.31.0.
+    /// Position (ChatGPT-Gegenprüfung 22.12.2026, Befund 08). Fehlt in Exporten vor 0.31.0. An einem Kauf, der
+    /// über dem Rest einer geschlossenen Position eine neue begann, zählen die Reststücke mit
+    /// (`Positionsbildung.OffenerKauf.regelmenge`); in Exporten vor 0.52.0 fehlen sie dort.
     public var menge: Decimal?
     /// `true`, wenn `risiko` das geplante Risiko ist und nicht aus einem Stop stammt. Das geplante Risiko gilt je
     /// Position, nicht je Ticket. Fehlt in Exporten vor 0.31.0; dann zählt `risiko` wie eines aus dem Stop.
@@ -74,12 +76,13 @@ public struct OffenerTrade: Sendable, Equatable, Codable {
                                 plan: ausStop == nil ? nil : plan)
         }
         // Schlüssel wie bei den verkauften Teilen der Position (`Positionsbildung`): ihr Symbol und ihr Beginn; Käufe
-        // sind immer `.buy`. `openTime` bleibt der eigene Kauf: Ein Nachkauf ist ein eigener Einstieg.
+        // sind immer `.buy`. `openTime` bleibt der eigene Kauf: Ein Nachkauf ist ein eigener Einstieg. Die Stückzahl
+        // ist die der Regelprüfung, mit den Reststücken, die zu dem Kauf gehören (`OffenerKauf.regelmenge`, F5).
         let ausKaeufen = kaeufe.map { k in
             OffenerTrade(id: k.kauf.id, openTime: k.kauf.zeit, nurDatum: k.kauf.nurDatum, risiko: geplant(k.kauf.id),
                          positionsschluessel: Trade.positionsschluessel(symbol: k.symbol, side: .buy,
                                                                         openTime: k.positionsbeginn),
-                         menge: k.kauf.menge, risikoAngenommen: true, automatisch: k.kauf.automatisch ? true : nil)
+                         menge: k.regelmenge, risikoAngenommen: true, automatisch: k.kauf.automatisch ? true : nil)
         }
         let vonHand = hand.map { h in
             let ausStop = stopRisiko(h.trade)
