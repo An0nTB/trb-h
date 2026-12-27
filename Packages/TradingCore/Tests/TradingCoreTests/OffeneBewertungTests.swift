@@ -66,10 +66,42 @@ private func offen(_ seite: Side, einstieg: String, aktuell: String, profit: Str
                            seite: .buy, menge: 2, preis: 10, betrag: -20, waehrung: "EUR")
     let a = OffeneBewertung.bewerte(kauf, kurs: 12)
     let b = OffeneBewertung.bewerte(kauf, kurs: 9)
-    #expect(OffeneBewertung.summe([a, b]) == 2)
+    #expect(OffeneBewertung.summe([a, b], kontowaehrung: "EUR")?.betrag == 2)
+    // Ein Ticket trägt keine eigene Währung und lautet auf die des Kontos: neben einem Kauf in Euro gibt es auf
+    // einem Dollar-Konto keine Summe (seit der Fassung mit Kontowährung; vorher galt es immer als gemischt).
     let mt4 = OffeneBewertung.bewerte(offen(.buy, einstieg: "100", aktuell: "110", profit: "20"), kurs: 95)
-    #expect(OffeneBewertung.summe([a, mt4]) == nil)
+    #expect(OffeneBewertung.summe([a, mt4], kontowaehrung: "USD") == nil)
     let ohne = OffeneBewertung.bewerte(offen(.buy, einstieg: "100", aktuell: "100", profit: "0"), kurs: 95)
-    #expect(OffeneBewertung.summe([mt4, ohne]) == nil)
-    #expect(OffeneBewertung.summe([]) == 0)
+    #expect(OffeneBewertung.summe([mt4, ohne], kontowaehrung: "EUR") == nil)
+    #expect(OffeneBewertung.summe([], kontowaehrung: "EUR")?.betrag == 0)
+}
+
+/// Fußzeile der offenen Positionen (Durchsicht zur fünften ChatGPT-Prüfung 24.12.2026): Die Summe trägt die Währung
+/// ihrer Zeilen. Zwei offene Käufe in US-Dollar auf einem Euro-Konto geben eine Summe in US-Dollar; ein Ticket ohne
+/// eigene Währung lautet auf die Kontowährung und lässt sich mit einem Kauf in dieser Währung summieren.
+@Test func r5SummeDerOffenenPositionenNenntIhreWaehrung() throws {
+    let usd = Ausfuehrung(id: "k1", zeit: Date(timeIntervalSince1970: 0), kennung: "X", name: "",
+                          seite: .buy, menge: 2, preis: 10, betrag: -20, waehrung: "USD")
+    let inDollar = try #require(OffeneBewertung.summe([OffeneBewertung.bewerte(usd, kurs: 12),
+                                                        OffeneBewertung.bewerte(usd, kurs: 9)], kontowaehrung: "EUR"))
+    #expect(inDollar.betrag == 2)
+    #expect(inDollar.waehrung == "USD")
+
+    let eur = Ausfuehrung(id: "k2", zeit: Date(timeIntervalSince1970: 0), kennung: "X", name: "",
+                          seite: .buy, menge: 2, preis: 10, betrag: -20, waehrung: "EUR")
+    let kauf = OffeneBewertung.bewerte(eur, kurs: 12)
+    let ticket = OffeneBewertung.bewerte(offen(.buy, einstieg: "100", aktuell: "110", profit: "20"), kurs: 95)
+    let einzeln = try #require(kauf.netto) + (try #require(ticket.netto))
+    let gemeinsam = try #require(OffeneBewertung.summe([kauf, ticket], kontowaehrung: "EUR"))
+    #expect(gemeinsam.betrag == einzeln)
+    #expect(gemeinsam.waehrung == "EUR")
+
+    // Kontrolle: Auf einem Dollar-Konto lautet das Ticket auf US-Dollar, der Kauf auf Euro: keine Summe. Ohne
+    // bekanntes Ergebnis gibt es auch keine. Ohne Positionen ist die Summe 0 in Kontowährung.
+    #expect(OffeneBewertung.summe([kauf, ticket], kontowaehrung: "USD") == nil)
+    let ohne = OffeneBewertung.bewerte(offen(.buy, einstieg: "100", aktuell: "100", profit: "0"), kurs: 95)
+    #expect(OffeneBewertung.summe([ticket, ohne], kontowaehrung: "EUR") == nil)
+    let leer = try #require(OffeneBewertung.summe([], kontowaehrung: "EUR"))
+    #expect(leer.betrag == 0)
+    #expect(leer.waehrung == "EUR")
 }

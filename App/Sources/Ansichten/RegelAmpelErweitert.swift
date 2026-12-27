@@ -21,12 +21,14 @@ struct Ampelbezug {
     /// Jetzt offene Positionen (E6) mit dem Kontostand von heute; sie gehören zu keinem Handelstag.
     var offene: [OffenerTrade] = []
     var standHeute: Decimal?
-    /// Offenes Risiko jetzt, gerechnet wie die Prüfung (`Regelpruefung.offenesRisiko`): nur die offenen Stücke, das
-    /// geplante Risiko einmal je Position. `nil`: Summe der Risiken in `offene`.
-    var offenesRisiko: Decimal?
-    /// Jetzt offene Positionen ohne Risiko aus Stop oder Plan, gezählt wie die Prüfung
-    /// (`Regelpruefung.offeneOhneRisiko`). `nil`: die Einträge in `offene` ohne Risiko.
-    var offeneOhneRisiko: Int?
+    /// Offenes Risiko jetzt, gerechnet von der Prüfung (`Regelpruefung.offenesRisiko`): nur die offenen Stücke, das
+    /// geplante Risiko einmal je Position. Die Lampe rechnet die Summe nie selbst: Vorher zählte sie ohne diese
+    /// Angabe die Einträge in `offene` zusammen, also je offenem Kauf statt je Position (fünfte ChatGPT-Prüfung
+    /// 24.12.2026, Klasse FÜ1).
+    var offenesRisiko: Decimal = 0
+    /// Jetzt offene Positionen ohne Risiko aus Stop oder Plan, gezählt von der Prüfung
+    /// (`Regelpruefung.offeneOhneRisiko`).
+    var offeneOhneRisiko = 0
     /// Verstöße der jetzt offenen Positionen (offene Positionen, offenes Risiko, Haltedauer bis jetzt).
     var offeneVerstoesse: [Regelverstoss] = []
     /// Trades ohne Wechselkurs, die am Handelstag eröffnet oder im Monat bis zu ihm geschlossen wurden. Ihre Beträge
@@ -67,9 +69,8 @@ extension Ampellampe {
         var lampen: [Ampellampe] = []
         let verstoss = String(localized: "Verstoß")
         let frei = String(localized: "frei")
-        func hat(_ art: Regelverstoss.Art) -> Bool {
-            verstoesse.contains { $0.art == art } || bezug.offeneVerstoesse.contains { $0.art == art }
-        }
+        // Nur noch für den Monatsverlust gefragt; die Lampen zu offenen Positionen fragen ihre eigenen Verstöße.
+        func hat(_ art: Regelverstoss.Art) -> Bool { verstoesse.contains { $0.art == art } }
 
         if let grenze = Handelsregeln.grenze(betrag: regeln.maxMonatsverlust, prozent: regeln.maxMonatsverlustProzent,
                                              stand: bezug.monatsstand) {
@@ -99,7 +100,7 @@ extension Ampellampe {
                                          : String(localized: "\(betroffen) zu lange gehalten"),
                                      status: betroffen == 0 ? frei : verstoss, stufe: betroffen == 0 ? .gruen : .rot))
         }
-        lampen += offeneLampen(regeln: regeln, waehrung: waehrung, bezug: bezug, hat: hat)
+        lampen += offeneLampen(regeln: regeln, waehrung: waehrung, bezug: bezug)
         let prozentGesetzt = regeln.maxTagesverlustProzent != nil || regeln.maxRisikoJeTradeProzent != nil
             || regeln.maxMonatsverlustProzent != nil || regeln.maxOffenesRisikoProzent != nil
         if prozentGesetzt && regeln.kontostand == nil {
@@ -128,11 +129,17 @@ extension Ampellampe {
 
     /// Offene Positionen und offenes Risiko jetzt (E6); die neue Position zählt mit, also ist die vierte bei
     /// Grenze 3 ein Verstoß.
-    private static func offeneLampen(regeln: Handelsregeln, waehrung: String, bezug: Ampelbezug,
-                                     hat: (Regelverstoss.Art) -> Bool) -> [Ampellampe] {
+    ///
+    /// Beide Lampen zeigen den Stand von jetzt, im Wert wie im Status: Rot mit „Verstoß“ sind sie nur, solange die
+    /// Prüfung den Verstoß an einer jetzt offenen Position meldet (`bezug.offeneVerstoesse`). Die Verstöße des
+    /// Handelstags zählen hier nicht. Vorher färbte ein Einstieg, der um 10:00 die Grenze riss, die Lampe bis zum
+    /// Tagesende rot, auch wenn um 12:00 alles zu war: „0 offen von 1 · Verstoß“. Der Verstoß bleibt in der Liste
+    /// des Tages und im Tageskopf (fünfte ChatGPT-Prüfung 24.12.2026, F2; Tim 24.12.2026, Doc 02 Nr. 104).
+    private static func offeneLampen(regeln: Handelsregeln, waehrung: String, bezug: Ampelbezug) -> [Ampellampe] {
         var lampen: [Ampellampe] = []
         let verstoss = String(localized: "Verstoß")
         let frei = String(localized: "frei")
+        func hat(_ art: Regelverstoss.Art) -> Bool { bezug.offeneVerstoesse.contains { $0.art == art } }
         if let grenze = regeln.maxOffenePositionen {
             // Positionen wie in der Prüfung: `offene` führt je offenem Kauf einen Eintrag, zwei offene Käufe eines
             // Werts sind eine Position. Vorher stand hier „2 offen von 1“ und rot, wo der Kern keinen Verstoß sah
@@ -151,8 +158,8 @@ extension Ampellampe {
         }
         if let grenze = Handelsregeln.grenze(betrag: regeln.maxOffenesRisiko, prozent: regeln.maxOffenesRisikoProzent,
                                              stand: bezug.standHeute) {
-            let summe = bezug.offenesRisiko ?? bezug.offene.compactMap(\.risiko).reduce(0, +)
-            let ohneRisiko = bezug.offeneOhneRisiko ?? bezug.offene.filter { $0.risiko == nil }.count
+            let summe = bezug.offenesRisiko
+            let ohneRisiko = bezug.offeneOhneRisiko
             // Rot nur, wenn ein Einstieg die Grenze gerissen hat. Liegt die Summe erst jetzt über der Grenze von
             // heute (Kontostand gesunken, Grenze gesenkt), ist das eine Warnung und kein Verstoß (Befund 12,
             // Tim 22.12.2026).

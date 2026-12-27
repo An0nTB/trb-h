@@ -108,6 +108,22 @@ struct Gruppenzeile: Identifiable {
     let name: String
     let kennzahlen: Kennzahlen
 
+    /// Ab dieser Trade-Nummer fasst die Karte „Reihenfolge-Effekte“ die Trades eines Tages zusammen.
+    static let sammelnummer = 8
+
+    /// Zeilen der Trade-Nummer am Tag, ab dem achten Trade zusammengefasst, die Trades ohne Uhrzeit des Einstiegs
+    /// zuletzt. Zuordnung und Kennzahlen kommen aus dem Kern (`Kennzahlen.tradeNummernAmTag`); hier entstehen nur
+    /// die Namen. Vorher rechnete die Karte die Nummer selbst nach und zählte jeden Trade: Ein Kauf, in zwei
+    /// Teilen verkauft, stand unter Nummer 1 und 2, in der Erweiterung beide unter 1 (fünfte ChatGPT-Prüfung
+    /// 24.12.2026, FÜ1).
+    static func tradeNummern(_ trades: [Trade], zeitzone: TimeZone) -> [Gruppenzeile] {
+        Kennzahlen.tradeNummernAmTag(trades, zeitzone: zeitzone, sammelnAb: sammelnummer).map { gruppe in
+            let name = gruppe.schluessel == "\(sammelnummer)"
+                ? String(localized: "ab dem 8. Trade des Tages") : Gruppenname.reihenfolge(gruppe.schluessel)
+            return Gruppenzeile(id: gruppe.schluessel, name: name, kennzahlen: gruppe.kennzahlen)
+        }
+    }
+
     /// Zeilen je Setup, nach Namen sortiert; die Trades ohne Setup als eigene Gruppe zuletzt, wie in der Erweiterung.
     /// - Parameter setups: ein Name je Trade (`Auswertungsquelle.setups`); Trades ohne Angabe fehlen darin.
     static func nachSetup(_ trades: [Trade], setups: [String: String]) -> [Gruppenzeile] {
@@ -160,7 +176,7 @@ struct AufschluesselungKarte: View {
 
     private func zeilen(_ wahl: Aufschluesselungswahl) -> [Gruppenzeile] {
         if let aufteilung = wahl.aufteilung {
-            return Kennzahlen.aufschluesseln(modell.angeglicheneTrades, nach: aufteilung, zeitzone: .current)
+            return Kennzahlen.aufschluesseln(modell.angeglicheneTrades, nach: aufteilung, zeitzone: modell.zeitzone)
                 .map { Gruppenzeile(id: $0.schluessel, name: Gruppenname.text($0.schluessel, wahl), kennzahlen: $0.kennzahlen) }
         }
         // Ein Name je Setup, gleich wie es im Journal geschrieben ist (dritte ChatGPT-Prüfung 23.12.2026, AÜ2).
@@ -262,44 +278,13 @@ struct ReihenfolgeKarte: View {
     }
 
     private func gruppen(_ aufteilung: Aufteilung) -> [Gruppenzeile] {
-        guard aufteilung == .nachVorherigem else { return tradeNummern() }
+        guard aufteilung == .nachVorherigem else {
+            return Gruppenzeile.tradeNummern(modell.angeglicheneTrades, zeitzone: modell.zeitzone)
+        }
         let reihenfolge = ["erster", "nachGewinn", "nachVerlust", "nachBreakeven"]
-        return Kennzahlen.aufschluesseln(modell.angeglicheneTrades, nach: aufteilung, zeitzone: .current)
+        return Kennzahlen.aufschluesseln(modell.angeglicheneTrades, nach: aufteilung, zeitzone: modell.zeitzone)
             .sorted { (reihenfolge.firstIndex(of: $0.schluessel) ?? 9) < (reihenfolge.firstIndex(of: $1.schluessel) ?? 9) }
             .map { Gruppenzeile(id: $0.schluessel, name: Gruppenname.reihenfolge($0.schluessel), kennzahlen: $0.kennzahlen) }
-    }
-
-    /// Trade-Nummer am Tag wie im Kern (`Aufteilung.tradeNummerAmTag`: Reihenfolge nach Eröffnung, Tag in der
-    /// Zeitzone des Nutzers, Trades ohne Uhrzeit getrennt), hier nachgerechnet, weil ab dem achten Trade eine
-    /// Sammelgruppe entsteht und der Kern die Nummer je Trade nicht herausgibt.
-    private func tradeNummern() -> [Gruppenzeile] {
-        var kalender = Calendar(identifier: .gregorian)
-        kalender.timeZone = .current
-        var zaehler: [Date: Int] = [:]
-        var jeNummer: [Int: [Trade]] = [:]
-        var ohneUhrzeit: [Trade] = []
-        for trade in modell.angeglicheneTrades.sorted(by: { ($0.openTime, $0.id) < ($1.openTime, $1.id) }) {
-            // Wie im Kern entscheidet der Kauf zur Eröffnung, nicht das Merkmal des Trades: Ein Hand-Trade ohne
-            // Ausstiegszeit hat seinen Platz in der Reihenfolge des Tages.
-            guard !trade.einstiegOhneUhrzeit(im: kalender) else {
-                ohneUhrzeit.append(trade)
-                continue
-            }
-            let tag = kalender.startOfDay(for: trade.openTime)
-            let nummer = (zaehler[tag] ?? 0) + 1
-            zaehler[tag] = nummer
-            jeNummer[min(nummer, 8), default: []].append(trade)
-        }
-        var ergebnis = jeNummer.keys.sorted().map { nummer in
-            Gruppenzeile(id: "\(nummer)",
-                         name: nummer == 8 ? String(localized: "ab dem 8. Trade des Tages") : Gruppenname.reihenfolge("\(nummer)"),
-                         kennzahlen: Kennzahlen(trades: jeNummer[nummer] ?? []))
-        }
-        if !ohneUhrzeit.isEmpty {
-            ergebnis.append(Gruppenzeile(id: Gruppe.ohneUhrzeit, name: Gruppenname.reihenfolge(Gruppe.ohneUhrzeit),
-                                         kennzahlen: Kennzahlen(trades: ohneUhrzeit)))
-        }
-        return ergebnis
     }
 
     private func teil(_ titel: LocalizedStringKey, _ zeilen: [Gruppenzeile]) -> some View {

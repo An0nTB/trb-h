@@ -51,16 +51,23 @@ public enum OffeneBewertung {
                         kosten: kauf.gebuehr, wertJePunkt: kauf.menge, unsicher: false, waehrung: kauf.waehrung)
     }
 
-    /// Summe der Nettoergebnisse; `nil`, wenn eines fehlt oder Währungen gemischt sind.
-    public static func summe(_ ergebnisse: [Ergebnis]) -> Decimal? {
-        let waehrungen = Set(ergebnisse.map { $0.waehrung ?? "" })
+    /// Summe der Nettoergebnisse mit der Währung, auf die sie lautet; `nil`, wenn ein Ergebnis fehlt oder die
+    /// Währungen gemischt sind. Ein Ergebnis ohne eigene Währung (Ticket aus einem Auszug, Hand-Trade) lautet auf
+    /// die Kontowährung.
+    ///
+    /// Für die Fußzeile der offenen Positionen: Die Summe trägt die Währung ihrer Zeilen. Vorher stand unter zwei
+    /// offenen Käufen in US-Dollar auf einem Euro-Konto „Summe 300,00 €“, und ein Hand-Trade neben einem offenen
+    /// Kauf in Euro galt als gemischte Währung (Durchsicht zur fünften ChatGPT-Prüfung 24.12.2026, Klasse FÜ1).
+    /// Die Fassung ohne Kontowährung ist entfallen; sie hatte außer der Fußzeile keinen Aufrufer.
+    public static func summe(_ ergebnisse: [Ergebnis], kontowaehrung: String) -> (betrag: Decimal, waehrung: String)? {
+        let waehrungen = Set(ergebnisse.map { $0.waehrung ?? kontowaehrung })
         guard waehrungen.count <= 1 else { return nil }
         var gesamt: Decimal = 0
         for e in ergebnisse {
             guard let netto = e.netto else { return nil }
             gesamt += netto
         }
-        return gesamt
+        return (gesamt, waehrungen.first ?? kontowaehrung)
     }
 
     /// Wert einer Kurseinheit in Kontowährung aus dem Auszug selbst: Kursergebnis ÷ Kursbewegung seit dem Einstieg.

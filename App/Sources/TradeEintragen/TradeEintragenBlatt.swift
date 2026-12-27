@@ -339,7 +339,8 @@ struct TradeEintragenBlatt: View {
     }
 
     private var standardRisiko: (betrag: Decimal, herkunft: Risikoherkunft)? {
-        modell.standardRisiko(setup: entwurf.setup, kontowahl: entwurf.kontowahl)
+        modell.standardRisiko(setup: entwurf.setup, kontowahl: entwurf.kontowahl,
+                              neuerKontoname: entwurf.neuerKontoname, neueWaehrung: entwurf.neueWaehrung)
     }
 
     private var standardRisikoText: String {
