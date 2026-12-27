@@ -75,11 +75,16 @@ enum Format {
 
     /// Freitext für Tabellen: einzeilig, ohne Tabellenzeichen, höchstens `zeichen` lang.
     static func kurz(_ text: String?, zeichen: Int = 120) -> String {
-        // Alle Zeilenumbrüche (auch \r, \r\n, U+2028) und Leerraum zu einem Leerzeichen, damit die Tabellenzeile hält.
-        let einzeilig = (text ?? "").replacingOccurrences(of: "|", with: "/")
+        let zeile = einzeilig(text ?? "")
+        guard !zeile.isEmpty else { return "–" }
+        return zeile.count > zeichen ? String(zeile.prefix(zeichen)) + "…" : zeile
+    }
+
+    /// Text in einer Zeile: alle Zeilenumbrüche (auch \r, \r\n, U+2028) und Leerraum zu einem Leerzeichen, das
+    /// Tabellenzeichen zu „/“, damit die Tabellenzeile hält. Leer bleibt leer.
+    static func einzeilig(_ text: String) -> String {
+        text.replacingOccurrences(of: "|", with: "/")
             .components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
-        guard !einzeilig.isEmpty else { return "–" }
-        return einzeilig.count > zeichen ? String(einzeilig.prefix(zeichen)) + "…" : einzeilig
     }
 
     /// Markdown-Tabelle; kompakter als Fließtext und für Claude eindeutig.

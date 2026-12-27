@@ -68,7 +68,7 @@ extension Anfrage {
         var weitere = ""
         if teilantwort {
             let imKonto = PropFirmPruefung.pruefe(regelkonto.trades, regeln: firma, zeitzone: zeitzone).verstoesse
-            let satz = ausserhalb(imKonto.map(\.trade))
+            let satz = ausserhalb(imKonto.map { (trade: $0.trade, art: $0.art) }, name: \.bezeichnung)
             if !satz.isEmpty { weitere = " " + satz }
         }
         guard ohneKurs < gezeigt.count || gezeigt.isEmpty else {

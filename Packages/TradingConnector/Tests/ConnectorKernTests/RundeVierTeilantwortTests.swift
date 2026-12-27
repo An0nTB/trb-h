@@ -77,7 +77,7 @@ private func firma(_ grenze: Decimal) -> PropFirmRegeln {
     let text = Ausgabe.auswertung(eur)
     #expect(text.contains("Prop-Firm-Regeln: kein Verstoß an den 4 geprüften Trades dieser Antwort. Geprüft wie in "
         + "der App in der Kontowährung EUR über alle Trades des Kontos. Im Zeitraum tragen weitere Trades des Kontos "
-        + "einen Verstoß, die diese Antwort nicht zeigt: 1. Ohne EZB-Kurs am Schlusstag nicht geprüft: 0 Trades "
+        + "einen Verstoß, die diese Antwort nicht zeigt: 1 (Tagesverlust). Ohne EZB-Kurs am Schlusstag nicht geprüft: 0 Trades "
         + "dieser Antwort, 2 weitere im Konto; ihre Ergebnisse fehlen in den Salden."))
     #expect(!text.contains("kein Verstoß im Zeitraum"))
     // Die Antwort in USD zeigt U1 selbst; außerhalb liegt dann kein Verstoß.
@@ -107,7 +107,7 @@ private func firma(_ grenze: Decimal) -> PropFirmRegeln {
         + "den Trades dieser Antwort; ihr Netto steht in EUR."))
     #expect(text.contains("Trades mit mindestens einem Verstoß: 3 von 4"))
     #expect(text.contains("Im Zeitraum tragen weitere Trades des Kontos einen Verstoß, die diese Antwort nicht "
-        + "zeigt: 2."))
+        + "zeigt: 2 (Tagesverlust, Risiko je Trade)."))
     #expect(text.contains("Ohne EZB-Kurs am Schlusstag im Zeitraum: 0 Trades dieser Antwort, 2 weitere im Konto. Sie "
         + "zählen bei Anzahl und Verstößen mit; ihre Beträge fehlen an den Betragsgrenzen, etwa im Tagesverlust."))
     #expect(!text.contains("auch an den Betragsgrenzen"))
@@ -115,7 +115,7 @@ private func firma(_ grenze: Decimal) -> PropFirmRegeln {
     let usd = Ausgabe.auswertung(try oktober(try gemischtesKonto(), waehrung: "USD"))
     #expect(usd.contains("Regeln (Beträge in EUR): höchstens 3 Trades je Tag; Tagesverlust höchstens 50,00; "))
     #expect(usd.contains("Im Zeitraum tragen weitere Trades des Kontos einen Verstoß, die diese Antwort nicht "
-        + "zeigt: 3."))
+        + "zeigt: 3 (Tagesverlust, Trades am Tag)."))
     #expect(usd.contains("Ohne EZB-Kurs am Schlusstag im Zeitraum: 2 Trades dieser Antwort, 0 weitere im Konto."))
     #expect(usd.contains("ihr Netto steht in USD."))
 }
@@ -167,15 +167,16 @@ private func firma(_ grenze: Decimal) -> PropFirmRegeln {
     #expect(usd.auswertung().kennzahlen.anzahlMitR == 0)
     let text = Ausgabe.auswertung(usd)
     #expect(text.contains("- R aus dem Stop: Ein im Journal nachgetragener Stop beim Einstieg gilt; sonst der Stop aus "
-        + "dem Export, bei MetaTrader der letzte Stand (nachgezogene Stops verfälschen R). Ohne Stop hat ein Trade "
-        + "hier kein R: Das geplante Risiko steht in der Kontowährung EUR und fehlt in dieser Antwort."))
-    #expect(!text.contains("Ohne Stop rechnet R aus dem geplanten Risiko"))
+        + "dem Export, bei MetaTrader der letzte Stand (nachgezogene Stops verfälschen R). Ohne Risiko aus einem Stop "
+        + "(etwa kein Stop, ein Stop am Einstieg oder im Gewinn) hat ein Trade hier kein R: Ein geplantes Risiko "
+        + "lautet auf die Kontowährung EUR und fehlt in dieser Antwort."))
+    #expect(!text.contains("rechnet R aus dem geplanten Risiko"))
     // In Kontowährung (umgerechnet, 20 USD = 16 EUR) rechnet R aus dem Plan, und der Satz kündigt es an.
     let eur = try Anfrage.lies(["monat": "2026-10"], export: try datei([ohneStop]))
     #expect(eur.auswertung().kennzahlen.anzahlRAngenommen == 1)
     #expect(eur.auswertung().kennzahlen.erwartungswertR == zahl("1.6"))
-    #expect(Ausgabe.auswertung(eur).contains("Ohne Stop rechnet R aus dem geplanten Risiko, wenn eines eingetragen "
-        + "ist; sonst hat der Trade kein R."))
+    #expect(Ausgabe.auswertung(eur).contains("Ohne Risiko aus einem Stop (etwa kein Stop, ein Stop am Einstieg oder "
+        + "im Gewinn) rechnet R aus dem geplanten Risiko, wenn eines eingetragen ist; sonst hat der Trade kein R."))
 }
 
 /// 30 Trades in USD ohne Kurs, einzige Regel Tagesverlust 50 EUR: Kein Trade lässt sich an der Grenze messen. Die

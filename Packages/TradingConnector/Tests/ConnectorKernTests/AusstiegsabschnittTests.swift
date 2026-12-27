@@ -51,6 +51,8 @@ private func datei() throws -> JournalExport {
     #expect(text.contains("| Verlierer, die 1 R im Plus lagen | 1 von 1 |"))
     // e1 10 + e2 10 + u1 100 USD, umgerechnet 80 EUR.
     #expect(text.contains("| Bis zur MFE offen, Summe vor Kosten | 100,00 EUR |"))
+    // R braucht hier einen Stop auf der Verlustseite; ein Stop am Einstieg oder im Gewinn ist ein Stop ohne R.
+    #expect(text.contains("beide als Abstand in R (nur Trades mit Stop auf der Verlustseite des Einstiegs)."))
     #expect(!text.contains("unscharf") && !text.contains("eher zu groß"))
     #expect(text.contains("- Ausstieg: 3 von 4 Trades mit Uhrzeit haben Kerzen in der App"))
     #expect(Rezept.text.contains("Stop- oder Zielabstände sind als Einschätzung erlaubt"))

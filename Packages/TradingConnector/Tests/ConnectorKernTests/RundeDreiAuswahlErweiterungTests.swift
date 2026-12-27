@@ -173,7 +173,8 @@ private let btc = trade("TEST-BTC", "BTC/EUR", auf: "2026-10-15T10:00:00", zu: "
     let export = JournalExport(konten: [konto], zeitzone: utc, erstellt: zeit("2026-03-07T12:00:00"))
     let text = Ausgabe.kursanalyse(export, symbol: "X")
     #expect(text.contains("| EUR | 2 | 45,00 | 100,0 % | 2,25 R (1 von 2 angenommen) |"))
-    #expect(text.contains("Angenommen heißt: ohne Stop, R aus dem in der App eingetragenen geplanten Risiko."))
+    #expect(text.contains("Angenommen heißt: ohne Risiko aus einem Stop, R aus dem in der App eingetragenen geplanten "
+        + "Risiko."))
 
     // Nur mit Stop: keine Kennzeichnung, kein Satz dazu.
     let nurStop = JournalExport(konten: [JournalExport.Kontodaten(broker: "Beispielbank", kontonummer: "0000",

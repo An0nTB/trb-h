@@ -69,7 +69,7 @@ private func trade(_ id: String, _ schluss: String, netto: Decimal, waehrung: St
     let teil = nurEur.regelabschnitt(nurEur.auswertung().trades)
     #expect(teil.contains("Kein Verstoß an den 2 Trades dieser Antwort."))
     #expect(teil.contains("Im Zeitraum tragen weitere Trades des Kontos einen Verstoß, die diese Antwort nicht "
-        + "zeigt: 1."))
+        + "zeigt: 1 (Trades am Tag)."))
 }
 
 @Test func usdtImUsdKontoOhneKurseZaehltEinmal() throws {

@@ -316,18 +316,19 @@ private func propFirmKonto(jeTrade: Decimal, kurs: String? = "1.25") throws -> J
     let ohneStop = trade("TEST-X", "BEISPIEL", auf: "2026-10-15T09:00:00", zu: "2026-10-15T10:00:00", von: 100,
                          nach: 120).mitGeplantemRisiko(10)
     let text = Ausgabe.auswertung(try Anfrage.lies(["monat": "2026-10"], export: try datei([ohneStop])))
-    #expect(text.contains("Davon 1 von 1 Trades mit R ohne Stop"))
+    #expect(text.contains("- Bei 1 von 1 Trades mit R kommt es nicht aus einem Stop, sondern aus dem geplanten Risiko"))
     #expect(!text.contains("R nur für Trades mit Stop"))
     #expect(text.contains("- R aus dem Stop: Ein im Journal nachgetragener Stop beim Einstieg gilt; sonst der Stop aus "
-        + "dem Export, bei MetaTrader der letzte Stand (nachgezogene Stops verfälschen R). Ohne Stop rechnet R aus dem "
-        + "geplanten Risiko, wenn eines eingetragen ist; sonst hat der Trade kein R."))
+        + "dem Export, bei MetaTrader der letzte Stand (nachgezogene Stops verfälschen R). Ohne Risiko aus einem Stop "
+        + "(etwa kein Stop, ein Stop am Einstieg oder im Gewinn) rechnet R aus dem geplanten Risiko, wenn eines "
+        + "eingetragen ist; sonst hat der Trade kein R."))
 }
 
-/// Mit Stop und ohne Plan bleibt es bei einem Satz; die Zeile „Davon … ohne Stop“ fehlt.
+/// Mit Stop und ohne Plan bleibt es bei einem Satz; die Zeile „Bei … kommt es nicht aus einem Stop“ fehlt.
 @Test func r4E17DatenlageMitStopNenntKeineAnnahme() throws {
     let mitStop = trade("TEST-Y", "BEISPIEL", auf: "2026-10-15T09:00:00", zu: "2026-10-15T10:00:00", von: 100,
                         nach: 120, stop: 90)
     let text = Ausgabe.auswertung(try Anfrage.lies(["monat": "2026-10"], export: try datei([mitStop])))
     #expect(text.contains("- R aus dem Stop: Ein im Journal nachgetragener Stop beim Einstieg gilt;"))
-    #expect(!text.contains("Trades mit R ohne Stop"))
+    #expect(!text.contains("kommt es nicht aus einem Stop") && !text.contains("angenommenes R"))
 }

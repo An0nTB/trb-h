@@ -113,13 +113,8 @@ public enum Ausgabe {
                               : "- Nur \(k.anzahl) Trades (unter 30): nur beschreiben, nicht folgern.")
         // Der Stop ist die erste Quelle für R, der Plan der Ersatz. Vorher stand hier „R nur für Trades mit Stop“,
         // und die Zeile darunter nannte Trades mit R ohne Stop (vierte ChatGPT-Prüfung 24.12.2026, E17).
-        // In fremder Währung trägt kein Trade den Plan: Er steht in Kontowährung (`Anfrage.lies`).
-        let ohneStop = anfrage.inKontowaehrung
-            ? "Ohne Stop rechnet R aus dem geplanten Risiko, wenn eines eingetragen ist; sonst hat der Trade kein R."
-            : "Ohne Stop hat ein Trade hier kein R: Das geplante Risiko steht in der Kontowährung "
-                + "\(anfrage.kontowaehrung) und fehlt in dieser Antwort."
         t.append("- R aus dem Stop: Ein im Journal nachgetragener Stop beim Einstieg gilt; sonst der Stop aus dem "
-            + "Export, bei MetaTrader der letzte Stand (nachgezogene Stops verfälschen R). " + ohneStop)
+            + "Export, bei MetaTrader der letzte Stand (nachgezogene Stops verfälschen R). " + ohneStopRisiko(anfrage))
         if let angenommen = rAngenommen(k) { t.append(angenommen) }
         let nurDatum = a.trades.filter(\.nurDatum).count
         // Die Stunde braucht nur den Einstieg, die Haltedauer beide Seiten: Ein Hand-Trade ohne Ausstiegszeit und ein
@@ -159,11 +154,33 @@ public enum Ausgabe {
         return t.joined(separator: "\n")
     }
 
+    /// Woher R kommt, wenn der Stop kein Risiko ergibt. Das ist mehr als „ohne Stop“: Ein Stop am Einstieg oder im
+    /// Gewinn (nachgezogen) ist ein Stop, aber kein Risiko (`Trade.stopRisiko`), und R rechnet dann aus dem Plan.
+    /// In fremder Währung trägt kein Trade den Plan: Er steht in Kontowährung (`Anfrage.lies`).
+    ///
+    /// Vorher hieß ein Ticket mit Stop am Einstand „mit R ohne Stop“, und die Tiefenanalyse in fremder Währung sagte
+    /// „weder Stop noch geplantes Risiko“, obwohl der Plan nur in dieser Antwort fehlt (fünfte ChatGPT-Prüfung
+    /// 24.12.2026, F16).
+    static func ohneStopRisiko(_ anfrage: Anfrage) -> String {
+        let ohne = "Ohne Risiko aus einem Stop (etwa kein Stop, ein Stop am Einstieg oder im Gewinn) "
+        return anfrage.inKontowaehrung
+            ? ohne + "rechnet R aus dem geplanten Risiko, wenn eines eingetragen ist; sonst hat der Trade kein R."
+            : ohne + "hat ein Trade hier kein R: " + planFehlt(anfrage)
+    }
+
+    /// Warum ein Trade in fremder Währung kein R aus dem Plan hat. Der Satz behauptet keinen eingetragenen Plan und
+    /// verweist auf keine andere Abfrage: Ohne `waehrung` kann die Antwort dieselbe fremde Währung zeigen (Datei
+    /// ohne Kurse), Trades ohne EZB-Kurs lässt sie weg, und Gleichgesetztes (USDT wie USD) rechnet sie nicht um.
+    static func planFehlt(_ anfrage: Anfrage) -> String {
+        "Ein geplantes Risiko lautet auf die Kontowährung \(anfrage.kontowaehrung) und fehlt in dieser Antwort."
+    }
+
     /// Hinweis auf R aus dem geplanten Risiko (Doc 02 Nr. 64); `nil`, wenn kein Trade so rechnet.
     static func rAngenommen(_ k: Kennzahlen) -> String? {
         guard k.anzahlRAngenommen > 0 else { return nil }
-        return "- Davon \(k.anzahlRAngenommen) von \(k.anzahlMitR) Trades mit R ohne Stop: R aus dem geplanten Risiko "
-            + "(in der App eingetragen, je Trade, Setup oder Konto), also angenommen. Im Review so nennen."
+        return "- Bei \(k.anzahlRAngenommen) von \(k.anzahlMitR) Trades mit R kommt es nicht aus einem Stop, sondern aus "
+            + "dem geplanten Risiko (in der App eingetragen, je Trade, Setup oder Konto): angenommenes R. Im Review so "
+            + "nennen."
     }
 
     static func kopf(_ anfrage: Anfrage, vergleich: String? = nil) -> String {
@@ -250,14 +267,18 @@ public enum Ausgabe {
         return text + "."
     }
 
-    /// Kennzahlen je Journalgruppe als Tabelle.
+    /// Kennzahlen je Journalgruppe als Tabelle. Die Namen kommen fertig aus `Anfrage.gruppen`: Ein zweites Kürzen
+    /// schnitte die Nummer ab, die zwei gleich gekürzte Setups trennt (`Setupanzeige`).
     static func journaltabelle(_ anfrage: Anfrage, _ trades: [Trade], _ gruppe: Journalgruppe) -> String {
-        Format.tabelle([gruppe.name, "Trades", "Netto", "Treffer", "Profitfaktor", "Erw. R"],
-                       anfrage.gruppen(trades, nach: gruppe).map { g in
-                           [Format.kurz(g.name, zeichen: 40), "\(g.kennzahlen.anzahl)", Format.zahl(g.kennzahlen.netto),
-                            Format.prozent(g.kennzahlen.trefferquote), Format.zahl(g.kennzahlen.profitfaktor),
-                            Format.r(g.kennzahlen.erwartungswertR)]
-                       })
+        let gruppen = anfrage.gruppen(trades, nach: gruppe)
+        let tabelle = Format.tabelle([gruppe.name, "Trades", "Netto", "Treffer", "Profitfaktor", "Erw. R"],
+                                     gruppen.map { g in
+                                         [g.name, "\(g.kennzahlen.anzahl)", Format.zahl(g.kennzahlen.netto),
+                                          Format.prozent(g.kennzahlen.trefferquote),
+                                          Format.zahl(g.kennzahlen.profitfaktor), Format.r(g.kennzahlen.erwartungswertR)]
+                                     })
+        guard gruppe == .setup, let hinweis = anfrage.setupanzeige.hinweis(gruppen.map(\.name)) else { return tabelle }
+        return tabelle + "\n" + hinweis
     }
 
     private static func befund(_ a: Auswertung, _ b: Befund, maxTradesJeTag: Int?) -> String {

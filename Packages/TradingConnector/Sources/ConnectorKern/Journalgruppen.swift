@@ -33,11 +33,74 @@ public enum Journalgruppe: String, Sendable, CaseIterable {
     /// (auch groß geschrieben oder schon in Anführungszeichen), steht in Anführungszeichen: So tragen zwei Gruppen
     /// nie denselben Namen. Vorher standen ein Setup „ohne Angabe“ und die Trades ohne Setup als zwei Zeilen mit
     /// einem Namen da (vierte ChatGPT-Prüfung 24.12.2026, E16).
+    ///
+    /// Verglichen wird der Name, wie eine Tabelle ihn zeigt (`Format.einzeilig`): Eine Karte „ohne  Angabe“ mit zwei
+    /// Leerzeichen blieb sonst ohne Anführungszeichen und hieß nach dem Kürzen wie die Trades ohne Setup (fünfte
+    /// ChatGPT-Prüfung 24.12.2026, F15).
     static func gruppenname(_ schluessel: String?) -> String {
         guard let schluessel else { return ohneAngabe }
-        var kern = Substring(schluessel)
+        var kern = Substring(Format.einzeilig(schluessel))
         while kern.hasPrefix("„"), kern.hasSuffix("“") { kern = kern.dropFirst().dropLast() }
         return Setup.schluessel(String(kern)) == ohneAngabe.lowercased() ? "„\(schluessel)“" : schluessel
+    }
+}
+
+/// Namen der Setups in Tabellen der Erweiterung: je Setup des Kontos einer, und keine zwei gleich.
+///
+/// Eine Tabellenzelle ist einzeilig und höchstens 40 Zeichen lang (`Format.kurz`). Danach können zwei Setups gleich
+/// heißen, die in der App getrennt stehen: „A  B“ mit zwei Leerzeichen und „A B“, oder zwei lange Namen mit gleichem
+/// Anfang. Das zweite trägt dann eine Nummer, „A B (2)“. Gleich heißt wie in der App ohne Blick auf Groß- und
+/// Kleinschreibung (`Setup.schluessel`): „Day  Trade“ und „day trade“ sind zwei Setups und läsen sich sonst wie
+/// eines. Die Namen entstehen aus allen Setups des Kontos, nicht aus denen des Zeitraums: So heißt ein Setup in
+/// jeder Antwort zu diesem Konto aus derselben Datei gleich (fünfte ChatGPT-Prüfung 24.12.2026, F15).
+///
+/// Grenze: Die Nummer gilt je Konto und Datei. Kommt später ein Setup dazu, das gekürzt gleich heißt, oder führt
+/// ein anderes Konto es schon, kann sie wandern.
+struct Setupanzeige {
+    /// Gruppenname je Setup-Text des Kontos.
+    let setups: Setupnamen
+    /// Anzeigename je Gruppenname (`Setupnamen.name`).
+    private(set) var namen: [String: String] = [:]
+    /// Die Anzeigenamen, die eine Nummer tragen.
+    private(set) var nummeriert: Set<String> = []
+
+    init(_ setups: Setupnamen) {
+        self.setups = setups
+        var vergeben: Set<String> = [Journalgruppe.ohneAngabe.lowercased()]
+        // Wen das Kürzen nicht verändert, der behält den Namen; die Nummer bekommt der, den es verändert hat.
+        let geordnet = Set(setups.jeSchluessel.values)
+            .map { (name: $0, rang: Format.kurz($0, zeichen: 40) == $0 ? 0 : 1) }
+            .sorted { ($0.rang, $0.name) < ($1.rang, $1.name) }
+        for eintrag in geordnet {
+            let kurz = Format.kurz(Journalgruppe.gruppenname(eintrag.name), zeichen: 40)
+            var anzeige = kurz
+            var nummer = 1
+            while !vergeben.insert(anzeige.lowercased()).inserted {
+                nummer += 1
+                anzeige = "\(kurz) (\(nummer))"
+            }
+            namen[eintrag.name] = anzeige
+            if nummer > 1 { nummeriert.insert(anzeige) }
+        }
+    }
+
+    /// Name der Gruppe in einer Tabelle; `nil` sind die Trades ohne Setup.
+    func name(_ gruppe: String?) -> String {
+        guard let gruppe else { return Journalgruppe.ohneAngabe }
+        return namen[gruppe] ?? Format.kurz(Journalgruppe.gruppenname(gruppe), zeichen: 40)
+    }
+
+    /// Derselbe Name zu einem Setup-Text, wie er im Journal oder an einer Karte steht; `nil` ohne Text.
+    func zuText(_ text: String?) -> String? { setups.name(text).map { name($0) } }
+
+    /// Satz zu den Nummern; `nil`, wenn keiner der gezeigten Namen eine trägt. Er nennt die Namen mit Nummer, denn
+    /// ein Setup kann von sich aus „D x (2)“ heißen.
+    func hinweis(_ gezeigt: [String]) -> String? {
+        let mitNummer = Set(gezeigt).intersection(nummeriert).sorted().map { "„\($0)“" }
+        guard !mitNummer.isEmpty else { return nil }
+        return "Die Nummer bei \(mitNummer.joined(separator: ", ")) hat die Erweiterung angehängt: Ohne sie hieße das "
+            + "Setup in der Tabelle wie ein anderes. Was beide unterscheidet (Leerraum, ein senkrechter Strich oder "
+            + "Text hinter dem 40. Zeichen), zeigt die Tabelle nicht; in der App stehen sie getrennt."
     }
 }
 
@@ -75,18 +138,28 @@ extension Anfrage {
         Setupnamen(journal: konto.journal.values.compactMap(\.setup), karten: (export.playbook ?? []).map(\.name))
     }
 
-    /// Kennzahlen je Gruppe; „ohne Angabe“ zuletzt, sonst alphabetisch. Namen nach `Journalgruppe.gruppenname`.
+    /// Namen der Setups für Tabellen dieses Kontos (`Setupanzeige`).
+    var setupanzeige: Setupanzeige { Setupanzeige(setupnamen) }
+
+    /// Kennzahlen je Gruppe; „ohne Angabe“ zuletzt, sonst alphabetisch, Setups nach dem Namen in der Tabelle. Namen
+    /// nach `Journalgruppe.gruppenname`, bei Setups nach `Setupanzeige`: fertig für die Tabelle und nie zwei gleich.
     func gruppen(_ trades: [Trade], nach gruppe: Journalgruppe) -> [(name: String, kennzahlen: Kennzahlen)] {
         let setups = setupnamen
-        return Dictionary(grouping: trades) { gruppe.schluessel(journal($0), setups: setups) }
+        let anzeige = Setupanzeige(setups)
+        let gruppiert = Dictionary(grouping: trades) { gruppe.schluessel(journal($0), setups: setups) }
+        let benannt: [(schluessel: String?, name: String, trades: [Trade])] = gruppiert.map {
+            ($0.key, gruppe == .setup ? anzeige.name($0.key) : Journalgruppe.gruppenname($0.key), $0.value)
+        }
+        return benannt
             .sorted { a, b in
-                switch (a.key, b.key) {
-                case let (x?, y?): return x < y
+                switch (a.schluessel, b.schluessel) {
+                // Setups nach dem gezeigten Namen: „A B“ steht vor „A B (2)“, das in der App „A  B“ heißt.
+                case let (x?, y?): return gruppe == .setup ? a.name < b.name : x < y
                 case (_?, nil): return true
                 case (nil, _): return false
                 }
             }
-            .map { (name: Journalgruppe.gruppenname($0.key), kennzahlen: Kennzahlen(trades: $0.value)) }
+            .map { (name: $0.name, kennzahlen: Kennzahlen(trades: $0.trades)) }
     }
 
     /// Wie viele Trades eine Angabe haben: (Setup, Regeltreue, Zustand, Grund).
