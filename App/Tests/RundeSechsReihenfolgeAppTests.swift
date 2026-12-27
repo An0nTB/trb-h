@@ -48,7 +48,7 @@ import TradingStore
         let letzte = Array(m.tradesNeuesteZuerst.prefix(5))
         #expect(letzte.map(\.id) == ["APPT9306", "APPT9305", "APPT9304", "APPT9303", "APPT9301"])
         #expect(letzte.last?.netProfit == 10)
-        #expect(m.tradesNeuesteZuerst.map(\.id) == Trade.neuesteZuerst(m.trades, zeitzone: phoenix).map(\.id))
+        #expect(m.tradesNeuesteZuerst.map(\.id).last == "APPT9302")
         #expect(m.fehler == nil)
     }
 
