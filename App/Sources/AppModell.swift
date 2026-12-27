@@ -967,7 +967,8 @@ final class AppModell {
     /// und Monatstief bis Tagesende, Trades je Setup an dem Tag und die jetzt offenen Positionen. Beträge in
     /// Kontowährung. Tiefststand, Setup-Zählung und offenes Risiko kommen aus dem Kern, damit die Ampel an
     /// derselben Zahl misst wie die Prüfung (ChatGPT-Gegenprüfung 22.12.2026).
-    func ampelbezug(_ stand: Regelpruefung.Tagesstand) -> Ampelbezug {
+    /// - Parameter jetzt: Zeitpunkt, für den die offenen Positionen zählen (`Regelpruefung.jetztOffen`).
+    func ampelbezug(_ stand: Regelpruefung.Tagesstand, jetzt: Date = Date()) -> Ampelbezug {
         let kalender = self.kalender
         let mitBetrag = angleich.trades
         let monatsbeginn = monatsanfang(stand.tag, kalender)
@@ -987,12 +988,16 @@ final class AppModell {
         bezug.setupTrades = Ampelbezug.setupzaehlung(playbook: playbook, stand: stand)
         bezug.haltedauerAktiv = Regelpruefung.haltedauerAktiv(playbook)
         let offene = offeneRegelpositionen
-        bezug.offene = offene
-        bezug.offenesRisiko = Regelpruefung.offenesRisiko(angleich, offene: offene, zeitzone: zeitzone)
-        bezug.offeneOhneRisiko = Regelpruefung.offeneOhneRisiko(angleich, offene: offene, zeitzone: zeitzone)
-        bezug.standHeute = regeln.kontostand?.stand(bei: kalender.startOfDay(for: Date()), trades: mitBetrag,
+        // Anzahl, Verstöße und Risikosumme für denselben Zeitpunkt: Ein Eintrag mit Einstieg nach jetzt zählt in
+        // keiner der drei (sechste ChatGPT-Prüfung 27.12.2026, G3; Doc 02 Nr. 108).
+        let jetztOffen = Regelpruefung.jetztOffen(offene, zeitzone: zeitzone, jetzt: jetzt)
+        bezug.offene = jetztOffen
+        bezug.offenesRisiko = Regelpruefung.offenesRisiko(angleich, offene: offene, zeitzone: zeitzone, jetzt: jetzt)
+        bezug.offeneOhneRisiko = Regelpruefung.offeneOhneRisiko(angleich, offene: offene, zeitzone: zeitzone,
+                                                                jetzt: jetzt)
+        bezug.standHeute = regeln.kontostand?.stand(bei: kalender.startOfDay(for: jetzt), trades: mitBetrag,
                                                     kalender: kalender)
-        bezug.offeneVerstoesse = offeneVerstoesse(offene)
+        bezug.offeneVerstoesse = offeneVerstoesse(jetztOffen)
         return bezug
     }
 

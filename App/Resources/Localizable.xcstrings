@@ -5251,6 +5251,16 @@
         }
       }
     },
+    "Der Ausstieg liegt in der Zukunft. Ein laufender Trade braucht „Trade noch offen“." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The exit is in the future. A running trade needs “Trade still open”."
+          }
+        }
+      }
+    },
     "Der Auszug nennt die Produktart nicht. Bis du sie wählst, zählt der Trade in der Steuer als „nicht zugeordnet“. Die Wahl gilt für alle Trades dieses Kontos mit demselben Symbol." : {
       "localizations" : {
         "en" : {
@@ -5318,6 +5328,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The Claude connector and the export folder run on the Mac."
+          }
+        }
+      }
+    },
+    "Der Einstieg liegt in der Zukunft." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The entry is in the future."
           }
         }
       }

@@ -1,0 +1,67 @@
+import Foundation
+import Testing
+@testable import TradingCore
+
+/// Sechste ChatGPT-Prüfung vom 27.12.2026 (main befe45a), Paket 4 (G3; Tim 27.12.2026, Doc 02 Nr. 108): Offen ist
+/// zu einem Zeitpunkt nur, was bis dahin eröffnet hat. Anzahl, Verstöße und Risikosumme der Ampel gelten für
+/// denselben Zeitpunkt. Nur erfundene Daten.
+
+private func zeit(_ iso: String) -> Date { ISO8601DateFormatter().date(from: iso + "Z")! }
+private let utc = TimeZone(secondsFromGMT: 0)!
+/// UTC−7 ohne Sommerzeit: Der Tag beginnt dort um 07:00 UTC.
+private let phoenix = TimeZone(identifier: "America/Phoenix")!
+
+/// Zwei offene Hand-Trades in verschiedenen Werten: A um 09:00 mit Risiko 20, B versehentlich um 14:00 mit Risiko
+/// 60. Grenzen: eine Position, 70 offenes Risiko.
+private let a = OffenerTrade(id: "A", openTime: zeit("2026-10-15T09:00:00"), risiko: 20)
+private let b = OffenerTrade(id: "B", openTime: zeit("2026-10-15T14:00:00"), risiko: 60)
+
+/// Um 12:00 zählt A allein: eine Position, Risiko 20. Vorher zählte B schon mit: „2 von 1“.
+@Test func r6G3EinstiegInDerZukunftIstNochNichtOffen() {
+    let mittag = zeit("2026-10-15T12:00:00")
+    let offen: [String] = Regelpruefung.jetztOffen([a, b], zeitzone: utc, jetzt: mittag).map(\.id)
+    #expect(offen == ["A"])
+    #expect(OffenerTrade.positionen(Regelpruefung.jetztOffen([a, b], zeitzone: utc, jetzt: mittag)) == 1)
+    #expect(Regelpruefung.offenesRisiko([], offene: [a, b], zeitzone: utc, jetzt: mittag) == 20)
+    #expect(Regelpruefung.offeneOhneRisiko([], offene: [a, b], zeitzone: utc, jetzt: mittag) == 0)
+}
+
+/// Ab 14:00 zählt B: zwei Positionen, Risiko 80. Genau um 14:00 ist B schon offen.
+@Test func r6G3AbDemEinstiegZaehltDiePosition() {
+    for jetzt in [zeit("2026-10-15T14:00:00"), zeit("2026-10-15T15:00:00")] {
+        let offen: [String] = Regelpruefung.jetztOffen([a, b], zeitzone: utc, jetzt: jetzt).map(\.id)
+        #expect(offen == ["A", "B"])
+        #expect(Regelpruefung.offenesRisiko([], offene: [a, b], zeitzone: utc, jetzt: jetzt) == 80)
+    }
+    #expect(Regelpruefung.jetztOffen([a, b], zeitzone: utc, jetzt: zeit("2026-10-15T08:00:00")).isEmpty)
+    #expect(Regelpruefung.jetztOffen([], zeitzone: utc, jetzt: zeit("2026-10-15T08:00:00")).isEmpty)
+}
+
+/// Die Prüfung meldet die Verstöße am Einstieg von B wie bisher. Für den Stand von 12:00 zählt keiner davon: Die
+/// Ampel nimmt nur Verstöße an Einträgen, die jetzt offen sind. Um 15:00 zählen beide.
+@Test func r6G3VerstoesseNurAnJetztOffenenPositionen() {
+    let regeln = Handelsregeln(maxOffenePositionen: 1, maxOffenesRisiko: 70)
+    let mittag = zeit("2026-10-15T12:00:00"), spaeter = zeit("2026-10-15T15:00:00")
+    let verstoesse = Regelpruefung.pruefe([], regeln: regeln, zeitzone: utc, offene: [a, b], jetzt: mittag)
+    let anB: Set<Regelverstoss.Art> = Set(verstoesse.filter { $0.trade == "B" }.map(\.art))
+    #expect(anB == [.offenePositionen, .offenesRisiko])
+    #expect(!verstoesse.contains { $0.trade == "A" })
+    let jetztOffen = Set(Regelpruefung.jetztOffen([a, b], zeitzone: utc, jetzt: mittag).map(\.id))
+    #expect(verstoesse.filter { jetztOffen.contains($0.trade) }.isEmpty)
+    let dannOffen = Set(Regelpruefung.jetztOffen([a, b], zeitzone: utc, jetzt: spaeter).map(\.id))
+    #expect(verstoesse.filter { dannOffen.contains($0.trade) }.count == 2)
+}
+
+/// Westlich von UTC steht ein Kauf nur mit Datum am Tagesbeginn des Nutzers (07:00 UTC). Wie beim offenen Risiko
+/// zählt eine Buchung des Tags, der in UTC läuft, schon vorher: Was gebucht ist, liegt hinter jetzt. Eine Buchung
+/// vom Folgetag zählt nicht.
+@Test func r6G3KaufNurMitDatumWieBeimOffenenRisiko() {
+    let heute = OffenerTrade(id: "H", openTime: zeit("2026-10-15T00:00:00"), nurDatum: true, risiko: 30)
+    let morgen = OffenerTrade(id: "M", openTime: zeit("2026-10-16T00:00:00"), nurDatum: true, risiko: 40)
+    let jetzt = zeit("2026-10-15T02:00:00")
+    let offen: [String] = Regelpruefung.jetztOffen([heute, morgen], zeitzone: phoenix, jetzt: jetzt).map(\.id)
+    #expect(offen == ["H"])
+    #expect(Regelpruefung.offenesRisiko([], offene: [heute, morgen], zeitzone: phoenix, jetzt: jetzt) == 30)
+    let inUTC: [String] = Regelpruefung.jetztOffen([heute, morgen], zeitzone: utc, jetzt: jetzt).map(\.id)
+    #expect(inUTC == ["H"])
+}

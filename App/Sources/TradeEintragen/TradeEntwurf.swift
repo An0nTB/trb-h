@@ -137,7 +137,30 @@ struct TradeEntwurf: Equatable {
     /// Fachliche Probleme des Trades (leer, wenn er gespeichert werden kann) plus fehlende Angaben.
     var probleme: [ManuellerTrade.Problem] { trade?.pruefe() ?? [] }
 
-    var speicherbar: Bool { luecken().isEmpty && trade != nil && probleme.isEmpty }
+    /// Eine Zeit im Formular, die nach jetzt liegt (Tim 27.12.2026, Doc 02 Nr. 108).
+    enum Zeitproblem: Equatable {
+        case einstiegInDerZukunft, ausstiegInDerZukunft
+    }
+
+    /// Spielraum gegen jetzt: Das Formular stellt Minuten ein, die Vorgabe „jetzt“ trägt Sekunden.
+    static let zeitspielraum: TimeInterval = 60
+
+    /// Ein Einstieg in der Zukunft ist kein Trade: Die Regelprüfung bewertet ihn sofort, obwohl es ihn noch nicht
+    /// gibt. Vorher nahm das Formular jede Zeit; ein Tippfehler bei der Uhrzeit färbte die Lampen „Offene
+    /// Positionen“ und „Offenes Risiko“ rot (sechste ChatGPT-Prüfung 27.12.2026, G3). Für den Ausstieg eines
+    /// geschlossenen Trades gilt dasselbe; ein laufender Trade ist „noch offen“.
+    func zeitprobleme(jetzt: Date) -> [Zeitproblem] {
+        let grenze = jetzt.addingTimeInterval(Self.zeitspielraum)
+        if einstieg > grenze { return [.einstiegInDerZukunft] }
+        if !offen, ausstiegBekannt, ausstieg > grenze { return [.ausstiegInDerZukunft] }
+        return []
+    }
+
+    var speicherbar: Bool { istSpeicherbar(jetzt: Date()) }
+
+    func istSpeicherbar(jetzt: Date) -> Bool {
+        luecken().isEmpty && trade != nil && probleme.isEmpty && zeitprobleme(jetzt: jetzt).isEmpty
+    }
 
     /// Angaben, die keine Spalte der Position sind; leere Texte werden `nil`.
     var angaben: TradeAngaben {
@@ -213,9 +236,19 @@ struct TradeEntwurf: Equatable {
         }
     }
 
+    static func text(_ problem: Zeitproblem) -> String {
+        switch problem {
+        case .einstiegInDerZukunft: String(localized: "Der Einstieg liegt in der Zukunft.")
+        case .ausstiegInDerZukunft:
+            String(localized: "Der Ausstieg liegt in der Zukunft. Ein laufender Trade braucht „Trade noch offen“.")
+        }
+    }
+
     /// Alle Gründe, warum „Trade sichern“ grau ist, in fester Reihenfolge.
-    var hinderungsgruende: [String] {
-        luecken().map(Self.text) + probleme.map(Self.text)
+    var hinderungsgruende: [String] { gruende(jetzt: Date()) }
+
+    func gruende(jetzt: Date) -> [String] {
+        luecken().map(Self.text) + probleme.map(Self.text) + zeitprobleme(jetzt: jetzt).map(Self.text)
     }
 
     private static func ohneLeere(_ text: String) -> String? {

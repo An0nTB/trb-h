@@ -256,6 +256,18 @@ extension Regelpruefung {
         return Regelposition.Kaufstelle(max(jetzt, Trade.imKalender(utcTag, nurDatum: true, kalender: kalender)))
     }
 
+    /// Die offenen Einträge, deren Einstieg bei `jetzt` schon war, an derselben Stelle wie `offenesRisiko`
+    /// (`stelleJetzt`). Ein Eintrag mit Einstieg in der Zukunft ist noch keine offene Position. Ampel und
+    /// Erweiterung zählen diese Einträge und nennen nur ihre Verstöße: Anzahl, Verstöße und Risikosumme beschreiben
+    /// so denselben Zeitpunkt. Vorher zählte ein Hand-Trade mit Einstieg um 14:00 schon um 12:00 als Position und
+    /// färbte mit seinem Verstoß beide Lampen rot, während die Risikosumme ihn nicht enthielt (sechste
+    /// ChatGPT-Prüfung 27.12.2026, G3; Tim 27.12.2026, Doc 02 Nr. 108).
+    public static func jetztOffen(_ offene: [OffenerTrade], zeitzone: TimeZone, jetzt: Date = Date()) -> [OffenerTrade] {
+        let kalender = Tiefenanalyse.kalender(zeitzone)
+        let stelle = stelleJetzt(jetzt, kalender: kalender)
+        return offene.filter { Regelposition.Teil($0, kalender: kalender).beginn <= stelle }
+    }
+
     /// Offenes Risiko der jetzt offenen Positionen in Kontowährung, gerechnet wie beim Einstieg: nur die Stücke,
     /// die noch offen sind, das geplante Risiko einmal je Position (`Regelposition.risiko`). Für die Ampel, damit
     /// sie dieselbe Zahl zeigt, an der die Prüfung misst.
