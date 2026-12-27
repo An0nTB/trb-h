@@ -134,7 +134,13 @@ public enum Ausgabe {
         t.append("- Journal ausgefüllt im Zeitraum: Setup \(abdeckung.setup), Regeltreue \(abdeckung.regeltreue), "
             + "Zustand \(abdeckung.zustand), Grund \(abdeckung.grund) von \(k.anzahl) Trades. "
             + "Gründe einzelner Trades über hole_trades.")
-        if regeln.isEmpty { t.append("- Handelsregeln: keine in der App eingetragen.") }
+        if regeln.isEmpty {
+            t.append("- Handelsregeln: keine in der App eingetragen.")
+            // Ohne den Abschnitt der Regeln stünde die Kurslücke einer Teilantwort nirgends (G12).
+            if let luecke = anfrage.kursluecke(a.trades) {
+                t.append("- " + luecke + " In den Summen des Kontos in \(anfrage.kontowaehrung) fehlen sie.")
+            }
+        }
         if muster.isEmpty {
             t.append("- Muster: keine Gruppe mit je 30 Trades in Gruppe und Rest, also frühestens ab 60 Trades im Zeitraum.")
         }
@@ -173,6 +179,15 @@ public enum Ausgabe {
     /// ohne Kurse), Trades ohne EZB-Kurs lässt sie weg, und Gleichgesetztes (USDT wie USD) rechnet sie nicht um.
     static func planFehlt(_ anfrage: Anfrage) -> String {
         "Ein geplantes Risiko lautet auf die Kontowährung \(anfrage.kontowaehrung) und fehlt in dieser Antwort."
+    }
+
+    /// Satz unter einer Tabelle mit R in fremder Währung, wenn einem ihrer Trades das R fehlt; sonst `nil`. Der Plan
+    /// steht in Kontowährung und fehlt in der Antwort (`Anfrage.lies`); ohne den Satz stand dort nur „–“, als hätte
+    /// der Trade weder Stop noch Plan. Tiefenanalyse und Auswertung sagten es schon, Trade-Liste und Aufschlüsselung
+    /// nicht (sechste ChatGPT-Prüfung 27.12.2026, G13). Hat jeder Trade sein R, gibt es nichts zu erklären.
+    static func planhinweis(_ anfrage: Anfrage, _ trades: [Trade]) -> String? {
+        guard !anfrage.inKontowaehrung, trades.contains(where: { $0.rMultiple == nil }) else { return nil }
+        return "Trades ohne Risiko aus einem Stop haben hier kein R: " + planFehlt(anfrage)
     }
 
     /// Hinweis auf R aus dem geplanten Risiko (Doc 02 Nr. 64); `nil`, wenn kein Trade so rechnet.
