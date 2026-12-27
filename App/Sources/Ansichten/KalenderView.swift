@@ -337,7 +337,7 @@ private struct TerminTradesKarte: View {
             Divider()
             ForEach(trades, id: \.id) { trade in
                 GridRow {
-                    zelle(Format.zeit(trade.closeTime), trade)
+                    zelle(Format.schluss(trade), trade)
                     zelle(trade.symbol, trade)
                     zelle(Terminformat.imTrade(termine[trade.id] ?? []), trade)
                     zelle(Format.dauer(trade.holdingTime), trade)
@@ -353,7 +353,7 @@ private struct TerminTradesKarte: View {
             } label: {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: Abstand.raster / 2) {
-                        Text(verbatim: "\(trade.symbol) · \(Format.zeit(trade.closeTime))")
+                        Text(verbatim: "\(trade.symbol) · \(Format.schluss(trade))")
                             .font(Schrift.fliesstext)
                             .foregroundStyle(thema.text)
                         Text(verbatim: "\(Terminformat.imTrade(termine[trade.id] ?? [])) · \(Format.dauer(trade.holdingTime))")

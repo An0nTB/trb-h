@@ -25,6 +25,10 @@ public struct Merkmalauswertung: Sendable, Equatable {
     public var merkmale: [JeMerkmal]
     /// Trades ohne ein (nicht leeres) Merkmal.
     public var ohneMerkmal: Int
+    /// Dieselben Trades als Gruppe mit den Kennzahlen der anderen Gruppen; `nil`, wenn jeder Trade ein Merkmal trägt.
+    /// `merkmal` ist leer (kein Merkmal heißt so), den Namen gibt die Anzeige. Vorher gab es nur ihre Zahl: Die Karte
+    /// der App nannte „12 Trades ohne Eintrag“, ihr Netto fehlte (sechste ChatGPT-Prüfung 27.12.2026, G18).
+    public var ohneGruppe: JeMerkmal?
 
     /// - Parameter merkmale: Merkmale je Trade-ID; IDs ohne Trade in `trades` werden übergangen.
     public init(trades: [Trade], merkmale: [Trade.ID: [String]]) {
@@ -32,7 +36,7 @@ public struct Merkmalauswertung: Sendable, Equatable {
         let alleVerlierer = sortiert.filter { $0.outcome == .loss }.count
         var jeSchluessel: [String: [Trade]] = [:]
         var schreibweisen: [String: [String: Int]] = [:]
-        var ohne = 0
+        var ohne: [Trade] = []
         for t in sortiert {
             var gesehen: Set<String> = []
             for roh in merkmale[t.id] ?? [] {
@@ -42,21 +46,24 @@ public struct Merkmalauswertung: Sendable, Equatable {
                 schreibweisen[schluessel, default: [:]][text, default: 0] += 1
                 if gesehen.insert(schluessel).inserted { jeSchluessel[schluessel, default: []].append(t) }
             }
-            if gesehen.isEmpty { ohne += 1 }
+            if gesehen.isEmpty { ohne.append(t) }
+        }
+        func gruppe(_ name: String, _ teil: [Trade]) -> JeMerkmal {
+            let k = Kennzahlen(trades: teil)
+            let anteil: Decimal? = alleVerlierer > 0 ? Decimal(k.verlierer) / Decimal(alleVerlierer) : nil
+            return JeMerkmal(merkmal: name, anzahl: k.anzahl, netto: k.netto, trefferquote: k.trefferquote,
+                             durchschnittR: k.erwartungswertR, verlierer: k.verlierer, anteilAnVerlierern: anteil,
+                             tradeIDs: teil.map(\.id))
         }
         var ergebnis: [JeMerkmal] = []
         for (schluessel, teil) in jeSchluessel {
-            let k = Kennzahlen(trades: teil)
-            let anteil: Decimal? = alleVerlierer > 0 ? Decimal(k.verlierer) / Decimal(alleVerlierer) : nil
-            ergebnis.append(JeMerkmal(
-                merkmal: Self.haeufigste(schreibweisen[schluessel] ?? [:], ersatz: schluessel), anzahl: k.anzahl,
-                netto: k.netto, trefferquote: k.trefferquote, durchschnittR: k.erwartungswertR, verlierer: k.verlierer,
-                anteilAnVerlierern: anteil, tradeIDs: teil.map(\.id)))
+            ergebnis.append(gruppe(Self.haeufigste(schreibweisen[schluessel] ?? [:], ersatz: schluessel), teil))
         }
         self.merkmale = ergebnis.sorted { a, b in
             a.netto != b.netto ? a.netto > b.netto : a.merkmal < b.merkmal
         }
-        ohneMerkmal = ohne
+        ohneMerkmal = ohne.count
+        ohneGruppe = ohne.isEmpty ? nil : gruppe("", ohne)
     }
 
     static func haeufigste(_ zaehlung: [String: Int], ersatz: String) -> String {

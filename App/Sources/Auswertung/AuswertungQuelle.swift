@@ -121,6 +121,37 @@ enum Auswertungsquelle {
         }
     }
 
+    /// Name der Gruppe ohne Eintrag je Merkmal; bei Setup der Name aus der Aufteilung nach Setup.
+    static func ohneMerkmalName(_ art: Merkmalart) -> String {
+        switch art {
+        case .tags: String(localized: "ohne Tag")
+        case .zustand: String(localized: "ohne Zustand")
+        case .marktumfeld: String(localized: "ohne Marktumfeld")
+        case .setup: Gruppenname.setup(Gruppenname.ohneSetup)
+        }
+    }
+
+    /// Gruppen der Karte „Tags, Zustand und Marktumfeld“: die ersten zwölf Merkmale, danach die Trades ohne Eintrag
+    /// als eigene Gruppe mit denselben Kennzahlen, wie die Aufteilung nach Setup sie führt. Vorher nannte die Karte
+    /// von ihnen nur die Zahl; ihr Netto fehlte (sechste ChatGPT-Prüfung 27.12.2026, G18). Ein Merkmal, das wie
+    /// diese Gruppe heißt, steht in Anführungszeichen (`Gruppenname.neben`). Ohne ein einziges Merkmal ist die Liste
+    /// leer: Dann sagt die Karte, wo es eingetragen wird.
+    static func merkmalgruppen(_ auswertung: Merkmalauswertung, art: Merkmalart) -> [Merkmalauswertung.JeMerkmal] {
+        guard !auswertung.merkmale.isEmpty else { return [] }
+        let ohne = ohneMerkmalName(art)
+        var gruppen: [Merkmalauswertung.JeMerkmal] = []
+        for je in auswertung.merkmale.prefix(12) {
+            var gruppe = je
+            gruppe.merkmal = Gruppenname.neben(ohne, je.merkmal)
+            gruppen.append(gruppe)
+        }
+        if var rest = auswertung.ohneGruppe {
+            rest.merkmal = ohne
+            gruppen.append(rest)
+        }
+        return gruppen
+    }
+
     static func zustandName(_ zustand: Int) -> String {
         String(localized: "Zustand \(zustand) von 5")
     }
@@ -223,7 +254,9 @@ enum Auswertungsquelle {
         case .wochentag: return Gruppenname.wochentag(befund.schluessel)
         case .stunde: return Int(befund.schluessel).map(stundeName) ?? befund.schluessel
         case .haltedauer: return Gruppenname.haltedauer(befund.schluessel)
-        case .symbol: return befund.schluessel
+        // Ein Wert, der wörtlich „ohne Setup“ heißt, steht in Anführungszeichen wie ein Setup dieses Namens: In der
+        // Liste stehen Werte und die Gruppe ohne Setup untereinander (sechste ChatGPT-Prüfung 27.12.2026, G17).
+        case .symbol: return Gruppenname.neben(Gruppenname.setup(Gruppenname.ohneSetup), befund.schluessel)
         // Die Trades ohne Setup heißen wie in der Aufteilung nach Setup: „ohne Setup“ (`Gruppenname.setup`).
         case .setup:
             guard befund.schluessel != Tiefenanalyse.Gruppenbefund.ohneSetup else { return Gruppenname.setup(befund.schluessel) }

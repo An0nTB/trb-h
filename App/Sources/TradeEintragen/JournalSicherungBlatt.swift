@@ -109,7 +109,7 @@ struct JournalSicherungBlatt: View {
         Text("Neues Konto in Euro: Das Journal rechnet nur in Euro. Gleicher Name beim nächsten Import, dann kommen nur neue Trades dazu.")
             .font(Schrift.beschriftung)
             .foregroundStyle(thema.textSchwach)
-        Text("Das Journal kennt keine Ausstiegszeit und keine Gebühren: Die Trades zählen nur mit Datum, Uhrzeit- und Haltedauer-Auswertungen lassen sie aus.")
+        Text("Das Journal kennt keine Ausstiegszeit und keine Gebühren: Der Schluss zählt nur mit Datum, die Haltedauer fehlt. Die Uhrzeit des Einstiegs zählt mit, wo sie im Journal steht.")
             .font(Schrift.beschriftung)
             .foregroundStyle(thema.textSchwach)
         let neue = gelesen.neueSetups(playbook: modell.playbook.map(\.name))

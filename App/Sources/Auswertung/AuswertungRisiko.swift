@@ -37,7 +37,7 @@ struct VerteilungKarte: View {
             .labelsHidden()
             .fixedSize()
             if klassen.isEmpty {
-                Erklaerung(inR ? String(localized: "Kein Trade mit bekanntem Risiko. Ohne Stop oder geplantes Risiko gibt es kein R.")
+                Erklaerung(inR ? String(localized: "Kein Trade mit bekanntem Risiko. Ohne Risiko aus einem Stop und ohne geplantes Risiko gibt es kein R.")
                                : String(localized: "Keine Trades im gewählten Zeitraum."))
             } else {
                 histogramm(klassen)

@@ -12,6 +12,14 @@ enum Format {
         wert.formatted(.currency(code: waehrung))
     }
 
+    /// Betrag mit Vorzeichen oder ein Strich, wenn es den Wert nicht gibt: ein Durchschnitt ohne Gewinner oder ohne
+    /// Verlierer, die Erwartung ohne Trades. Vorher stand dort „0,00“, als gäbe es einen Durchschnitt von null
+    /// (sechste ChatGPT-Prüfung 27.12.2026, G1).
+    static func geldOderStrich(_ wert: Decimal?, _ waehrung: String) -> String {
+        guard let wert else { return "–" }
+        return geld(wert, waehrung)
+    }
+
     static func prozent(_ wert: Decimal?) -> String {
         guard let wert else { return "–" }
         return wert.formatted(.percent.precision(.fractionLength(1)))
@@ -54,6 +62,19 @@ enum Format {
 
     static func uhrzeit(_ datum: Date) -> String {
         datum.formatted(.dateTime.hour().minute())
+    }
+
+    /// Schluss eines Trades für Listen: Tag und Uhrzeit wie `zeit`. Hat der Schluss keine Uhrzeit (Buchung nur mit
+    /// Datum oder von Hand ohne Ausstiegszeit), steht der Buchungstag ohne Uhrzeit, im Kalender des Nutzers wie im
+    /// Kern (`Trade.schlusstag`). Vorher zeigten die Listen die gespeicherte Zeit: für eine Buchung am 15.10.
+    /// westlich von UTC „14.10., 17:00“, den Vortag mit einer Uhrzeit, die es nie gab (Durchsicht zur sechsten
+    /// ChatGPT-Prüfung 27.12.2026).
+    static func schluss(_ trade: Trade, zeitzone: TimeZone = .current) -> String {
+        let tag = Date.FormatStyle(timeZone: zeitzone).day(.twoDigits).month(.twoDigits)
+        guard trade.schlussOhneUhrzeit else { return trade.closeTime.formatted(tag.hour().minute()) }
+        var kalender = Calendar(identifier: .gregorian)
+        kalender.timeZone = zeitzone
+        return trade.schlusstag(kalender).formatted(tag)
     }
 
     /// Datum mit Jahr, z. B. „02.06.2025“.

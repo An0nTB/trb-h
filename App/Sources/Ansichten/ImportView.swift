@@ -371,7 +371,7 @@ struct ImportBlatt: View {
                 Text("\(ohneStop) Trades ohne Stop im Export")
                     .font(.headline)
                     .foregroundStyle(thema.text)
-                Text("Im Export steht nur der letzte Stop-Loss. Ohne Stop kein R; der Trade wird markiert. Stop nachtragen: Trade anklicken, rechts beim Stop eintragen.")
+                Text("Im Export steht nur der letzte Stop-Loss. Ohne Stop rechnet R nur mit einem geplanten Risiko; der Trade wird markiert. Stop nachtragen: Trade anklicken, rechts beim Stop eintragen.")
                     .font(Schrift.beschriftung)
                     .foregroundStyle(thema.textSchwach)
             }
@@ -673,7 +673,7 @@ struct ImportBlatt: View {
         }
 
         if ohneStop > 0 {
-            Text("\(ohneStop) Trades ohne Stop im Export: ohne Stop kein R; Stop nachtragen geht im Inspektor.")
+            Text("\(ohneStop) Trades ohne Stop im Export: R dann nur aus geplantem Risiko; Stop nachtragen geht im Inspektor.")
                 .font(Schrift.beschriftung)
                 .foregroundStyle(thema.textSchwach)
         }
@@ -783,7 +783,7 @@ struct ImportBlatt: View {
         }
 
         if ohneStop > 0 {
-            Text("\(ohneStop) Trades ohne Stop im Export: ohne Stop kein R; Stop nachtragen geht im Inspektor.")
+            Text("\(ohneStop) Trades ohne Stop im Export: R dann nur aus geplantem Risiko; Stop nachtragen geht im Inspektor.")
                 .font(Schrift.beschriftung)
                 .foregroundStyle(thema.textSchwach)
         }

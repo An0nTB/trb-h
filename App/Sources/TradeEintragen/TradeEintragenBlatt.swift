@@ -107,7 +107,7 @@ struct TradeEintragenBlatt: View {
             DatePicker("Ausstieg", selection: $entwurf.ausstieg, in: entwurf.einstieg...,
                        displayedComponents: [.date, .hourAndMinute])
         } else {
-            hinweis("Ohne Ausstiegszeit zählt der Trade nur mit Datum; Uhrzeit- und Haltedauer-Auswertungen lassen ihn aus.")
+            hinweis("Ohne Ausstiegszeit zählt der Schluss nur mit Datum: Die Haltedauer fehlt. Die Uhrzeit des Einstiegs zählt weiter, etwa bei Stunde und Trade-Nummer am Tag.")
         }
     }
 
@@ -348,15 +348,15 @@ struct TradeEintragenBlatt: View {
         if let plan = entwurf.planRisiko {
             let betrag = Format.betrag(plan, waehrung)
             return String(
-                localized: "Ohne Stop rechnet Henry mit dem geplanten Risiko des Trades: \(betrag) (angenommen).")
+                localized: "Ohne Risiko aus einem Stop rechnet Henry mit dem geplanten Risiko des Trades: \(betrag) (angenommen).")
         }
         guard let standard = standardRisiko else {
-            return String(localized: "Ohne Stop und ohne Standard-Risiko bleibt R offen.")
+            return String(localized: "Ohne Risiko aus einem Stop und ohne Standard-Risiko bleibt R offen.")
         }
         let betrag = Format.betrag(standard.betrag, waehrung)
         return standard.herkunft == .setup
-            ? String(localized: "Ohne Stop rechnet Henry mit dem Standard-Risiko des Setups: \(betrag) (angenommen).")
-            : String(localized: "Ohne Stop rechnet Henry mit dem Standard-Risiko des Kontos: \(betrag) (angenommen).")
+            ? String(localized: "Ohne Risiko aus einem Stop rechnet Henry mit dem Standard-Risiko des Setups: \(betrag) (angenommen).")
+            : String(localized: "Ohne Risiko aus einem Stop rechnet Henry mit dem Standard-Risiko des Kontos: \(betrag) (angenommen).")
     }
 
     private var rText: String {

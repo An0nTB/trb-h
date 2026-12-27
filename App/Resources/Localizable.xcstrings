@@ -1800,6 +1800,7 @@
       }
     },
     "%lld Trades ohne Eintrag." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1853,6 +1854,16 @@
         }
       }
     },
+    "%lld Trades ohne EZB-Kurs am Schlusstag sind nicht geprüft; ihre Ergebnisse fehlen im Saldo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld trades without an ECB rate on the closing day are not checked; their results are missing from the balance."
+          }
+        }
+      }
+    },
     "%lld Trades ohne Kerzen von der Quelle (etwa ohne Umsatz im Zeitraum); gespeicherte Kurse bleiben." : {
       "localizations" : {
         "en" : {
@@ -1896,11 +1907,22 @@
       }
     },
     "%lld Trades ohne Stop im Export: ohne Stop kein R; Stop nachtragen geht im Inspektor." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld trades without stop in the export: no stop, no R; you can add the stop in the inspector."
+          }
+        }
+      }
+    },
+    "%lld Trades ohne Stop im Export: R dann nur aus geplantem Risiko; Stop nachtragen geht im Inspektor." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld trades without stop in the export: R then only from planned risk; you can add the stop in the inspector."
           }
         }
       }
@@ -4894,7 +4916,18 @@
         }
       }
     },
+    "Das Journal kennt keine Ausstiegszeit und keine Gebühren: Der Schluss zählt nur mit Datum, die Haltedauer fehlt. Die Uhrzeit des Einstiegs zählt mit, wo sie im Journal steht." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The journal has no exit time and no fees: the close counts by date only, and the holding time is missing. The entry time counts where the journal has one."
+          }
+        }
+      }
+    },
     "Das Journal kennt keine Ausstiegszeit und keine Gebühren: Die Trades zählen nur mit Datum, Uhrzeit- und Haltedauer-Auswertungen lassen sie aus." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6215,6 +6248,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The clock does not accept these entries of the saved selection, for example after a file changed later. Deleting or recreating fixes it."
+          }
+        }
+      }
+    },
+    "Diese Karte hat keine Wirkung: Die Karte „%@“ heißt bis auf Groß- und Kleinschreibung gleich und steht im Playbook vor ihr. Grenzen, Standard-Risiko und Prüfung gelten von dort." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This card has no effect: the card “%@” has the same name apart from upper and lower case and comes before it in the playbook. Limits, default risk and check apply from there."
           }
         }
       }
@@ -9184,7 +9227,18 @@
         }
       }
     },
+    "Geplanter Verlust bis zum Stop. Ohne Risiko aus einem Stop rechnet R damit, als angenommen gekennzeichnet; leer gilt der Standard des Setups oder Kontos (Einstellungen)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planned loss down to the stop. Without a risk from a stop, R uses this and is marked as assumed; if empty, the setup or account default applies (Settings)."
+          }
+        }
+      }
+    },
     "Geplanter Verlust bis zum Stop. Ohne Stop rechnet R damit, als angenommen gekennzeichnet; leer gilt der Standard des Setups oder Kontos (Einstellungen)." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -9631,7 +9685,18 @@
         }
       }
     },
+    "Gilt für Trades dieses Setups ohne Risiko aus einem Stop und ohne eigenes Risiko, in der Währung des jeweiligen Kontos; R ist dann als angenommen gekennzeichnet. Geht dem Standard des Kontos vor. Leer heißt kein Standard." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applies to trades of this setup without a risk from a stop and without their own risk, in the currency of the respective account; R is then marked as assumed. Takes precedence over the account default. Empty means no default."
+          }
+        }
+      }
+    },
     "Gilt für Trades dieses Setups ohne Stop und ohne eigenes Risiko, in der Währung des jeweiligen Kontos; R ist dann als angenommen gekennzeichnet. Geht dem Standard des Kontos vor. Leer heißt kein Standard." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -9641,7 +9706,18 @@
         }
       }
     },
+    "Gilt für Trades ohne Risiko aus einem Stop und ohne eigenes Risiko; R ist dann als angenommen gekennzeichnet. Ein Standard der Setup-Karte geht vor, ein Risiko aus einem Stop immer." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applies to trades without a risk from a stop and without their own risk; R is then marked as assumed. A setup card default takes precedence, and a risk from a stop always does."
+          }
+        }
+      }
+    },
     "Gilt für Trades ohne Stop und ohne eigenes Risiko; R ist dann als angenommen gekennzeichnet. Ein Standard der Setup-Karte geht vor, ein echter Stop immer." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10720,11 +10796,22 @@
       }
     },
     "Im Export steht nur der letzte Stop-Loss. Ohne Stop kein R; der Trade wird markiert. Stop nachtragen: Trade anklicken, rechts beim Stop eintragen." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The export only contains the last stop loss. No stop means no R; the trade is flagged. To add a stop: click the trade and enter it on the right under Stop."
+          }
+        }
+      }
+    },
+    "Im Export steht nur der letzte Stop-Loss. Ohne Stop rechnet R nur mit einem geplanten Risiko; der Trade wird markiert. Stop nachtragen: Trade anklicken, rechts beim Stop eintragen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The export only contains the last stop loss. Without a stop, R only uses a planned risk; the trade is flagged. To add a stop: click the trade and enter it on the right under Stop."
           }
         }
       }
@@ -11800,6 +11887,16 @@
         }
       }
     },
+    "kein R" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no R"
+          }
+        }
+      }
+    },
     "kein Risiko aus einem Stop" : {
       "localizations" : {
         "en" : {
@@ -11941,7 +12038,18 @@
         }
       }
     },
+    "Kein Trade mit bekanntem Risiko. Ohne Risiko aus einem Stop und ohne geplantes Risiko gibt es kein R." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No trade with known risk. Without a risk from a stop and without a planned risk there is no R."
+          }
+        }
+      }
+    },
     "Kein Trade mit bekanntem Risiko. Ohne Stop oder geplantes Risiko gibt es kein R." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -15775,6 +15883,16 @@
         }
       }
     },
+    "Nicht geprüft" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not checked"
+          }
+        }
+      }
+    },
     "Nicht mehr im Vordergrund" : {
       "localizations" : {
         "en" : {
@@ -16147,7 +16265,18 @@
         }
       }
     },
+    "Noch keine Gruppe mit mindestens %lld Trades und Netto ungleich 0." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No group with at least %lld trades and a net result other than 0 yet."
+          }
+        }
+      }
+    },
     "Noch keine Gruppe mit mindestens %lld Trades." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -16700,7 +16829,18 @@
         }
       }
     },
+    "Ohne Ausstiegszeit zählt der Schluss nur mit Datum: Die Haltedauer fehlt. Die Uhrzeit des Einstiegs zählt weiter, etwa bei Stunde und Trade-Nummer am Tag." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without an exit time the close counts by date only: the holding time is missing. The entry time still counts, for example for hour and trade number of the day."
+          }
+        }
+      }
+    },
     "Ohne Ausstiegszeit zählt der Trade nur mit Datum; Uhrzeit- und Haltedauer-Auswertungen lassen ihn aus." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -16820,6 +16960,16 @@
         }
       }
     },
+    "ohne Marktumfeld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "without market environment"
+          }
+        }
+      }
+    },
     "Ohne Plan · %lld Tage" : {
       "localizations" : {
         "en" : {
@@ -16868,6 +17018,46 @@
         }
       }
     },
+    "Ohne Risiko aus einem Stop rechnet Henry mit dem geplanten Risiko des Trades: %@ (angenommen)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without a risk from a stop, Henry uses the trade's planned risk: %@ (assumed)."
+          }
+        }
+      }
+    },
+    "Ohne Risiko aus einem Stop rechnet Henry mit dem Standard-Risiko des Kontos: %@ (angenommen)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without a risk from a stop, Henry uses the account's default risk: %@ (assumed)."
+          }
+        }
+      }
+    },
+    "Ohne Risiko aus einem Stop rechnet Henry mit dem Standard-Risiko des Setups: %@ (angenommen)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without a risk from a stop, Henry uses the setup's default risk: %@ (assumed)."
+          }
+        }
+      }
+    },
+    "Ohne Risiko aus einem Stop und ohne Standard-Risiko bleibt R offen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without a risk from a stop and without a default risk, R stays open."
+          }
+        }
+      }
+    },
     "ohne Setup" : {
       "localizations" : {
         "en" : {
@@ -16889,6 +17079,7 @@
       }
     },
     "ohne Stop kein R" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -16899,6 +17090,7 @@
       }
     },
     "Ohne Stop rechnet Henry mit dem geplanten Risiko des Trades: %@ (angenommen)." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -16909,6 +17101,7 @@
       }
     },
     "Ohne Stop rechnet Henry mit dem Standard-Risiko des Kontos: %@ (angenommen)." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -16919,6 +17112,7 @@
       }
     },
     "Ohne Stop rechnet Henry mit dem Standard-Risiko des Setups: %@ (angenommen)." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -16929,11 +17123,22 @@
       }
     },
     "Ohne Stop und ohne Standard-Risiko bleibt R offen." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Without a stop and without a default risk, R stays open."
+          }
+        }
+      }
+    },
+    "ohne Tag" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "without tag"
           }
         }
       }
@@ -16964,6 +17169,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "unassigned"
+          }
+        }
+      }
+    },
+    "ohne Zustand" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "without condition"
           }
         }
       }
@@ -17596,6 +17811,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "R"
+          }
+        }
+      }
+    },
+    "R dann nur aus geplantem Risiko" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "R then only from planned risk"
           }
         }
       }

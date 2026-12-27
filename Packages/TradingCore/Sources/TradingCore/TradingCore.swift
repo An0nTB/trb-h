@@ -2,5 +2,5 @@
 /// Enthält keine Oberfläche, damit alles ohne App testbar bleibt.
 public enum TradingCore {
     /// Versionsstand des Rechenkerns.
-    public static let version = "0.63.0"
+    public static let version = "0.64.0"
 }

@@ -282,7 +282,8 @@ struct MerkmalKarte: View {
     var body: some View {
         let auswertung = Merkmalauswertung(trades: modell.angeglicheneTrades,
                                            merkmale: Auswertungsquelle.merkmale(modell, art: art))
-        let werte = auswertung.merkmale.map {
+        let gruppen = Auswertungsquelle.merkmalgruppen(auswertung, art: art)
+        let werte = gruppen.map {
             Balkenwert(id: $0.merkmal, name: $0.merkmal, netto: $0.netto, anzahl: $0.anzahl,
                        durchschnittR: $0.durchschnittR, tradeIDs: $0.tradeIDs)
         }
@@ -295,11 +296,8 @@ struct MerkmalKarte: View {
             if werte.isEmpty {
                 Erklaerung(leer)
             } else {
-                ErgebnisBalken(werte: Array(werte.prefix(12)), waehle: waehle)
-                tabelle(auswertung)
-            }
-            if auswertung.ohneMerkmal > 0 && !werte.isEmpty {
-                Erklaerung(String(localized: "\(auswertung.ohneMerkmal) Trades ohne Eintrag."))
+                ErgebnisBalken(werte: werte, waehle: waehle)
+                tabelle(gruppen)
             }
         }
     }
@@ -313,7 +311,7 @@ struct MerkmalKarte: View {
         }
     }
 
-    private func tabelle(_ auswertung: Merkmalauswertung) -> some View {
+    private func tabelle(_ gruppen: [Merkmalauswertung.JeMerkmal]) -> some View {
         Grid(alignment: .leading, horizontalSpacing: Abstand.kachelAbstand, verticalSpacing: Abstand.raster) {
             GridRow {
                 Text("Merkmal")
@@ -324,7 +322,7 @@ struct MerkmalKarte: View {
             }
             .font(Schrift.beschriftung)
             .foregroundStyle(thema.textSchwach)
-            ForEach(auswertung.merkmale.prefix(12), id: \.merkmal) { je in
+            ForEach(gruppen, id: \.merkmal) { je in
                 GridRow {
                     Text(verbatim: je.merkmal).foregroundStyle(thema.text).lineLimit(1)
                     Text(verbatim: "\(je.anzahl)").font(Schrift.tabelle).foregroundStyle(thema.text)

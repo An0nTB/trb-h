@@ -186,7 +186,7 @@ struct TradesView: View {
             .width(min: 110, ideal: 120)
             .customizationID("eroeffnet")
             TableColumn("Geschlossen", value: \.trade.closeTime) { zeile in
-                Text(verbatim: Format.zeit(zeile.trade.closeTime))
+                Text(verbatim: Format.schluss(zeile.trade))
                     .monospacedDigit()
             }
             .width(min: 110, ideal: 120)
@@ -239,7 +239,7 @@ struct TradesView: View {
             }
             TableColumn("R") { zeile in
                 if zeile.r == nil {
-                    Text("kein Stop")
+                    Text("kein R")
                         .foregroundStyle(thema.textSchwach)
                 } else {
                     Text(verbatim: Format.r(zeile.r))
@@ -500,7 +500,7 @@ struct JournalEingabe: View {
                         .frame(width: 120)
                         .focused($fokus, equals: .risiko)
                 }
-                Text("Geplanter Verlust bis zum Stop. Ohne Stop rechnet R damit, als angenommen gekennzeichnet; leer gilt der Standard des Setups oder Kontos (Einstellungen).")
+                Text("Geplanter Verlust bis zum Stop. Ohne Risiko aus einem Stop rechnet R damit, als angenommen gekennzeichnet; leer gilt der Standard des Setups oder Kontos (Einstellungen).")
                     .font(Schrift.beschriftung)
                     .foregroundStyle(thema.textSchwach)
             }
@@ -768,7 +768,7 @@ struct TradeZeile: View {
     let waehrung: String
     var setup = ""
     var ueberTermin = false
-    /// R für die Anzeige; `nil` heißt „kein Stop“ (und kein geplantes Risiko).
+    /// R für die Anzeige; `nil` heißt „kein R“: kein Risiko aus einem Stop und kein geplantes Risiko.
     var r: Decimal?
     @Environment(\.thema) private var thema
 
@@ -791,7 +791,7 @@ struct TradeZeile: View {
                     .font(Schrift.tabelle.weight(.semibold))
                     .foregroundStyle(thema.vorzeichen(trade.netProfit))
                 if r == nil {
-                    Text("kein Stop")
+                    Text("kein R")
                         .font(Schrift.beschriftung)
                         .foregroundStyle(thema.textSchwach)
                 } else {
@@ -806,7 +806,7 @@ struct TradeZeile: View {
     }
 
     private var zweiteZeile: String {
-        var teile = [Format.zeit(trade.closeTime)]
+        var teile = [Format.schluss(trade)]
         if !setup.isEmpty { teile.append(setup) }
         teile.append("\(Format.lots(trade.lots)) Lots")
         teile.append(Format.dauer(trade.holdingTime))
