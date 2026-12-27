@@ -132,7 +132,7 @@ private func export(regeln: Handelsregeln? = nil, mitKurs: Bool = false) throws 
     // Der Trade ohne Stop steht in EUR; die Antwort in USD zeigt ihn nicht und nennt ihn als weiteren.
     #expect(Ausgabe.auswertung(mitKurs).contains("Prop-Firm-Regeln: kein Verstoß an den 1 geprüften Trades dieser "
         + "Antwort. Geprüft wie in der App in der Kontowährung EUR über alle Trades des Kontos. Im Zeitraum tragen "
-        + "weitere Trades des Kontos einen Verstoß, die diese Antwort nicht zeigt: 1."))
+        + "weitere Trades des Kontos einen Verstoß, die diese Antwort nicht zeigt: 1 (Ohne Stop)."))
 }
 
 @Test func wochenvorlageOhneDatumNimmtDieLetzteAbgeschlosseneWoche() {

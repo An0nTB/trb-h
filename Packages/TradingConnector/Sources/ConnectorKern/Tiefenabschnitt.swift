@@ -16,7 +16,7 @@ extension Ausgabe {
             t.append("Keine Trades im Zeitraum.")
             return t.joined(separator: "\n")
         }
-        t.append(contentsOf: rAbschnitt(trades))
+        t.append(contentsOf: rAbschnitt(anfrage, trades))
         t.append(contentsOf: heatmapAbschnitt(trades, zone))
         t.append(contentsOf: staerkenAbschnitt(anfrage, trades))
         t.append(contentsOf: anfrage.setuppruefungAbschnitt())
@@ -46,12 +46,20 @@ extension Ausgabe {
         return t.joined(separator: "\n")
     }
 
-    /// R-Kennzahlen (`RKennzahlen`); R aus dem Stop oder, ohne Stop, aus dem geplanten Risiko (angenommen).
-    static func rAbschnitt(_ trades: [Trade]) -> [String] {
+    /// Was „angenommen“ an einem R heißt; derselbe Satz in der Tiefenanalyse und bei den eigenen Trades eines Werts.
+    static let angenommenSatz = "Angenommen heißt: ohne Risiko aus einem Stop, R aus dem in der App eingetragenen "
+        + "geplanten Risiko."
+
+    /// R-Kennzahlen (`RKennzahlen`); R aus dem Stop oder, wenn er kein Risiko ergibt, aus dem geplanten Risiko
+    /// (angenommen). In fremder Währung fehlt der Plan in der Antwort (`Anfrage.lies`); der Abschnitt sagt das, statt
+    /// ihn zu verneinen (fünfte ChatGPT-Prüfung 24.12.2026, F16).
+    static func rAbschnitt(_ anfrage: Anfrage, _ trades: [Trade]) -> [String] {
         let r = RKennzahlen(trades: trades)
         var t = ["\n## Ergebnis in R"]
         guard r.anzahlMitR > 0 else {
-            t.append("Kein Trade mit R: weder Stop noch geplantes Risiko.")
+            t.append(anfrage.inKontowaehrung
+                ? "Kein Trade mit R: weder ein Risiko aus einem Stop noch ein geplantes Risiko."
+                : "Kein Trade mit R: kein Risiko aus einem Stop. " + planFehlt(anfrage))
             return t
         }
         let angenommen = trades.filter(\.risikoAngenommen).count
@@ -63,8 +71,10 @@ extension Ausgabe {
             ["Größter Verlust", Format.r(r.groessterVerlustR)],
             ["Verluste über 1 R", "\(r.verlusteUeber1R) (\(Format.prozent(r.anteilVerlusteUeber1R)) der Verlierer mit R)"],
         ]))
-        if angenommen > 0 {
-            t.append("Angenommen heißt: ohne Stop, R aus dem in der App eingetragenen geplanten Risiko.")
+        if angenommen > 0 { t.append(angenommenSatz) }
+        // Nur wenn einem Trade R fehlt: Bei „30 von 30“ gäbe es nichts zu erklären.
+        if !anfrage.inKontowaehrung, r.anzahlMitR < trades.count {
+            t.append("Trades ohne Risiko aus einem Stop haben hier kein R: " + planFehlt(anfrage))
         }
         return t
     }
@@ -113,12 +123,16 @@ extension Ausgabe {
             t.append("Keine Gruppe mit mindestens \(s.mindestanzahl) Trades und Netto ungleich 0.")
             return t
         }
+        // Setups heißen wie in jeder Tabelle der Erweiterung, auch wenn zwei gekürzt gleich hießen (`Setupanzeige`).
+        let anzeige = anfrage.setupanzeige
         func zeile(_ g: Tiefenanalyse.Gruppenbefund, _ art: String) -> [String] {
-            [merkmalname(g.dimension), gruppenname(g), art, "\(g.anzahl)", Format.zahl(g.netto),
+            [merkmalname(g.dimension), gruppenname(g, setups: anzeige), art, "\(g.anzahl)", Format.zahl(g.netto),
              Format.prozent(g.trefferquote), Format.r(g.durchschnittR)]
         }
         let zeilen: [[String]] = s.staerkste.map { zeile($0, "stark") } + s.schwaechste.map { zeile($0, "schwach") }
         t.append(Format.tabelle(["Merkmal", "Gruppe", "Art", "Trades", "Netto", "Treffer", "Ø R"], zeilen))
+        let gezeigt = (s.staerkste + s.schwaechste).filter { $0.dimension == .setup }
+        if let hinweis = anzeige.hinweis(gezeigt.map { gruppenname($0, setups: anzeige) }) { t.append(hinweis) }
         t.append("Merkmale: Wochentag, Stunde der Eröffnung, Haltedauer, Symbol, Schlussmonat"
             + (setups.isEmpty ? "; Setup fehlt, weil im Journal keins eingetragen ist." : ", Setup (Journal)."))
         return t
@@ -135,7 +149,7 @@ extension Ausgabe {
         }
     }
 
-    static func gruppenname(_ g: Tiefenanalyse.Gruppenbefund) -> String {
+    static func gruppenname(_ g: Tiefenanalyse.Gruppenbefund, setups: Setupanzeige) -> String {
         switch g.dimension {
         case .wochentag: gruppenname(g.schluessel, .wochentag)
         case .stunde: gruppenname(g.schluessel, .stunde)
@@ -143,7 +157,7 @@ extension Ausgabe {
         case .symbol, .monat: g.schluessel
         // Die Trades ohne Setup heißen wie in jeder Gruppierung der Erweiterung: „ohne Angabe“.
         case .setup:
-            Journalgruppe.gruppenname(g.schluessel == Tiefenanalyse.Gruppenbefund.ohneSetup ? nil : g.schluessel)
+            setups.name(g.schluessel == Tiefenanalyse.Gruppenbefund.ohneSetup ? nil : g.schluessel)
         }
     }
 
@@ -229,7 +243,12 @@ extension Ausgabe {
             ? "Richtwerte vom Nutzer in der App geändert, nicht belegt; "
             : "Richtwerte sind die Vorgabe der App, nicht belegt, in der App änderbar; "
         hinweis += "dazwischen linear, außerhalb gekappt. Beschreibt den Zeitraum, keine Prognose."
-        if regeltreue == nil { hinweis += " Ohne Regeltreue: keine Handelsregeln und keine Journalangabe dazu." }
+        // Die Teilantwort zählt nur ihre Trades: Eine Journalangabe an einem Trade, den sie nicht zeigt, gibt es
+        // im Konto trotzdem, und der Abschnitt „Eigene Handelsregeln“ nennt ihn.
+        if regeltreue == nil {
+            hinweis += " Ohne Regeltreue: keine Handelsregeln und keine Journalangabe dazu"
+                + (anfrage.teilantwort ? " an den Trades dieser Antwort." : ".")
+        }
         t.append(hinweis)
         // Gilt nur eine Betragsgrenze und fehlt der Kurs, ist kein Trade messbar; die Regeltreue stünde ohne den
         // Satz als geprüft da.

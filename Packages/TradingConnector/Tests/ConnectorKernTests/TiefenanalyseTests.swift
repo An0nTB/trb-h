@@ -31,7 +31,7 @@ private func beispielExport() throws -> JournalExport {
         #expect(text.contains("| Erwartungswert | \(Format.r(r.erwartungswertR)) |"))
         #expect(text.contains("| Trades mit R | \(r.anzahlMitR) von 110 |"))
     } else {
-        #expect(text.contains("Kein Trade mit R: weder Stop noch geplantes Risiko."))
+        #expect(text.contains("Kein Trade mit R: weder ein Risiko aus einem Stop noch ein geplantes Risiko."))
     }
     // Kein Regelwerk und keine Journalangabe: Score ohne Regeltreue, wie der Kern ihn ohne Wert rechnet.
     let score = try #require(Leistungsscore(trades: trades, zeitzone: berlin))
@@ -129,7 +129,8 @@ private func ohneStop(_ id: String, _ tag: String, netto: Decimal) -> Trade {
     let text = Ausgabe.tiefenanalyse(anfrage)
 
     #expect(text.contains("| Trades mit R | 4 von 4, davon 2 angenommen |"))
-    #expect(text.contains("Angenommen heißt: ohne Stop, R aus dem in der App eingetragenen geplanten Risiko."))
+    #expect(text.contains("Angenommen heißt: ohne Risiko aus einem Stop, R aus dem in der App eingetragenen geplanten "
+        + "Risiko."))
     // 1,5 + 1,5 + 0,5 − 1 = 2,5 R über 4 Trades.
     #expect(text.contains("| Erwartungswert | 0,63 R |"))
     #expect(text.contains("Kein Score: erst ab 30 Trades im Zeitraum (hier 4)."))
@@ -143,7 +144,8 @@ private func ohneStop(_ id: String, _ tag: String, netto: Decimal) -> Trade {
     #expect(text.contains("Ausgelassen: 0 ohne R, 3 ohne Minutenkerzen."))
 
     let auswertung = Ausgabe.auswertung(anfrage)
-    #expect(auswertung.contains("- Davon 2 von 4 Trades mit R ohne Stop: R aus dem geplanten Risiko"))
+    #expect(auswertung.contains("- Bei 2 von 4 Trades mit R kommt es nicht aus einem Stop, sondern aus dem geplanten "
+        + "Risiko"))
     // Drei Tage mit Trades: Überhandeln ist nicht geprüft, nicht „ohne Treffer“.
     #expect(auswertung.contains("Nicht geprüft: Überhandeln, erst ab 10 Tagen mit Trades (hier 3)."))
     let ohneTreffer = try #require(auswertung.components(separatedBy: "\n").first { $0.hasPrefix("Ohne Treffer:") })
@@ -189,5 +191,8 @@ private func ohneStop(_ id: String, _ tag: String, netto: Decimal) -> Trade {
     #expect(inEuro.contains("| Erwartungswert | 1,25 R |"))
     // Nur USD ohne Umrechnung: Euro-Risiko gegen Dollar-Ergebnis gäbe ein falsches R, also keins.
     let inDollar = Ausgabe.tiefenanalyse(try Anfrage.lies(["monat": "2025-05", "waehrung": "USD"], export: export))
-    #expect(inDollar.contains("Kein Trade mit R: weder Stop noch geplantes Risiko."))
+    // Der Plan ist eingetragen und fehlt nur in dieser Antwort: Der Abschnitt sagt das, statt ihn zu verneinen
+    // (fünfte ChatGPT-Prüfung 24.12.2026, F16).
+    #expect(inDollar.contains("Kein Trade mit R: kein Risiko aus einem Stop. Ein geplantes Risiko lautet auf die "
+        + "Kontowährung EUR und fehlt in dieser Antwort."))
 }

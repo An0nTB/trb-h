@@ -120,7 +120,7 @@ extension Ausgabe {
                 let angleich = Waehrungsangleich(gruppe, kontowaehrung: konto.waehrung, kurse: export.angleichskurse)
                 ohnePlanR += angleich.ohneKurs.filter(\.risikoAngenommen).count
                 let fuerR = Kennzahlen(trades: angleich.trades + angleich.ohneKurs.map { $0.mitGeplantemRisiko(nil) })
-                // R ohne Stop kommt aus dem geplanten Risiko und heißt überall „angenommen“ (Doc 02 Nr. 64), auch
+                // R ohne Risiko aus einem Stop kommt aus dem Plan und heißt überall „angenommen“ (Doc 02 Nr. 64), auch
                 // hier: Die Zeile sagt, wie viele ihrer R-Werte es sind (ChatGPT-Prüfung 23.12.2026, D21).
                 angenommenR += fuerR.anzahlRAngenommen
                 let angenommen = fuerR.anzahlRAngenommen == 0 ? ""
@@ -138,8 +138,7 @@ extension Ausgabe {
         let ohnePlan = ohnePlanR == 0 ? [] : ["\(ohnePlanR) Trades in fremder Währung ohne EZB-Kurs am Schlusstag: Ihr R "
             + "aus dem geplanten Risiko fehlt in „Erw. R“, weil der Plan in Kontowährung steht."]
         // Derselbe Satz wie in der Tiefenanalyse (`Tiefenabschnitt`).
-        let angenommen = angenommenR == 0 ? []
-            : ["Angenommen heißt: ohne Stop, R aus dem in der App eingetragenen geplanten Risiko."]
+        let angenommen = angenommenR == 0 ? [] : [Ausgabe.angenommenSatz]
         return ["\n## Eigene Trades in diesem Wert (geschlossen seit \(Format.datum(seit, zone, mitZeit: false)))",
                 Format.tabelle(["Konto", "Währung", "Trades", "Netto", "Treffer", "Erw. R"], zeilen),
                 "Je Konto und Währung getrennt; Beträge verschiedener Währungen nicht zusammenrechnen. "

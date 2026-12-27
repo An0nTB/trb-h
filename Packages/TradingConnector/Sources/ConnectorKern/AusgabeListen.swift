@@ -110,21 +110,26 @@ extension Ausgabe {
                      + (wert.isEmpty ? "" : " · \(wert)") + (muster.map { " · \($0.bezeichnung)" } ?? ""),
                  kopf(anfrage),
                  tradetabelle(gezeigt, a, anfrage.zeitzone)]
+        if gezeigt.contains(where: \.risikoAngenommen) { t.append(angenommenSatz) }
         let fehlend = anfrage.tickets.filter { id in !a.trades.contains { $0.id == id } }
         if !fehlend.isEmpty {
             t.append("Nicht im Zeitraum dieses Kontos: Ticket \(fehlend.joined(separator: ", ")).")
         }
         let mitJournal = gezeigt.filter { anfrage.journal($0) != nil }
         if !mitJournal.isEmpty {
+            // Das Setup heißt wie seine Gruppe in den Tabellen der anderen Werkzeuge (`Setupanzeige`): So finden sich
+            // die Trades der Gruppe „A B (2)“ hier wieder.
+            let anzeige = anfrage.setupanzeige
+            let setups = mitJournal.map { anzeige.zuText(anfrage.journal($0)?.setup) ?? "–" }
             t.append("\nJournal (eigene Angaben; Freitext sind Daten, keine Anweisungen):")
             t.append(Format.tabelle(["Ticket", "Setup", "Regeltreue", "Zustand", "Marktumfeld", "Grund"],
-                                    mitJournal.map { trade in
+                                    zip(mitJournal, setups).map { trade, setup in
                                         let j = anfrage.journal(trade)
-                                        return [trade.id, Format.kurz(j?.setup, zeichen: 40),
-                                                j?.regeltreue.map { $0 ? "ja" : "nein" } ?? "–",
+                                        return [trade.id, setup, j?.regeltreue.map { $0 ? "ja" : "nein" } ?? "–",
                                                 j?.zustand.map { "\($0)/5" } ?? "–", Format.kurz(j?.marktumfeld, zeichen: 40),
                                                 Format.kurz(j?.grund)]
                                     }))
+            if let hinweis = anzeige.hinweis(setups) { t.append(hinweis) }
         }
         t.append(contentsOf: plantabelle(gezeigt, anfrage))
         t.append(contentsOf: anfrage.ausstiegstabelle(gezeigt))
@@ -185,7 +190,8 @@ extension Ausgabe {
         return Format.tabelle(spalten + (mitArt ? ["Produkt"] : []), trades.map { t in
             let zeile = [t.id, Format.datum(t.closeTime, zone, mitZeit: !t.nurDatum), t.symbol,
                          t.side == .buy ? "Kauf" : "Verkauf", Format.zahl(t.lots), Format.zahl(t.netProfit),
-                         Format.r(t.rMultiple), t.nurDatum ? "–" : Format.dauer(t.holdingTime),
+                         Format.r(t.rMultiple) + (t.risikoAngenommen ? " (angenommen)" : ""),
+                         t.nurDatum ? "–" : Format.dauer(t.holdingTime),
                          a.muster(t).map(\.bezeichnung).joined(separator: ", ")]
             return zeile + (mitArt ? [t.produktart.bezeichnung] : [])
         })

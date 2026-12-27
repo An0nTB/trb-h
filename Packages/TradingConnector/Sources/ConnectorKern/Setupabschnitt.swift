@@ -13,8 +13,16 @@ extension Anfrage {
         guard !staende.isEmpty else { return [] }
         let welche = art == .demo ? "Demo-Konten" : "Echtgeld-Konten"
         var t = ["\n## Prüfung der Setups (Kill-Kriterium; alle \(welche), alle Zeiträume, gezählt in der App)"]
+        // Das Setup heißt wie in den anderen Tabellen der Antwort (`Setupanzeige`): einzeilig, ohne Tabellenzeichen,
+        // mit dem Satz zu einer angehängten Nummer.
+        let anzeige = setupanzeige
+        let namen = staende.map { anzeige.zuText($0.setup) ?? Format.kurz($0.setup, zeichen: 40) }
         t.append(Format.tabelle(["Setup", "Trades", "Prüfung nach", "Erw. R nach Kosten (Trades mit R)", "Stand"],
-                                staende.map(Self.pruefzeile)))
+                                zip(namen, staende).map { [$0] + Self.pruefzeile($1) }))
+        if let hinweis = anzeige.hinweis(namen) { t.append(hinweis) }
+        // „davon N angenommen“ zählt alle Zeiträume. Die Erklärung steht deshalb hier und nicht nur dort, wo der
+        // Zeitraum der Antwort selbst angenommenes R hat.
+        if staende.contains(where: { $0.anzahlRAngenommen > 0 }) { t.append(Ausgabe.angenommenSatz) }
         t.append("Regel: Nach N Trades zählt der Erwartungswert in R nach Kosten; ist er nicht positiv, ist das "
             + "Kill-Kriterium erreicht" + (art == .demo ? " und das Setup geht nach der eigenen Regel nicht auf Echtgeld." : "."))
         if staende.contains(where: \.faellig) {
@@ -26,6 +34,7 @@ extension Anfrage {
     /// Nicht bestanden vor fällig vor offen.
     static func rang(_ s: Setuppruefung) -> Int { s.nichtBestanden ? 2 : s.faellig ? 1 : 0 }
 
+    /// Die Zellen hinter dem Namen des Setups.
     static func pruefzeile(_ s: Setuppruefung) -> [String] {
         let angenommen = s.anzahlRAngenommen > 0 ? ", davon \(s.anzahlRAngenommen) angenommen" : ""
         let stand: String
@@ -36,8 +45,7 @@ extension Anfrage {
         } else {
             stand = "noch \(s.schwelle - s.anzahl) Trades bis zur Prüfung"
         }
-        return [s.setup, "\(s.anzahl)", "\(s.schwelle)", "\(Format.r(s.erwartungswertR)) (\(s.anzahlMitR)\(angenommen))",
-                stand]
+        return ["\(s.anzahl)", "\(s.schwelle)", "\(Format.r(s.erwartungswertR)) (\(s.anzahlMitR)\(angenommen))", stand]
     }
 }
 

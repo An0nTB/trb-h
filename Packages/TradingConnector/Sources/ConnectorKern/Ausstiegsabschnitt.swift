@@ -27,8 +27,9 @@ extension Anfrage {
             ["Bis zur MFE offen, Summe vor Kosten", summe],
         ]))
         t.append("MAE: größter Abstand gegen den Trade, MFE: größter Abstand für den Trade, beide als Abstand in R "
-            + "(nur Trades mit Stop). Median statt Mittelwert. Rückblick auf vergangene Kurse, keine Aussage über "
-            + "künftige; die Summe ist kein erreichbarer Betrag, weil der beste Kurs erst hinterher feststeht.")
+            + "(nur Trades mit Stop auf der Verlustseite des Einstiegs). Median statt Mittelwert. Rückblick auf "
+            + "vergangene Kurse, keine Aussage über künftige; die Summe ist kein erreichbarer Betrag, weil der beste "
+            + "Kurs erst hinterher feststeht.")
         if let quellen = kerzenquellen(trades) { t.append(quellen) }
         if a.anzahlUnscharf > 0 {
             t.append("\(a.anzahlUnscharf) Trades mit Kerzen über Ein- oder Ausstieg hinaus (Stunden- oder Tageskerzen): "

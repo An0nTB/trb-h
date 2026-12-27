@@ -60,12 +60,41 @@ extension Anfrage {
         return nichtGezeigt.filter { ohne.contains($0.id) }.count
     }
 
-    /// Satz über Trades des Kontos mit Verstoß, die die Antwort nicht zeigt; leer ohne solche.
-    /// - Parameter mitVerstoss: die Trades aller Verstöße des Kontos.
-    func ausserhalb(_ mitVerstoss: [Trade.ID]) -> String {
-        let anzahl = Set(mitVerstoss).intersection(nichtGezeigt.map(\.id)).count
-        guard anzahl > 0 else { return "" }
-        return "Im Zeitraum tragen weitere Trades des Kontos einen Verstoß, die diese Antwort nicht zeigt: \(anzahl)."
+    /// Satz über Trades des Kontos mit Verstoß, die die Antwort nicht zeigt; leer ohne solche. Er nennt die Regeln:
+    /// Ohne Grenzen am Konto kann es nur die Markierung im Journal sein, und mit Prop-Firm-Regeln steht der Satz
+    /// zweimal im Abschnitt, einmal je Regelwerk und mit verschiedenen Zahlen.
+    /// - Parameters:
+    ///   - verstoesse: Trade und Regel aller Verstöße des Kontos.
+    ///   - name: Name der Regel im Text; die Regeln stehen in der Reihenfolge ihrer Aufzählung wie in der Tabelle.
+    func ausserhalb<A: CaseIterable & Equatable>(_ verstoesse: [(trade: Trade.ID, art: A)], name: (A) -> String) -> String {
+        let fehlt = Set(nichtGezeigt.map(\.id))
+        let draussen = verstoesse.filter { fehlt.contains($0.trade) }
+        guard !draussen.isEmpty else { return "" }
+        let regeln = A.allCases.filter { art in draussen.contains { $0.art == art } }.map(name)
+        return "Im Zeitraum tragen weitere Trades des Kontos einen Verstoß, die diese Antwort nicht zeigt: "
+            + "\(Set(draussen.map(\.trade)).count) (\(regeln.joined(separator: ", ")))."
+    }
+
+    /// Grenzen der geltenden Karten für die Zeile „Regeln“. Die Setups heißen wie in den Tabellen (`Setupanzeige`);
+    /// trägt einer der Namen eine angehängte Nummer, kommt der Satz dazu mit.
+    var setupgrenzen: (texte: [String], hinweis: String?) {
+        let anzeige = setupanzeige
+        let mitGrenze = playbookRegeln.filter { !Self.setuptext([$0]).isEmpty }
+        return (Self.setuptext(mitGrenze, namen: anzeige), anzeige.hinweis(mitGrenze.compactMap { anzeige.zuText($0.name) }))
+    }
+
+    /// Satz zu offenen Positionen mit Verstoß zum Stand des Exports; `nil` ohne solche.
+    func jetztOffenSatz() -> String? {
+        let offenVerletzt = offeneVerstoesse()
+        guard !offenVerletzt.isEmpty else { return nil }
+        let arten = Regelverstoss.Art.allCases.filter { art in offenVerletzt.contains { $0.art == art } }
+        // Positionen zählen wie der Kern, nicht die Einträge der Datei: Sie führt je offenem Kauf einen, zwei
+        // offene Käufe eines Werts sind aber eine Position (ChatGPT-Prüfung 23.12.2026, D2).
+        let position = Dictionary(offen.map { ($0.id, $0.positionskennung) }, uniquingKeysWith: { erste, _ in erste })
+        let verletzt = Set(offenVerletzt.map { position[$0.trade] ?? $0.trade }).count
+        return "Jetzt offen (Stand des Exports, \(Format.datum(export.erstellt, zeitzone, mitZeit: true))): "
+            + "\(verletzt) von \(OffenerTrade.positionen(offen)) offenen Positionen mit Verstoß ("
+            + arten.map(\.bezeichnung).joined(separator: ", ") + ")."
     }
 
     /// Gibt es Regeln, deren Prüfung die Antwort nennt: Grenzen am Konto oder an einer Karte, die gilt?
@@ -100,8 +129,13 @@ extension Anfrage {
         let geprueft = trades.count + ohneKurs.count
         // Grenzen der Playbookkarten sind Regeln wie die des Kontos: Ohne Verstoß entfiele sonst der Abschnitt und die
         // Antwort meldete „keine Regeln eingetragen“ (ChatGPT-Gegenprüfung 22.12.2026, Befund 26).
-        let jeSetup = Self.setuptext(playbookRegeln)
-        guard konto.regeln != nil || !jeSetup.isEmpty || !verstoesse.isEmpty || !offeneVerstoesse().isEmpty else {
+        let (jeSetup, nummernhinweis) = setupgrenzen
+        // Auch ein Verstoß außerhalb der Antwort hält den Abschnitt: Ohne Grenzen am Konto und mit dem einzigen
+        // Journal-Verstoß an einem Trade, den die Antwort nicht zeigt, endete er hier, bevor der Satz über weitere
+        // Trades gefragt war, und die Datenlage nannte nur fehlende Regeln (fünfte ChatGPT-Prüfung 24.12.2026, F13).
+        let weitere = ausserhalb(imKonto.map { (trade: $0.trade, art: $0.art) }, name: \.bezeichnung)
+        guard konto.regeln != nil || !jeSetup.isEmpty || !verstoesse.isEmpty || !offeneVerstoesse().isEmpty
+            || !weitere.isEmpty else {
             return []
         }
         var t = ["\n## Eigene Handelsregeln (eingetragen in der App, geprüft nach dem Import)"]
@@ -110,6 +144,7 @@ extension Anfrage {
         if !jeSetup.isEmpty { regeln += "; je Setup: " + jeSetup.joined(separator: "; ") }
         // Die Grenzen lauten auf die Kontowährung, auch unter einem Kopf „Beträge in USD“.
         t.append("Regeln" + (inKontowaehrung ? "" : " (Beträge in \(waehrungOhneAngabe))") + ": " + regeln + ".")
+        if let nummernhinweis { t.append(nummernhinweis) }
         if teilantwort {
             t.append("Geprüft wie in der App über alle Trades des Kontos in der Kontowährung \(waehrungOhneAngabe): "
                 + "Beträge in anderer Währung zählen zum EZB-Kurs am Schlusstag an den Betragsgrenzen mit. Genannt "
@@ -125,9 +160,16 @@ extension Anfrage {
             let tagtext = tage.count > 5 ? tage.prefix(5).joined(separator: ", ") + " …" : tage.joined(separator: ", ")
             return [art.bezeichnung, "\(ids.count)", "\(tage.count) (\(tagtext))", Format.zahl(netto)]
         }
+        // Die Tabelle und der Satz darunter urteilen über die eigenen Grenzen, die Karten und das Journal. Die
+        // Regeln der Prop-Firm prüft `propFirmzeile` getrennt; sind sie eingetragen, sagt der Abschnitt das. Vorher
+        // stand unter der einzigen Regel „Prop-Firm-Regeln“ erst „Kein Verstoß an den 30 Trades dieser Antwort“ und
+        // zwei Zeilen später der Verstoß gegen die Firmenregel (fünfte ChatGPT-Prüfung 24.12.2026, F14). Die Sätze
+        // behaupten weder eigene Grenzen noch einen Verstoß in der Firmenzeile: Sie kann „nicht geprüft“ lauten.
+        let mitFirma = konto.regeln?.propFirm != nil
         if zeilen.isEmpty {
-            t.append(teilantwort ? "Kein Verstoß an den \(geprueft) Trades dieser Antwort."
-                                 : "Kein Verstoß im Zeitraum (\(geprueft) Trades geprüft).")
+            let urteil = teilantwort ? "Verstoß an den \(geprueft) Trades dieser Antwort."
+                                     : "Verstoß im Zeitraum (\(geprueft) Trades geprüft)."
+            t.append(mitFirma ? "Ohne die Regeln der Prop-Firm: kein " + urteil : "Kein " + urteil)
         } else {
             t.append(Format.tabelle(["Regel", "Trades", "Tage", "Netto dieser Trades"], zeilen))
             let betroffen = Set(verstoesse.map(\.trade))
@@ -137,6 +179,10 @@ extension Anfrage {
                 + "Erwartungswert \(Format.r(mit.erwartungswertR)). Ohne Verstoß: \(geprueft - betroffen.count) Trades, netto "
                 + "\(Format.zahl(ohne.netto)), Erwartungswert \(Format.r(ohne.erwartungswertR)). "
                 + "Ein Trade kann mehrere Regeln zugleich verletzen.")
+            if mitFirma {
+                t.append("Die Regeln der Prop-Firm zählen in dieser Tabelle und in „Ohne Verstoß“ nicht mit; zu ihnen "
+                    + "steht unten eine eigene Zeile.")
+            }
         }
         if !ohneKurs.isEmpty {
             let mitVerstoss = Set(verstoesse.map(\.trade)).intersection(ohneKurs.map(\.id)).count
@@ -144,8 +190,10 @@ extension Anfrage {
                 + "Schlusstag, davon \(mitVerstoss) mit Verstoß. Sie zählen bei Anzahl und Verstößen, ihre Beträge "
                 + "fehlen in Netto, Erwartungswert und Tagesverlust.")
         }
-        let weitere = ausserhalb(imKonto.map(\.trade))
-        if !weitere.isEmpty { t.append(weitere) }
+        if !weitere.isEmpty {
+            t.append(weitere + (mitFirma ? " Gezählt sind die eigenen Regeln; die Zeile zu den Prop-Firm-Regeln zählt "
+                + "getrennt." : ""))
+        }
         let ohneKursHier = ohneKursGezeigt(trades).count, ohneKursSonst = ohneKursNichtGezeigt
         if ohneKursHier + ohneKursSonst > 0 {
             t.append("Ohne EZB-Kurs am Schlusstag im Zeitraum: \(ohneKursHier) Trades dieser Antwort, "
@@ -153,17 +201,7 @@ extension Anfrage {
                 + "den Betragsgrenzen, etwa im Tagesverlust.")
         }
         if let hinweis = hinweisOhneEinstieg(trades + ohneKurs) { t.append(hinweis) }
-        let offenVerletzt = offeneVerstoesse()
-        if !offenVerletzt.isEmpty {
-            let arten = Regelverstoss.Art.allCases.filter { art in offenVerletzt.contains { $0.art == art } }
-            // Positionen zählen wie der Kern, nicht die Einträge der Datei: Sie führt je offenem Kauf einen, zwei
-            // offene Käufe eines Werts sind aber eine Position (ChatGPT-Prüfung 23.12.2026, D2).
-            let position = Dictionary(offen.map { ($0.id, $0.positionskennung) }, uniquingKeysWith: { erste, _ in erste })
-            let verletzt = Set(offenVerletzt.map { position[$0.trade] ?? $0.trade }).count
-            t.append("Jetzt offen (Stand des Exports, \(Format.datum(export.erstellt, zeitzone, mitZeit: true))): "
-                + "\(verletzt) von \(OffenerTrade.positionen(offen)) offenen Positionen mit Verstoß ("
-                + arten.map(\.bezeichnung).joined(separator: ", ") + ").")
-        }
+        if let jetztOffen = jetztOffenSatz() { t.append(jetztOffen) }
         if let propFirm {
             t.append(propFirm)
         } else if konto.regeln?.propFirm != nil {
@@ -221,7 +259,8 @@ extension Anfrage {
     }
 
     /// Grenzen der Playbookkarten (E4, E5) als Text je Karte; Karten ohne Grenze fehlen.
-    static func setuptext(_ playbook: [Setup]) -> [String] {
+    /// - Parameter namen: Namen der Setups wie in den Tabellen; ohne sie der Name der Karte.
+    static func setuptext(_ playbook: [Setup], namen: Setupanzeige? = nil) -> [String] {
         playbook.compactMap { karte in
             var teile: [String] = []
             if let n = karte.maxTradesJeTag { teile.append("höchstens \(n) Trades je Tag") }
@@ -230,7 +269,7 @@ extension Anfrage {
             case .keinWochenende: teile.append("nicht übers Wochenende halten")
             case nil: break
             }
-            return teile.isEmpty ? nil : "\(karte.name) " + teile.joined(separator: ", ")
+            return teile.isEmpty ? nil : "\(namen?.zuText(karte.name) ?? karte.name) " + teile.joined(separator: ", ")
         }
     }
 
