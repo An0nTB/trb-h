@@ -9822,6 +9822,16 @@
         }
       }
     },
+    "größter Verlust %@ von %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "largest loss %1$@ of %2$@"
+          }
+        }
+      }
+    },
     "Größter Verlust in R" : {
       "localizations" : {
         "en" : {
@@ -9844,6 +9854,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "largest %1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "größtes %@ von %@, Verlust %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "largest %1$@ of %2$@, loss %3$@"
           }
         }
       }
@@ -11750,6 +11770,16 @@
         }
       }
     },
+    "kein Risiko aus einem Stop" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no risk from a stop"
+          }
+        }
+      }
+    },
     "Kein Rückgang vom Hoch im gewählten Zeitraum." : {
       "localizations" : {
         "en" : {
@@ -11801,6 +11831,7 @@
       }
     },
     "kein Stop, Risiko unbekannt" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {

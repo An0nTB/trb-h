@@ -22,6 +22,8 @@ struct Ampellampe: Identifiable {
     /// Baut die Zeilen für einen Tagesstand: nur gesetzte Regeln, dazu Journal-Markierungen „nicht regeltreu“.
     /// Prozentgrenzen (E2) rechnen mit dem Kontostand aus `bezug`; Monat, Setups und offene Positionen (E3 bis E6)
     /// kommen aus `RegelAmpelErweitert.swift`.
+    /// - Parameter trades: die Trades, an denen die Prüfung an diesem Tag das Risiko je Trade misst
+    ///   (`AppModell.tradesJeTradeGeprueft`).
     static func lampen(regeln: Handelsregeln, stand: Regelpruefung.Tagesstand, verstoesse: [Regelverstoss],
                        trades: [Trade], waehrung: String, bezug: Ampelbezug = Ampelbezug()) -> [Ampellampe] {
         var lampen: [Ampellampe] = []
@@ -56,14 +58,16 @@ struct Ampellampe: Identifiable {
         }
         if let grenze = Handelsregeln.grenze(betrag: regeln.maxRisikoJeTrade, prozent: regeln.maxRisikoJeTradeProzent,
                                              stand: bezug.kontostand) {
-            let risiken = trades.compactMap(\.risk)
-            let groesstes = risiken.max() ?? 0
-            let stufe: Ampelstufe = hat(.risikoJeTrade) ? .rot : groesstes >= grenze * 8 / 10 ? .gelb : .gruen
+            // Wert und Status aus denselben zwei Zahlen wie die Prüfung: Risiko aus dem Stop und Verlust
+            // (`Regelpruefung.Risikomass`). Das geplante Risiko steht hier nicht mehr, es ist kein Verstoß je Trade
+            // (Tim 27.12.2026, Doc 02 Nr. 107). Vorher: ohne Stop mit Standard-Risiko 150 bei Grenze 100 Gelb mit
+            // „größtes 150 von 100“ ohne Verstoß; bei Stop-Risiko 50 und Verlust 130 Rot mit „größtes 50 von 100“.
+            let mass = Regelpruefung.Risikomass(trades)
+            let stufe: Ampelstufe = hat(.risikoJeTrade) ? .rot
+                : (mass.stopRisiko ?? 0) >= grenze * 8 / 10 ? .gelb : .gruen
             let status = stufe == .rot ? verstoss : stufe == .gelb ? String(localized: "nah an der Grenze") : frei
-            let wert = risiken.isEmpty
-                ? String(localized: "kein Stop, Risiko unbekannt")
-                : String(localized: "größtes \(Format.betrag(groesstes, waehrung)) von \(Format.betrag(grenze, waehrung))")
-            lampen.append(Ampellampe(id: "risiko", titel: String(localized: "Risiko je Trade"), wert: wert,
+            lampen.append(Ampellampe(id: "risiko", titel: String(localized: "Risiko je Trade"),
+                                     wert: risikowert(mass, grenze: grenze, waehrung: waehrung),
                                      status: status, stufe: stufe))
         }
         lampen += erweiterteLampen(regeln: regeln, verstoesse: verstoesse, waehrung: waehrung, bezug: bezug)
@@ -119,7 +123,7 @@ struct RegelAmpelKarte: View {
         if let stand = modell.letzterTagesstand {
             let amTag = modell.verstoesse.filter { $0.tag == stand.tag }
             let lampen = Ampellampe.lampen(regeln: modell.regeln, stand: stand, verstoesse: amTag,
-                                           trades: modell.trades(eroeffnetAm: stand.tag), waehrung: waehrung,
+                                           trades: modell.tradesJeTradeGeprueft(am: stand.tag), waehrung: waehrung,
                                            bezug: modell.ampelbezug(stand))
             let betroffen = Set(amTag.map(\.trade)).count
             var kopf = String(localized: "Handelstag \(Format.datum(stand.tag)): \(stand.trades) Trades, \(Format.geld(stand.netto, waehrung)) netto, \(betroffen) mit Verstoß.")

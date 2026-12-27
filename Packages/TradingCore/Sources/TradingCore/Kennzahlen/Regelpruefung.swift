@@ -140,8 +140,10 @@ public enum Regelpruefung {
         var verstoesse: [Regelverstoss] = []
         // Was je Trade gilt (Risiko, Journal, Haltedauer), wird einmal geprüft: an seinem ersten Einstieg in der
         // Reihenfolge der Tage. So steht der Verstoß in App und Erweiterung am selben Tag, auch wenn ein Kauf nur
-        // mit Datum westlich von UTC auf einen späteren Tag fällt als ein Kauf mit Uhrzeit nach ihm.
-        var jeTradeGeprueft: Set<Int> = []
+        // mit Datum westlich von UTC auf einen späteren Tag fällt als ein Kauf mit Uhrzeit nach ihm. Denselben Tag
+        // liest die Ampel der App (`pruftage`, `jeTradeGeprueft(_:am:zeitzone:)`).
+        let pruftag = pruftage(einstiege, kalender: kalender)
+        var schonGeprueft: Set<Int> = []
 
         for tag in jeTag.keys.sorted() {
             var eroeffnungen: [String] = []
@@ -153,7 +155,7 @@ public enum Regelpruefung {
             let risikogrenze = Handelsregeln.grenze(betrag: regeln.maxRisikoJeTrade,
                                                     prozent: regeln.maxRisikoJeTradeProzent, stand: standTag)
             for e in jeTag[tag]! {
-                let erster = e.tradeNummer.map { jeTradeGeprueft.insert($0).inserted } ?? false
+                let erster = e.tradeNummer.map { pruftag[$0] == tag && schonGeprueft.insert($0).inserted } ?? false
                 var arten: [Regelverstoss.Art] = []
                 // Sparplan-Ausführung, Gutschrift oder Kauf hinter einem Verkauf nur aus dem Rest: kein Einstieg, also
                 // keine Nummer am Tag und keine Prüfung an einer Grenze (`Einstieg.zaehlt`). Was je Trade gilt, wird
@@ -177,9 +179,9 @@ public enum Regelpruefung {
                 }
                 if let t = e.trade, erster {
                     // Nur das Risiko aus dem Stop: Ein selbst gesetztes geplantes Risiko ist kein Verstoß je Trade.
-                    // Der tatsächliche Verlust über der Grenze zählt weiter, auch bei angenommenem Risiko.
-                    if let max = risikogrenze, !ohneBetrag.contains(t.id),
-                       (t.stopRisiko ?? 0) > max || t.netProfit < -max {
+                    // Der tatsächliche Verlust über der Grenze zählt weiter, auch bei angenommenem Risiko. Die Ampel
+                    // zeigt dieselben zwei Zahlen (`Risikomass`).
+                    if let max = risikogrenze, !ohneBetrag.contains(t.id), Risikomass([t]).ueber(max) {
                         arten.append(.risikoJeTrade)
                     }
                     if manuell.contains(t.id) { arten.append(.manuell) }

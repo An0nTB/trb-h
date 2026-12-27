@@ -1031,11 +1031,12 @@ final class AppModell {
         }
     }
 
-    /// Trades, die an diesem Kalendertag (Zeitzone des Nutzers) eröffnet wurden, in Kontowährung wie die Grenzen der
-    /// Regeln (Dritter Gegencheck G12: die Risiko-Ampel las sonst Fremdwährung als Kontowährung).
-    func trades(eroeffnetAm tag: Date) -> [Trade] {
-        let kalender = self.kalender
-        return angleich.trades.filter { $0.eroeffnungstag(kalender) == tag }
+    /// Trades, an denen die Prüfung an diesem Kalendertag (Zeitzone des Nutzers) das Risiko je Trade misst, in
+    /// Kontowährung wie die Grenzen der Regeln (Dritter Gegencheck G12: die Risiko-Ampel las sonst Fremdwährung als
+    /// Kontowährung). Der Kern nennt den Tag (`Regelpruefung.jeTradeGeprueft`): der früheste Kauf des Trades, nicht
+    /// immer seine gespeicherte Eröffnung. Trades ohne Wechselkurs fehlen, wie in der Prüfung.
+    func tradesJeTradeGeprueft(am tag: Date) -> [Trade] {
+        Regelpruefung.jeTradeGeprueft(angleich.trades, am: tag, zeitzone: zeitzone)
     }
 
     /// Trades mit Verstoß gegen eigene oder Prop-Firm-Regeln, dieselbe Quelle wie Disziplin und Monatsbericht.
