@@ -27,8 +27,9 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// Abgeführte oder erstattete Steuern (Trade Republic, Scalable); bei MetaTrader 0.
     public var taxes: Decimal
     public var produktart: Produktart
-    /// Kauf oder Verkauf nur mit Datum gebucht (Trade Republic, Scalable): Uhrzeit und Haltedauer sind
-    /// dann nicht bekannt; Stunden- und Haltedauer-Auswertungen lassen solche Trades aus.
+    /// Kauf oder Verkauf nur mit Datum gebucht (Trade Republic, Scalable) oder von Hand ohne Ausstiegszeit
+    /// eingetragen: Die Haltedauer ist dann nicht bekannt. Ob der Einstieg eine Uhrzeit hat, sagt sein Kauf
+    /// (`einstiegOhneUhrzeit`), ob der Schluss eine hat, `schlussOhneUhrzeit`.
     public var nurDatum: Bool
     /// Währung der Beträge, wenn sie von der Kontowährung abweichen kann (Positionsbildung aus Ausführungen,
     /// z. B. BTC/USD auf einem Euro-Konto). `nil` heißt Kontowährung (MetaTrader, XTB).
@@ -155,8 +156,7 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// Der Schlüssel nimmt den Kauf zur Eröffnung (`openTime`): Rückt die Erweiterung westlich von UTC einen Kauf
     /// nur mit Datum, bleibt es derselbe Kauf wie in der App, auch wenn dann ein anderer Kauf früher liegt.
     var einstiegsschluessel: String {
-        let kaeufe = kaufzeiten
-        let erster = kaeufe.first { $0.zeit == openTime } ?? kaeufe[0]
+        let erster = kaufZurEroeffnung(im: nil)
         return Regelpruefung.Einstieg.schluessel(positionsschluessel, erster.zeit, nurDatum: erster.nurDatum)
     }
 
@@ -168,8 +168,9 @@ public struct Trade: Sendable, Equatable, Identifiable {
     public var kaufzeiten: [(zeit: Date, nurDatum: Bool, automatisch: Bool)] { kaufzeiten(im: nil) }
 
     /// Wie `kaufzeiten`, die Eröffnung ohne bekannte Käufe im Kalender des Nutzers (`eroeffnungOhneUhrzeit`). Für
-    /// die Einstiege der Regelprüfung und des Musters „Überhandeln“ (`Regelpruefung.Einstieg.alle`), die Haltedauer
-    /// und die Prop-Firm-Prüfung: Dort steht ein Datum, das die Erweiterung gerückt hat, wie in der App.
+    /// die Einstiege der Regelprüfung und des Musters „Überhandeln“ (`Regelpruefung.Einstieg.alle`), die Haltedauer,
+    /// die Prop-Firm-Prüfung und die Frage nach der Uhrzeit des Einstiegs (`einstiegOhneUhrzeit`): Dort steht ein
+    /// Datum, das die Erweiterung gerückt hat, wie in der App.
     /// `einstiegsschluessel` bleibt ohne Kalender: Er gruppiert nur die Trades eines Laufs.
     func kaufzeiten(im kalender: Calendar?) -> [(zeit: Date, nurDatum: Bool, automatisch: Bool)] {
         let kaeufe = kaufstellen(lose ?? [])
@@ -191,6 +192,22 @@ public struct Trade: Sendable, Equatable, Identifiable {
     func eroeffnungOhneUhrzeit(im kalender: Calendar?) -> Bool {
         guard let kalender else { return Self.ohneUhrzeit(openTime, imTrade: nurDatum) }
         return Self.tagesende(openTime, nurDatum: nurDatum, kalender: kalender) != nil
+    }
+
+    /// Trägt der Kauf zur Eröffnung (`openTime`) nur ein Datum? Mit bekannten Käufen sagt es dieser Kauf
+    /// (`ohneUhrzeit(_:)`), sonst die Eröffnung selbst (`eroeffnungOhneUhrzeit`). Das Merkmal des Trades allein sagt
+    /// es nicht: `nurDatum` gilt, sobald eine Seite nur ein Datum trägt. Ein Hand-Trade ohne Ausstiegszeit und ein
+    /// Kauf mit Uhrzeit vor einem Verkauf nur mit Datum haben eine Stunde der Eröffnung und einen Platz in der
+    /// Reihenfolge ihres Tages. Für alles, was nur den Einstieg braucht: Stunde, Trade-Nummer am Tag, Heatmap,
+    /// „Plan vor dem ersten Trade“. Die Haltedauer braucht beide Seiten, dort gilt weiter `nurDatum`.
+    public func einstiegOhneUhrzeit(im kalender: Calendar?) -> Bool {
+        kaufZurEroeffnung(im: kalender).nurDatum
+    }
+
+    /// Der Kauf zur gespeicherten Eröffnung (`openTime`), ohne bekannte Käufe die Eröffnung selbst.
+    private func kaufZurEroeffnung(im kalender: Calendar?) -> (zeit: Date, nurDatum: Bool, automatisch: Bool) {
+        let kaeufe = kaufzeiten(im: kalender)
+        return kaeufe.first { $0.zeit == openTime } ?? kaeufe[0]
     }
 
     /// Käufe, die für die Regelprüfung an diesem Trade stehen: seine eigenen (`kaufzeiten`) und die der Stücke, die
@@ -257,9 +274,7 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// Reihenfolge am selben Tag unbekannt ist. Ob die Eröffnung eine Uhrzeit trägt, sagt ihr Kauf, nicht das
     /// Merkmal des ganzen Trades (`kaufzeiten`, F1).
     func sicherGeschlossen(vor t: Trade, kalender: Calendar) -> Bool {
-        let kaeufe = t.kaufzeiten(im: kalender)
-        let eroeffnung = kaeufe.first { $0.zeit == t.openTime } ?? kaeufe[0]
-        return sicherGeschlossen(vor: t.openTime, nurDatum: eroeffnung.nurDatum, id: t.id, kalender: kalender)
+        sicherGeschlossen(vor: t.openTime, nurDatum: t.einstiegOhneUhrzeit(im: kalender), id: t.id, kalender: kalender)
     }
 
     /// Wie oben für einen Einstieg, der kein geschlossener Trade ist (offene Position, Nachkauf). Schluss und

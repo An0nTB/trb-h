@@ -15,6 +15,15 @@ public enum Aufteilung: String, Sendable, CaseIterable {
     /// nur mit Datum also an seiner Stelle im Kalender des Nutzers (E12).
     case nachVorherigem
     case haltedauer
+
+    /// Kennt die Aufteilung den Platzhalter `Gruppe.ohneUhrzeit`? Nur dort ist der Schlüssel „ohneUhrzeit“ keine
+    /// echte Gruppe; ein Symbol, das wörtlich so heißt, bleibt eines.
+    public var hatZeitplatzhalter: Bool {
+        switch self {
+        case .stunde, .tradeNummerAmTag, .haltedauer: true
+        case .symbol, .richtung, .wochentag, .nachVorherigem: false
+        }
+    }
 }
 
 /// Klassen der Haltedauer, grob nach Handelsstil.
@@ -37,7 +46,9 @@ public enum Haltedauerklasse: String, Sendable, CaseIterable {
 public struct Gruppe: Sendable, Equatable {
     /// Schlüssel als Text: Symbol, „buy“/„sell“, Wochentag „1“–„7“, Stunde „0“–„23“,
     /// Trade-Nummer, „nachGewinn“/„nachVerlust“/„nachBreakeven“/„erster“ oder Haltedauerklasse.
-    /// Trades ohne Uhrzeit (`Trade.nurDatum`) stehen bei Stunde, Haltedauer und Trade-Nummer unter `ohneUhrzeit`.
+    /// Ohne Uhrzeit stehen Trades bei Stunde, Haltedauer und Trade-Nummer unter `ohneUhrzeit`. Bei Stunde und
+    /// Trade-Nummer entscheidet der Kauf zur Eröffnung (`Trade.einstiegOhneUhrzeit`), bei der Haltedauer der ganze
+    /// Trade (`Trade.nurDatum`): Ein Hand-Trade ohne Ausstiegszeit hat eine Stunde, aber keine Haltedauer.
     public var schluessel: String
 
     public static let ohneUhrzeit = "ohneUhrzeit"
@@ -73,7 +84,10 @@ extension Kennzahlen {
             // Eröffnungstag statt Rohzeit: Buchungen nur mit Datum fielen westlich von UTC auf den Vortag (M3).
             return trades.map { String((kalender.component(.weekday, from: $0.eroeffnungstag(kalender)) + 5) % 7 + 1) }
         case .stunde:
-            return trades.map { $0.nurDatum ? Gruppe.ohneUhrzeit : String(kalender.component(.hour, from: $0.openTime)) }
+            return trades.map {
+                $0.einstiegOhneUhrzeit(im: kalender) ? Gruppe.ohneUhrzeit
+                    : String(kalender.component(.hour, from: $0.openTime))
+            }
         case .haltedauer:
             return trades.map { $0.nurDatum ? Gruppe.ohneUhrzeit : Haltedauerklasse($0.holdingTime).rawValue }
         case .tradeNummerAmTag:
@@ -81,7 +95,7 @@ extension Kennzahlen {
             var eroeffnungen: [Date: [String]] = [:]
             for i in trades.indices.sorted(by: { (trades[$0].openTime, trades[$0].id) < (trades[$1].openTime, trades[$1].id) }) {
                 // Ohne Uhrzeit ist die Reihenfolge am Tag unbekannt; solche Trades zählen nicht mit.
-                guard !trades[i].nurDatum else { ergebnis[i] = Gruppe.ohneUhrzeit; continue }
+                guard !trades[i].einstiegOhneUhrzeit(im: kalender) else { ergebnis[i] = Gruppe.ohneUhrzeit; continue }
                 // Teilverkäufe einer Position tragen dieselbe Nummer.
                 let tag = kalender.startOfDay(for: trades[i].openTime)
                 let schluessel = trades[i].einstiegsschluessel

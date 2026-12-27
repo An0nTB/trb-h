@@ -180,13 +180,20 @@ extension Tiefenanalyse {
             case .setup, .monat: nil
             }
         }
+
+        /// Kennt die Dimension den Platzhalter `Gruppe.ohneUhrzeit` (`Aufteilung.hatZeitplatzhalter`)?
+        var hatZeitplatzhalter: Bool { aufteilung?.hatZeitplatzhalter == true }
     }
 
     public struct Gruppenbefund: Sendable, Equatable {
         public var dimension: Gruppendimension
         /// Wie `Gruppe.schluessel` (Wochentag „1“–„7“, Stunde „0“–„23“, Haltedauerklasse, Symbol), Setup-Name
-        /// oder Monat „JJJJ-MM“.
+        /// oder Monat „JJJJ-MM“. Bei Setup steht `ohneSetup` für die Trades ohne Setup.
         public var schluessel: String
+
+        /// Schlüssel der Trades ohne Setup: der leere Text. Ein Setup-Name ist nie leer (`Setupnamen.name`), also
+        /// kann keine Karte und kein Journaltext so heißen.
+        public static let ohneSetup = ""
         public var anzahl: Int
         public var netto: Decimal
         public var trefferquote: Decimal?
@@ -205,7 +212,9 @@ extension Tiefenanalyse {
     }
 
     /// Die stärksten und schwächsten Gruppen über Wochentag, Stunde, Haltedauerklasse, Symbol, Schlussmonat
-    /// und, wenn übergeben, Setup. Nur Gruppen mit mindestens `mindestanzahl` Trades; „ohne Uhrzeit“ ist keine Gruppe.
+    /// und, wenn übergeben, Setup. Nur Gruppen mit mindestens `mindestanzahl` Trades. „Ohne Uhrzeit“ ist bei Stunde
+    /// und Haltedauer keine Gruppe; die Trades ohne Setup sind eine (`Gruppenbefund.ohneSetup`), wie in jeder
+    /// anderen Gruppierung nach Setup.
     /// Eine Gruppe mit Netto 0 ist weder Stärke noch Schwäche. Bei gleichem Netto entscheidet die Reihenfolge
     /// von `Gruppendimension.allCases`, dann der Schlüssel.
     /// - Parameter setups: Setup-Name je Trade-ID; leer lässt die Dimension Setup weg.
@@ -234,19 +243,32 @@ extension Tiefenanalyse {
                                setups: [Trade.ID: String]) -> [Gruppenbefund] {
         let sortiert = nachSchluss(trades)
         let k = kalender(zeitzone)
+        // Gefragt sind die Setups dieser Trades: Die App reicht die Setups des ganzen Kontos herein, die Trades aber
+        // nach Monat und Wert gefiltert.
+        let mitSetup = sortiert.contains { setups[$0.id] != nil }
         var ergebnis: [Gruppenbefund] = []
         for dimension in Gruppendimension.allCases {
             var jeSchluessel: [String: [Trade]] = [:]
             for t in sortiert {
-                let roh: String?
+                let schluessel: String
                 if let aufteilung = dimension.aufteilung {
-                    roh = Kennzahlen.aufschluesseln([t], nach: aufteilung, zeitzone: zeitzone).first?.schluessel
+                    let roh = Kennzahlen.aufschluesseln([t], nach: aufteilung, zeitzone: zeitzone).first?.schluessel
+                    // Der Platzhalter „ohne Uhrzeit“ kommt nur bei Stunde und Haltedauer vor und ist dort keine
+                    // Gruppe. Ein Symbol, das wörtlich so heißt, behält seine. Vorher galt der Filter für jede
+                    // Dimension: Auch eine Karte dieses Namens fehlte (fünfte ChatGPT-Prüfung 24.12.2026, FÜ2).
+                    guard let roh, !roh.isEmpty, !(dimension.hatZeitplatzhalter && roh == Gruppe.ohneUhrzeit) else {
+                        continue
+                    }
+                    schluessel = roh
                 } else if dimension == .monat {
-                    roh = monatsschluessel(t, kalender: k)
+                    schluessel = monatsschluessel(t, kalender: k)
                 } else {
-                    roh = setups[t.id]
+                    // Trades ohne Setup sind eine eigene Gruppe, sobald einer der Trades ein Setup trägt. Vorher
+                    // fielen sie weg: Zehn Trades ohne Setup mit −100 fehlten unter den Schwächen (FÜ2). Trägt
+                    // keiner ein Setup, gibt es die Dimension nicht; die Gruppe wäre die ganze Auswahl.
+                    guard mitSetup else { continue }
+                    schluessel = setups[t.id] ?? Gruppenbefund.ohneSetup
                 }
-                guard let schluessel = roh, !schluessel.isEmpty, schluessel != Gruppe.ohneUhrzeit else { continue }
                 jeSchluessel[schluessel, default: []].append(t)
             }
             for schluessel in jeSchluessel.keys.sorted() {

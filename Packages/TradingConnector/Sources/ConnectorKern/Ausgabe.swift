@@ -122,9 +122,19 @@ public enum Ausgabe {
             + "Export, bei MetaTrader der letzte Stand (nachgezogene Stops verfälschen R). " + ohneStop)
         if let angenommen = rAngenommen(k) { t.append(angenommen) }
         let nurDatum = a.trades.filter(\.nurDatum).count
-        if nurDatum > 0 {
+        // Die Stunde braucht nur den Einstieg, die Haltedauer beide Seiten: Ein Hand-Trade ohne Ausstiegszeit und ein
+        // Kauf mit Uhrzeit vor einem Verkauf nur mit Datum haben eine Stunde (`Trade.einstiegOhneUhrzeit`).
+        let ohneStunde = a.trades.filter { $0.einstiegOhneUhrzeit(im: anfrage.kalender) }.count
+        if nurDatum > 0, ohneStunde == nurDatum {
             t.append("- \(nurDatum) von \(k.anzahl) Trades nur mit Datum gebucht (Trade Republic, Scalable): Uhrzeit und "
                 + "Haltedauer unbekannt, bei Stunde und Haltedauer unter „ohne Uhrzeit“, daraus kein Muster.")
+        } else if nurDatum > 0 {
+            t.append("- \(nurDatum) von \(k.anzahl) Trades ohne Uhrzeit an Kauf oder Schluss (Trade Republic, Scalable, "
+                + "von Hand eingetragen ohne Ausstiegszeit): Haltedauer unbekannt, dort unter „ohne Uhrzeit“, daraus "
+                + "kein Muster. " + (ohneStunde > 0
+                    ? "Bei \(ohneStunde) davon fehlt auch die Uhrzeit des Einstiegs; sie stehen bei der Stunde unter "
+                        + "„ohne Uhrzeit“."
+                    : "Die Uhrzeit des Einstiegs ist bei allen bekannt; sie stehen unter ihrer Stunde."))
         }
         t.append("- Journal ausgefüllt im Zeitraum: Setup \(abdeckung.setup), Regeltreue \(abdeckung.regeltreue), "
             + "Zustand \(abdeckung.zustand), Grund \(abdeckung.grund) von \(k.anzahl) Trades. "

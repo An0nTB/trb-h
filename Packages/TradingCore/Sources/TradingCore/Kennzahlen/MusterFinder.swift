@@ -41,12 +41,14 @@ public enum MusterFinder {
         var ergebnis: [Muster] = []
         for aufteilung in aufteilungen {
             let gruppen = Kennzahlen.aufschluesseln(trades, nach: aufteilung, zeitzone: zeitzone)
-            // Trades ohne Uhrzeit gehören auch nicht in den Vergleichsrest (Gegencheck K3).
-            let ohne = gruppen.first { $0.schluessel == Gruppe.ohneUhrzeit }?.kennzahlen
+            // Trades ohne Uhrzeit gehören auch nicht in den Vergleichsrest (Gegencheck K3). Den Platzhalter gibt es
+            // nur bei Stunde, Trade-Nummer und Haltedauer; ein Symbol, das wörtlich so heißt, ist eine Gruppe.
+            let platzhalter = aufteilung.hatZeitplatzhalter ? Gruppe.ohneUhrzeit : nil
+            let ohne = gruppen.first { $0.schluessel == platzhalter }?.kennzahlen
             let gesamtAnzahl = alleAnzahl - (ohne?.anzahl ?? 0)
             let gesamtNetto = alleNetto - (ohne?.netto ?? 0)
             // „Ohne Uhrzeit“ beschreibt den Export, nicht das Verhalten; daraus entsteht kein Muster.
-            for gruppe in gruppen where gruppe.schluessel != Gruppe.ohneUhrzeit {
+            for gruppe in gruppen where gruppe.schluessel != platzhalter {
                 let anzahl = gruppe.kennzahlen.anzahl
                 let anzahlRest = gesamtAnzahl - anzahl
                 guard anzahl >= mindestanzahl, anzahlRest >= mindestanzahl else { continue }

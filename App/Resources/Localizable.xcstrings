@@ -1905,6 +1905,16 @@
         }
       }
     },
+    "%lld Trades ohne Uhrzeit an Kauf oder Verkauf: Trade Republic und Scalable Capital liefern im Export nur das Datum, und ein von Hand eingetragener Trade kann ohne Ausstiegszeit sein. Für diese Trades fehlt die Haltedauer; bei %lld davon fehlen auch Stunde und Reihenfolge am Tag. In Netto, Trefferquote und Steuer zählen sie mit." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld trades without time of day on entry or exit: Trade Republic and Scalable Capital only provide the date in the export, and a manually entered trade may have no exit time. These trades lack holding time; %2$lld of them also lack hour and order within the day. They still count in net result, win rate and tax."
+          }
+        }
+      }
+    },
     "%lld Trades ohne Uhrzeit fehlen hier." : {
       "localizations" : {
         "en" : {

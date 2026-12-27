@@ -12,8 +12,9 @@ public struct Planwirkung: Sendable, Equatable {
     public var nettoOhnePlan: Decimal
     /// Handelstage mit Plan, nach Tag sortiert; die App kann sie markieren.
     public var tageMitPlanListe: [Journaltag]
-    /// Tage nur mit Trades ohne Uhrzeit (Trade Republic, Scalable), deren Plan erst im Lauf des Tages
-    /// gespeichert wurde: ob vor dem ersten Trade, ist unbekannt. Sie zählen auf keiner Seite.
+    /// Tage nur mit Trades ohne Uhrzeit des Einstiegs (Trade Republic, Scalable; `Trade.einstiegOhneUhrzeit`),
+    /// deren Plan erst im Lauf des Tages gespeichert wurde: ob vor dem ersten Trade, ist unbekannt. Sie zählen auf
+    /// keiner Seite.
     /// Ein Plan erst nach dem Tag zählt als ohne Plan (Gegencheck K4).
     public var tageUnklar: Int
 
@@ -41,7 +42,7 @@ public struct Planwirkung: Sendable, Equatable {
         tageUnklar = 0
         for tag in jeTag.keys.sorted() {
             let tagesTrades = jeTag[tag]!
-            let mitUhrzeit = tagesTrades.filter { !$0.nurDatum }
+            let mitUhrzeit = tagesTrades.filter { !$0.einstiegOhneUhrzeit(im: kalender) }
             let netto = tagesTrades.map(\.netProfit).reduce(0, +)
             let mitPlan: Bool
             if let erster = mitUhrzeit.map(\.openTime).min() {

@@ -181,6 +181,35 @@ struct Regelposition {
             return !zumBeginn.isEmpty && zumBeginn.allSatisfy { $0.automatisch == true }
         }
 
+        /// Kurs des Einstiegs: Einstand je Stück der Käufe am Beginn des Teils (`lose` an der Stelle `beginn`, also
+        /// auch die der Stücke im Rest), nach Stückzahl gemittelt. Was später dazukam, zählt nicht: Beim Einstieg
+        /// war es noch nicht gekauft. Steht am Beginn ein gewöhnlicher Kauf neben einer Sparplan-Ausführung oder
+        /// Gutschrift, zählt er allein, wie bei `automatischEroeffnet`. `nil` ohne Einstand je Kauf: Ticket,
+        /// Hand-Trade, Datei einer App vor 0.36.0.
+        var einstiegskurs: Decimal? {
+            let zumBeginn = lose.filter { Self.stelle($0) == beginn }
+            let gewoehnlich = zumBeginn.filter { $0.automatisch != true }
+            return Self.einstand(gewoehnlich.isEmpty ? zumBeginn : gewoehnlich)
+        }
+
+        /// Einstand je Stück dessen, was vor `stelle` zu diesem Teil gekauft war, nach Stückzahl gemittelt: der
+        /// Bestand, auf den ein anderer Einstieg traf. Sparplan-Ausführungen und Stücke im Rest zählen mit, sie
+        /// liegen im Bestand wie jedes andere Stück. `nil` ohne Kauf davor oder ohne Einstand je Kauf.
+        func einstand(vor stelle: Kaufstelle) -> Decimal? {
+            Self.einstand(lose.filter { Self.stelle($0) < stelle })
+        }
+
+        private static func einstand(_ kaeufe: [Einstiegslos]) -> Decimal? {
+            let stueck = kaeufe.map(\.menge).reduce(0, +)
+            guard stueck > 0 else { return nil }
+            var summe: Decimal = 0
+            for kauf in kaeufe {
+                guard let preis = kauf.preis else { return nil }
+                summe += preis * kauf.menge
+            }
+            return summe / stueck
+        }
+
         /// Stelle des Verkaufs in der Reihenfolge der eigenen Position: Zeitpunkt und Stufe gegenüber einem Kauf zur
         /// selben Zeit (davor −1, danach 1). Nie vor dem letzten eigenen Kauf: Verkauft ist nur, was gekauft war.
         /// Ein Schluss nur mit Datum steht am Ende seines Tags, vor den Käufen des Folgetags. `nil`: noch offen.

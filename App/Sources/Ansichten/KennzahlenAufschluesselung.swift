@@ -40,7 +40,7 @@ enum Gruppenname {
     /// ChatGPT-Prüfung 24.12.2026, E16).
     static let ohneSetup = ""
 
-    /// Der Schlüssel `Gruppe.ohneUhrzeit` kommt nur bei Stunde und Haltedauer vor; ein Setup oder Instrument, das
+    /// Der Schlüssel `Gruppe.ohneUhrzeit` kommt hier nur bei Stunde und Haltedauer vor; ein Setup oder Instrument, das
     /// wörtlich so heißt, behält seinen Namen.
     static func text(_ schluessel: String, _ wahl: Aufschluesselungswahl) -> String {
         let ohneUhrzeit = schluessel == Gruppe.ohneUhrzeit
@@ -279,7 +279,9 @@ struct ReihenfolgeKarte: View {
         var jeNummer: [Int: [Trade]] = [:]
         var ohneUhrzeit: [Trade] = []
         for trade in modell.angeglicheneTrades.sorted(by: { ($0.openTime, $0.id) < ($1.openTime, $1.id) }) {
-            guard !trade.nurDatum else {
+            // Wie im Kern entscheidet der Kauf zur Eröffnung, nicht das Merkmal des Trades: Ein Hand-Trade ohne
+            // Ausstiegszeit hat seinen Platz in der Reihenfolge des Tages.
+            guard !trade.einstiegOhneUhrzeit(im: kalender) else {
                 ohneUhrzeit.append(trade)
                 continue
             }

@@ -224,7 +224,10 @@ enum Auswertungsquelle {
         case .stunde: return Int(befund.schluessel).map(stundeName) ?? befund.schluessel
         case .haltedauer: return Gruppenname.haltedauer(befund.schluessel)
         case .symbol: return befund.schluessel
-        case .setup: return String(localized: "Setup \(befund.schluessel)")
+        // Die Trades ohne Setup heißen wie in der Aufteilung nach Setup: „ohne Setup“ (`Gruppenname.setup`).
+        case .setup:
+            guard befund.schluessel != Tiefenanalyse.Gruppenbefund.ohneSetup else { return Gruppenname.setup(befund.schluessel) }
+            return String(localized: "Setup \(befund.schluessel)")
         case .monat: return monatName(befund.schluessel)
         }
     }
