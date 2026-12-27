@@ -48,12 +48,10 @@ struct DrilldownBlatt: View {
         .background(thema.grund)
     }
 
-    /// Die Trades der Auswahl in der Anzeigewährung, neueste zuerst.
+    /// Die Trades der Auswahl in der Anzeigewährung, neueste zuerst, in der Folge des Kerns.
     private func zeilen() -> [Trade] {
         let ids = Set(auswahl.tradeIDs)
-        return modell.angeglicheneTrades
-            .filter { ids.contains($0.id) }
-            .sorted { ($0.closeTime, $0.id) > ($1.closeTime, $1.id) }
+        return Trade.neuesteZuerst(modell.angeglicheneTrades.filter { ids.contains($0.id) }, zeitzone: modell.zeitzone)
     }
 }
 

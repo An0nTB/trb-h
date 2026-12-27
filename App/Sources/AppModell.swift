@@ -448,9 +448,10 @@ final class AppModell {
                             schwellen: musterSchwellen, umfeld: musterUmfeld, kontowaehrung: waehrung)
     }
 
-    /// Trades nach Schlusszeit, neueste zuerst.
+    /// Trades nach Schluss, neueste zuerst, in der Folge des Kerns (`Trade.neuesteZuerst`): Ein Schluss nur mit
+    /// Datum steht an seiner Stelle im Kalender des Nutzers, nicht an der gespeicherten Zeit.
     var tradesNeuesteZuerst: [Trade] {
-        trades.sorted { ($0.closeTime, $0.id) > ($1.closeTime, $1.id) }
+        Trade.neuesteZuerst(trades, zeitzone: zeitzone)
     }
 
     /// Welche Fehlermuster bei welchem Trade angeschlagen haben.

@@ -220,6 +220,12 @@ extension Regelpruefung {
     /// die Position schloss (`Trade.rest`), und sind seit ihm zu. Vorher war er ein Teil der Position und hielt sie
     /// rückwirkend offen, bis der Rest verkauft war: Ein Einstieg dazwischen trug nachträglich einen Verstoß (vierte
     /// ChatGPT-Prüfung 24.12.2026, E2).
+    /// Die Teile einer Position stehen nach ihrem Beginn im Kalender des Nutzers, an derselben Stelle nach ID; zwei
+    /// Positionen mit derselben Eröffnung ordnet die ID ihres ersten Teils. Vorher entschied die gespeicherte
+    /// Eröffnung der Trades (`nachEroeffnung`), welcher Teil der erste war. Die Erweiterung rückt ein Datum westlich
+    /// von UTC auf den Tagesbeginn des Nutzers: Traf es dort auf einen Kauf mit Uhrzeit, stand bei ihr ein anderer
+    /// Teil vorn als in der App, und bei „offene Positionen“ trug eine andere Position den Verstoß (sechste
+    /// ChatGPT-Prüfung 27.12.2026, G2).
     static func regelpositionen(_ nachEroeffnung: [Trade], offene: [OffenerTrade],
                                 ohneBetrag: Set<String>, kalender: Calendar) -> [Regelposition] {
         var teile: [[Regelposition.Teil]] = []
@@ -236,7 +242,7 @@ extension Regelpruefung {
             nimm(Regelposition.Teil(t, ohneBetrag: ohneBetrag.contains(t.id), kalender: kalender), t.positionsschluessel)
         }
         for o in offene { nimm(Regelposition.Teil(o, kalender: kalender), o.positionsschluessel) }
-        return teile.map { Regelposition($0) }
+        return teile.map { Regelposition($0.sorted { ($0.beginn, $0.id) < ($1.beginn, $1.id) }) }
             .sorted { ($0.eroeffnung, $0.teile[0].id) < ($1.eroeffnung, $1.teile[0].id) }
     }
 
