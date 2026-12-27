@@ -29,7 +29,8 @@ extension Anfrage {
         var t: [String] = []
         let notizen = notizenZumPlan(trades)
         if notizen.contains(where: { $0.plan != nil }) {
-            let w = Planwirkung(trades: trades, notizen: notizen.map(\.modell), zeitzone: zeitzone)
+            // Das ganze Konto als Umfeld: Der erste Trade eines Tages kann in einem anderen Zeitraum schließen.
+            let w = Planwirkung(trades: trades, notizen: notizen.map(\.modell), zeitzone: zeitzone, umfeld: alleTrades)
             t.append("\n## Plan vor dem Handel (Tagesnotizen)")
             t.append(Format.tabelle(["Handelstage", "Tage", "Trades", "Netto", "Netto je Tag"], [
                 ["mit Plan vor dem ersten Trade", "\(w.tageMitPlan)", "\(w.tradesMitPlan)", Format.zahl(w.nettoMitPlan),

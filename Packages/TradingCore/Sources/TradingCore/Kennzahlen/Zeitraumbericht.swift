@@ -117,7 +117,8 @@ public struct Zeitraumbericht: Sendable {
         steuerjahr = jahr
         steuerBisEnde = Steuerorientierung.toepfe(trades.filter { zeitraum.bisEndeGeschlossen($0, kalender: kalender) },
                                                   kontowaehrung: kontowaehrung, jahr: jahr, kurse: kurse)
-        planwirkung = Planwirkung(trades: imZeitraum, notizen: notizen, zeitzone: zeitzone)
+        // Der erste Trade eines Tages kann in einem anderen Zeitraum schließen: Das ganze Konto ist das Umfeld.
+        planwirkung = Planwirkung(trades: imZeitraum, notizen: notizen, zeitzone: zeitzone, umfeld: alle + ohneBetrag)
         // Verpasste Trades heißen je Setup wie das Konto: nach der Karte, sonst nach dem Journal (E18).
         let setupnamen = Setupnamen(journal: setups.values, karten: playbook.map(\.name))
         verpasste = VerpassteAuswertung(verpasst.filter { zeitraum.enthaelt($0.zeit) }, namen: setupnamen)
