@@ -55,8 +55,9 @@ public enum Positionsbildung {
         /// Reste geschlossener Positionen unter der Restschwelle (`Restregel`), nach Kaufzeit. Sie liegen weiter im
         /// Bestand und gehen mit ihrem Einstand in den Verkauf ein, der sie aufbraucht, zählen aber nicht als offene
         /// Position: auch nach einem neuen Kauf nicht, sonst stünde der Rest wieder als eigener Kauf in der Liste.
-        /// Das ist der Stand von jetzt. Was beim Schluss einer Position als Rest blieb, steht dauerhaft an dem
-        /// Verkauf, der sie schloss (`Trade.rest`).
+        /// Für die Regeln zählen sie dann bei dem Kauf mit, der die neue Position begann
+        /// (`OffenerKauf.reststuecke`). Das ist der Stand von jetzt. Was beim Schluss einer Position als Rest blieb,
+        /// steht dauerhaft an dem Verkauf, der sie schloss (`Trade.rest`).
         public var reste: [Ausfuehrung] = []
 
         /// Noch offene Käufe mit ihrer Restmenge, nach Kaufzeit.
@@ -72,6 +73,17 @@ public enum Positionsbildung {
         public var positionsbeginn: Date
         /// Symbol der Position wie bei ihren verkauften Teilen (`Trade.symbol`).
         public var symbol: String
+        /// Stücke aus dem Rest der Position davor, die für die Regeln mit diesem Kauf zählen: Er hat den Bestand
+        /// wieder über die Restschwelle gehoben und eine neue Position begonnen, die Reststücke tragen seitdem
+        /// seine Zeit. Nach FIFO nimmt der nächste Verkauf sie zuerst, und an ihm stehen sie als Teil dieses Kaufs
+        /// (`Trade.lose`). In `kauf.menge` stehen sie nicht: Die Liste der offenen Käufe zeigt weiter nur den Kauf
+        /// selbst. Vorher fehlten sie der Regelprüfung, solange die Position offen war: Der größte Bestand war
+        /// kleiner und mit ihm der Anteil am geplanten Risiko, und das Urteil über einen früheren Einstieg kippte,
+        /// sobald die Position schloss (fünfte ChatGPT-Prüfung 24.12.2026, F5).
+        public var reststuecke: Decimal = 0
+
+        /// Stückzahl des Kaufs für die Regelprüfung: seine eigene und die der Reststücke davor.
+        public var regelmenge: Decimal { kauf.menge + reststuecke }
     }
 
     /// Laufende Position eines Bestands: vom ersten Kauf, bis der Bestand wieder leer ist oder nur noch ein Rest
@@ -207,10 +219,15 @@ public enum Positionsbildung {
                 if rest > 0 { ohneBestand.append(anteil(a, rest)) }
             }
         }
-        let offen = bestand.flatMap { s, kaeufe in
-            kaeufe.dropFirst(restlose[s] ?? 0).map { kauf in
+        let offen = bestand.flatMap { s, kaeufe -> [OffenerKauf] in
+            let anzahlReste = restlose[s] ?? 0
+            // Läuft über dem Rest eine neue Position, gehören die Reststücke für die Regeln zu dem Kauf, der sie
+            // begann: Er steht gleich hinter ihnen (`kaufe`), und ein Verkauf braucht sie vor ihm auf.
+            let reststuecke = phasen[s]?.zu == false ? kaeufe.prefix(anzahlReste).map(\.menge).reduce(0, +) : 0
+            return kaeufe.dropFirst(anzahlReste).enumerated().map { stelle, kauf in
                 OffenerKauf(kauf: kauf, positionsbeginn: phasen[s]?.beginn ?? kauf.zeit,
-                            symbol: kauf.name.isEmpty ? phasen[s]?.symbol ?? kauf.kennung : kauf.name)
+                            symbol: kauf.name.isEmpty ? phasen[s]?.symbol ?? kauf.kennung : kauf.name,
+                            reststuecke: stelle == 0 ? reststuecke : 0)
             }
         }.sorted { ($0.kauf.zeit, $0.kauf.id) < ($1.kauf.zeit, $1.kauf.id) }
         let reste = bestand.flatMap { s, kaeufe in kaeufe.prefix(restlose[s] ?? 0) }
