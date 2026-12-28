@@ -13,9 +13,28 @@ extension Regelpruefung {
         /// Größter Verlust nach Kosten als positive Zahl; `nil`, wenn kein Trade im Verlust schloss.
         public let verlust: Decimal?
 
+        /// Ohne Zeitpunkt: Jeder Schluss gilt als gekommen. Für den Stand von jetzt gibt es die Fassung mit
+        /// `jetzt`; Prüfung und Ampel nehmen die.
         public init(_ trades: [Trade]) {
             stopRisiko = trades.compactMap(\.stopRisiko).max()
             verlust = trades.map { -$0.netProfit }.filter { $0 > 0 }.max()
+        }
+
+        /// Für den Zeitpunkt `jetzt`: Das Risiko aus dem Stop gilt ab dem Einstieg, der Verlust erst, wenn der
+        /// Schluss da ist (`Trade.schlussGekommen`). Vorher maß die Prüfung den Verlust eines Verkaufs von 14:30
+        /// schon um 12:00 am Einstieg und meldete „Risiko je Trade“, während der Tageskopf realisiert 0 zeigte
+        /// (siebte ChatGPT-Prüfung 28.12.2026, H7).
+        /// - Parameter zeitzone: Zeitzone des Nutzers, dieselbe wie in `pruefe`.
+        public init(_ trades: [Trade], zeitzone: TimeZone, jetzt: Date = Date()) {
+            var kalender = Calendar(identifier: .gregorian)
+            kalender.timeZone = zeitzone
+            self.init(trades, jetzt: jetzt, kalender: kalender)
+        }
+
+        init(_ trades: [Trade], jetzt: Date, kalender: Calendar) {
+            stopRisiko = trades.compactMap(\.stopRisiko).max()
+            verlust = trades.filter { $0.schlussGekommen(bei: jetzt, kalender: kalender) }
+                .map { -$0.netProfit }.filter { $0 > 0 }.max()
         }
 
         /// Verstoß gegen `grenze`: Risiko aus dem Stop oder Verlust darüber. Genau auf der Grenze ist keiner.
