@@ -9,7 +9,7 @@ extension Trade: Codable {
         case id, symbol, side, lots, openTime, closeTime, openPrice, closePrice
         case stopLoss, takeProfit, commission, swap, profit, taxes, produktart, nurDatum, waehrung
         case geplantesRisiko, basiswert, markterwartung, wertJePunkt, lose, positionsbeginn, splitfaktor
-        case schlussNurDatum, rest, ausRest
+        case schlussNurDatum, rest, ausRest, bestandskennung
     }
 
     public init(from decoder: any Decoder) throws {
@@ -47,6 +47,9 @@ extension Trade: Codable {
         // Position (`Trade.rest`, `Trade.ausRest`).
         rest = try? c.decodeIfPresent([Einstiegslos].self, forKey: .rest)
         ausRest = (try? c.decodeIfPresent(Bool.self, forKey: .ausRest)) == true ? true : nil
+        // Ab 0.69.0; fehlt sie, bleibt der Positionsschlüssel ohne Bestand wie vorher
+        // (`Trade.bestandskennung`; siebte ChatGPT-Prüfung 28.12.2026, H5).
+        bestandskennung = try? c.decodeIfPresent(String.self, forKey: .bestandskennung)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -80,6 +83,7 @@ extension Trade: Codable {
         try c.encodeIfPresent(schlussNurDatum, forKey: .schlussNurDatum)
         try c.encodeIfPresent(rest, forKey: .rest)
         if ausRest == true { try c.encode(true, forKey: .ausRest) }
+        try c.encodeIfPresent(bestandskennung, forKey: .bestandskennung)
     }
 }
 

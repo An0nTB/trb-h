@@ -224,11 +224,11 @@ private func f5Risiko(_ buchungen: [Ausfuehrung], um iso: String) -> Decimal {
 
 // MARK: F6 Zwei Währungen unter einem Positionsschlüssel, beide ohne Kurs
 
-private func f6Pruefe(_ buchungen: [Ausfuehrung], ohneKurs: Set<String>) -> [String] {
+private func f6Pruefe(_ buchungen: [Ausfuehrung], ohneKurs: Set<String>, positionen: Int = 1) -> [String] {
     let bildung = Positionsbildung.bilde(buchungen)
     let angleich = Waehrungsangleich(bildung.trades, kontowaehrung: "EUR", kurse: Referenzkurse(kurse: [:]),
                                      zeitzone: utc)
-    #expect(Set(bildung.trades.map(\.positionsschluessel)).count == 1)
+    #expect(Set(bildung.trades.map(\.positionsschluessel)).count == positionen)
     #expect(angleich.ohneKursIDs == ohneKurs)
     return kurz(Regelpruefung.pruefe(angleich, regeln: Handelsregeln(stoppNachVerlusten: 1), zeitzone: utc,
                                      offene: offene(bildung), jetzt: zeit("2026-10-15T12:00:00")))
@@ -237,14 +237,17 @@ private func f6Pruefe(_ buchungen: [Ausfuehrung], ohneKurs: Set<String>) -> [Str
 private func f6Btc() -> Ausfuehrung { buchung("KB", "2026-10-15T11:00:00", .buy, zahl("0.01"), zu: 60000, name: "BTC") }
 
 /// ETH/USD und ETH/GBP zur selben Sekunde gekauft, kein Kurs für beide. −110 GBP und +100 USD lassen sich nicht
-/// verrechnen: Die Position zählt 0, kein Stopp am BTC-Kauf. Vorher galten die nackten Zahlen als Verlust von 10.
+/// verrechnen: kein Stopp am BTC-Kauf. Vorher galten die nackten Zahlen als Verlust von 10.
+/// Seit der siebten ChatGPT-Prüfung (28.12.2026, H5) sind die zwei Bestände zwei Positionen
+/// (`Trade.bestandskennung`), nicht mehr eine, die 0 zählt: Der Verlust in GBP steht für sich, der Gewinn in USD
+/// danach beendet die Folge. Zwei Währungen unter einem Schlüssel prüft `r5F6FolgeergebnisJeWaehrung` weiter.
 @Test func r5F6OhneGemeinsameWaehrungKeinVerlustInFolge() {
     let gemeldet = f6Pruefe([
         buchung("KU", "2026-10-15T09:00:00", .buy, 1, zu: 2000, name: "ETH", waehrung: "USD"),
         buchung("KG", "2026-10-15T09:00:00", .buy, 1, zu: 1700, name: "ETH", waehrung: "GBP"),
         buchung("SG", "2026-10-15T10:00:00", .sell, 1, zu: 1590, name: "ETH", waehrung: "GBP"),
         buchung("SU", "2026-10-15T10:30:00", .sell, 1, zu: 2100, name: "ETH", waehrung: "USD"),
-        f6Btc()], ohneKurs: ["SG", "SU"])
+        f6Btc()], ohneKurs: ["SG", "SU"], positionen: 2)
     #expect(gemeldet == [])
 }
 

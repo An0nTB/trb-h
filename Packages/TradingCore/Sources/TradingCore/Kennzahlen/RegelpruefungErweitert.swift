@@ -8,9 +8,10 @@ public struct OffenerTrade: Sendable, Equatable, Codable {
     public var nurDatum: Bool
     /// Risiko in Kontowährung wie `Trade.risk` (Stop, sonst geplantes Risiko); `nil` zählt beim offenen Risiko nicht.
     public var risiko: Decimal?
-    /// Symbol, Richtung und Beginn der Position wie `Trade.positionsschluessel`: Der offene Rest nach einem
-    /// Teilverkauf gehört zur selben Position wie der verkaufte Teil (Codex-Review 17.10.2026), ein offener Nachkauf
-    /// zur Position seines Bestands (ChatGPT-Nachprüfung 23.12.2026, N2). `nil` zählt als eigene Position.
+    /// Symbol, Richtung und Beginn der Position wie `Trade.positionsschluessel`, bei offenen Käufen dazu ihr Bestand
+    /// (`Trade.bestandskennung`, H5): Der offene Rest nach einem Teilverkauf gehört zur selben Position wie der
+    /// verkaufte Teil (Codex-Review 17.10.2026), ein offener Nachkauf zur Position seines Bestands
+    /// (ChatGPT-Nachprüfung 23.12.2026, N2). `nil` zählt als eigene Position.
     public var positionsschluessel: String?
     /// Offene Stückzahl oder Lots. Damit verteilt die Regelprüfung ein geplantes Risiko auf die Teile einer
     /// Position (ChatGPT-Gegenprüfung 22.12.2026, Befund 08). Fehlt in Exporten vor 0.31.0. An einem Kauf, der
@@ -75,14 +76,16 @@ public struct OffenerTrade: Sendable, Equatable, Codable {
                                 positionsschluessel: schluessel, menge: p.lots, risikoAngenommen: ausStop == nil,
                                 plan: ausStop == nil ? nil : plan)
         }
-        // Schlüssel wie bei den verkauften Teilen der Position (`Positionsbildung`): ihr Symbol und ihr Beginn; Käufe
-        // sind immer `.buy`. `openTime` bleibt der eigene Kauf: Ein Nachkauf ist ein eigener Einstieg. Die Stückzahl
-        // ist die der Regelprüfung, mit den Reststücken, die zu dem Kauf gehören (`OffenerKauf.regelmenge`, F5).
+        // Schlüssel wie bei den verkauften Teilen der Position (`Positionsbildung`): ihr Symbol, ihr Beginn und ihr
+        // Bestand (`Trade.bestandskennung`; siebte ChatGPT-Prüfung 28.12.2026, H5); Käufe sind immer `.buy`.
+        // `openTime` bleibt der eigene Kauf: Ein Nachkauf ist ein eigener Einstieg. Die Stückzahl ist die der
+        // Regelprüfung, mit den Reststücken, die zu dem Kauf gehören (`OffenerKauf.regelmenge`, F5).
         let ausKaeufen = kaeufe.map { k in
-            OffenerTrade(id: k.kauf.id, openTime: k.kauf.zeit, nurDatum: k.kauf.nurDatum, risiko: geplant(k.kauf.id),
-                         positionsschluessel: Trade.positionsschluessel(symbol: k.symbol, side: .buy,
-                                                                        openTime: k.positionsbeginn),
-                         menge: k.regelmenge, risikoAngenommen: true, automatisch: k.kauf.automatisch ? true : nil)
+            let schluessel = Trade.positionsschluessel(symbol: k.symbol, side: .buy, openTime: k.positionsbeginn,
+                                                       bestand: Positionsbildung.bestandskennung(k.kauf))
+            return OffenerTrade(id: k.kauf.id, openTime: k.kauf.zeit, nurDatum: k.kauf.nurDatum,
+                                risiko: geplant(k.kauf.id), positionsschluessel: schluessel, menge: k.regelmenge,
+                                risikoAngenommen: true, automatisch: k.kauf.automatisch ? true : nil)
         }
         let vonHand = hand.map { h in
             let ausStop = stopRisiko(h.trade)
