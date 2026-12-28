@@ -66,7 +66,7 @@ struct AusstiegKarte: View {
                     AusstiegChart(trade: trade, kerzen: kerzen)
                 }
                 werte(analyse)
-            } else if gerechnet, dienst.hatKerzen(trade.symbol) {
+            } else if gerechnet, dienst.hatKerzen(trade.kerzenschluessel(kontowaehrung: modell.waehrung)) {
                 hinweis("Keine gespeicherten Kurse in der Haltedauer dieses Trades.")
             } else if gerechnet {
                 hinweis("Für dieses Symbol sind keine Minutenkurse gespeichert. Abruf oder Import auf der Seite „Ausstieg“.")
@@ -77,9 +77,10 @@ struct AusstiegKarte: View {
         }
         .task(id: Schluessel(trade: trade.id, stop: trade.stopLoss, stand: dienst.stand)) {
             await dienst.ladeBestand()
-            let neu = await dienst.analyse(trade)
+            let konto = modell.waehrung
+            let neu = await dienst.analyse(trade, kontowaehrung: konto)
             var chart: [Zeitkerze] = []
-            if neu != nil { chart = await dienst.chartkerzen(trade) }
+            if neu != nil { chart = await dienst.chartkerzen(trade, kontowaehrung: konto) }
             guard !Task.isCancelled else { return }
             analyse = neu
             kerzen = chart
