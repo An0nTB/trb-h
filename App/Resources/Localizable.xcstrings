@@ -13334,6 +13334,16 @@
         }
       }
     },
+    "Kurs in %@, Position in %@: keine Bewertung" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Price in %1$@, position in %2$@: no valuation"
+          }
+        }
+      }
+    },
     "Kurs in USDT statt USD (Binance führt kein USD)." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22603,6 +22613,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Currency"
+          }
+        }
+      }
+    },
+    "Währung des Kurses unbekannt, Position in %@: keine Bewertung" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Currency of the price unknown, position in %@: no valuation"
           }
         }
       }

@@ -547,7 +547,7 @@ final class AppModell {
             positionsbildung = Positionsbildung.bilde(kontobewegungen.ausfuehrungen,
                                                       kapitalmassnahmen: kontobewegungen.kapitalmassnahmen)
             aktualisiereTrades()
-            kurse.beobachte(offenePositionen.map(\.symbol))
+            kurse.beobachte(offenePositionen.map(\.kursschluessel))
             ladeKursverlaeufe()
             if nebenwirkungen { Minutenautomatik.geteilt.stosseAn(self) } // Start und Import (Kurse, 05.10.2026)
         } catch {
