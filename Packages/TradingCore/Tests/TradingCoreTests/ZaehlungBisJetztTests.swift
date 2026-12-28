@@ -51,16 +51,18 @@ private func arten(_ trades: [Trade], regeln: Handelsregeln, offene: [OffenerTra
     #expect(arten(trades, regeln: regeln, offene: offen, jetzt: nachmittag, an: "D") == [.tradesJeTag])
 }
 
-/// Auch ein geschlossener Trade aus einem Import kann Zeiten in der Zukunft tragen. Sein Einstieg um 14:00 zählt um
-/// 12:00 nicht; der Tag hat trotzdem einen Stand, weil der Schluss gebucht ist.
+/// Auch ein geschlossener Trade aus einem Import kann Zeiten in der Zukunft tragen. Sein Einstieg um 14:00 und sein
+/// Schluss um 14:30 zählen um 12:00 nicht: Der Tag steht mit einem Trade und dessen Ergebnis da.
 @Test func z115GeschlossenerTradeMitEinstiegInDerZukunft() throws {
     let regeln = Handelsregeln(maxTradesJeTag: 1)
     let trades = [trade("A", von: "09:00:00", bis: "09:30:00"), trade("B", von: "14:00:00", bis: "14:30:00")]
     let umZwoelf = try #require(stand(trades, regeln: regeln, offene: [], jetzt: mittag))
     #expect(umZwoelf.trades == 1)
+    #expect(umZwoelf.netto == 10)
     #expect(arten(trades, regeln: regeln, offene: [], jetzt: mittag, an: "B").isEmpty)
     let umDrei = try #require(stand(trades, regeln: regeln, offene: [], jetzt: nachmittag))
     #expect(umDrei.trades == 2)
+    #expect(umDrei.netto == 20)
     #expect(arten(trades, regeln: regeln, offene: [], jetzt: nachmittag, an: "B") == [.tradesJeTag])
 }
 
@@ -139,4 +141,55 @@ private func arten(_ trades: [Trade], regeln: Handelsregeln, offene: [OffenerTra
         #expect(s.trades == 4)
         #expect(arten(trades, regeln: regeln, offene: [], jetzt: jetzt, an: "D") == [.tradesJeTag])
     }
+}
+
+/// Ein Schluss mit Uhrzeit in der Zukunft ist noch nicht realisiert: Einstieg 09:00, Schluss 14:30 mit 50 Verlust.
+/// Um 12:00 zählt der Trade am Tag, sein Ergebnis noch nicht. Vorher standen Netto, Tiefststand und der Verlust in
+/// Folge schon um 12:00 im Tagesstand.
+@Test func z115SchlussInDerZukunftZaehltNochNicht() throws {
+    let trades = [trade("V", von: "09:00:00", bis: "14:30:00", gewinn: -50)]
+    let umZwoelf = try #require(stand(trades, regeln: Handelsregeln(), offene: [], jetzt: mittag))
+    #expect(umZwoelf.trades == 1)
+    #expect(umZwoelf.netto == 0)
+    #expect(umZwoelf.tiefststand == 0)
+    #expect(umZwoelf.verlusteInFolge == 0)
+    let umDrei = try #require(stand(trades, regeln: Handelsregeln(), offene: [], jetzt: nachmittag))
+    #expect(umDrei.trades == 1)
+    #expect(umDrei.netto == -50)
+    #expect(umDrei.tiefststand == -50)
+    #expect(umDrei.verlusteInFolge == 1)
+}
+
+/// Ein Tag, an dem nur ein Trade mit Zeiten in der Zukunft liegt, ist noch kein Handelstag. Vorher machte ihn der
+/// gebuchte Schluss schon um 12:00 dazu, mit 0 Trades und dem Ergebnis des Trades.
+@Test func z115TagNurMitKuenftigemTradeIstNochKeinHandelstag() {
+    let gestern = Trade(id: "G", symbol: "TESTG", side: .buy, lots: 1, openTime: zeit("2026-10-14T09:00:00"),
+                        closeTime: zeit("2026-10-14T10:00:00"), openPrice: 100, closePrice: 110, profit: 10)
+    let trades = [gestern, trade("B", von: "14:00:00", bis: "14:30:00")]
+    let umZwoelf = Regelpruefung.tagesstaende(trades, regeln: Handelsregeln(), zeitzone: utc, jetzt: mittag)
+    #expect(umZwoelf.map(\.tag) == [zeit("2026-10-14T00:00:00")])
+    let zwischen = Regelpruefung.tagesstaende(trades, regeln: Handelsregeln(), zeitzone: utc,
+                                              jetzt: zeit("2026-10-15T14:15:00"))
+    #expect(zwischen.last?.tag == tag)
+    #expect(zwischen.last?.trades == 1)
+    #expect(zwischen.last?.netto == 0)
+    let umDrei = Regelpruefung.tagesstaende(trades, regeln: Handelsregeln(), zeitzone: utc, jetzt: nachmittag)
+    #expect(Regelpruefung.letzterHandelstag(umDrei)?.tag == tag)
+    #expect(umDrei.last?.netto == 10)
+}
+
+/// `geschlossenBis` für die Ampel: mit Uhrzeit ab der Zeit, ein Schluss nur mit Datum mit seinem Tag.
+@Test func z115GeschlossenBisJetzt() {
+    let mitZeit = [trade("A", von: "09:00:00", bis: "09:30:00"), trade("B", von: "09:00:00", bis: "14:30:00")]
+    #expect(Regelpruefung.geschlossenBis(mittag, mitZeit, zeitzone: utc).map(\.id) == ["A"])
+    #expect(Regelpruefung.geschlossenBis(nachmittag, mitZeit, zeitzone: utc).map(\.id) == ["A", "B"])
+    let heute = Trade(id: "H", symbol: "TESTH", side: .buy, lots: 1, openTime: zeit("2026-10-14T00:00:00"),
+                      closeTime: zeit("2026-10-15T00:00:00"), openPrice: 100, closePrice: 110, profit: 10,
+                      nurDatum: true)
+    let morgen = Trade(id: "M", symbol: "TESTM", side: .buy, lots: 1, openTime: zeit("2026-10-14T00:00:00"),
+                       closeTime: zeit("2026-10-16T00:00:00"), openPrice: 100, closePrice: 110, profit: 10,
+                       nurDatum: true)
+    let frueh = zeit("2026-10-15T02:00:00")
+    #expect(Regelpruefung.geschlossenBis(frueh, [heute, morgen], zeitzone: utc).map(\.id) == ["H"])
+    #expect(Regelpruefung.geschlossenBis(frueh, [heute, morgen], zeitzone: phoenix).map(\.id) == ["H"])
 }

@@ -987,7 +987,9 @@ final class AppModell {
     /// - Parameter jetzt: Zeitpunkt, für den die offenen Positionen zählen (`Regelpruefung.jetztOffen`).
     func ampelbezug(_ stand: Regelpruefung.Tagesstand, jetzt: Date = Date()) -> Ampelbezug {
         let kalender = self.kalender
-        let mitBetrag = angleich.trades
+        // Nur was bis jetzt geschlossen ist, wie im Tagesstand: Ein Schluss mit Uhrzeit in der Zukunft steht noch
+        // in keinem Monatsergebnis (Doc 02 Nr. 115).
+        let mitBetrag = Regelpruefung.geschlossenBis(jetzt, angleich.trades, zeitzone: zeitzone)
         let monatsbeginn = monatsanfang(stand.tag, kalender)
         var bezug = Ampelbezug()
         bezug.kontostand = regeln.kontostand?.stand(bei: stand.tag, trades: mitBetrag, kalender: kalender)
@@ -1014,7 +1016,7 @@ final class AppModell {
                                                                 jetzt: jetzt)
         bezug.standHeute = regeln.kontostand?.stand(bei: kalender.startOfDay(for: jetzt), trades: mitBetrag,
                                                     kalender: kalender)
-        bezug.offeneVerstoesse = offeneVerstoesse(jetztOffen)
+        bezug.offeneVerstoesse = offeneVerstoesse(jetztOffen, jetzt: jetzt)
         return bezug
     }
 

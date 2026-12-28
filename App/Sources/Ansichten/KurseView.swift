@@ -58,7 +58,9 @@ struct KurseKarte: View {
                     if case .vorschlag = wahl {
                         Kapsel(text: String(localized: "Vorschlag"))
                     }
-                    if eintrag?.naeherung != nil || bewertung?.unsicher == true || lage.umrechnung != nil {
+                    // Umgerechnet ist eine Näherung, sobald ein Ergebnis dasteht; vor dem ersten Kurs nicht.
+                    let umgerechnet = bewertung != nil && lage.umrechnung != nil
+                    if eintrag?.naeherung != nil || bewertung?.unsicher == true || umgerechnet {
                         Kapsel(text: String(localized: "Näherung"), betont: true)
                     }
                     if let ticket = handTicket(p) {
@@ -148,6 +150,8 @@ struct KurseKarte: View {
         let bewertungen = lagen.compactMap(\.ergebnis)
         // Eine Summe mit einem umgerechneten Kurs ist selbst eine Näherung (Doc 02 Nr. 112).
         let umgerechnet = lagen.contains { $0.ergebnis != nil && $0.umrechnung != nil }
+        // Der Hinweis nennt den EZB-Kurs; bei USDT und USDC wie US-Dollar ist keiner im Spiel.
+        let mitEZBKurs = lagen.contains { $0.ergebnis != nil && $0.umrechnung?.gleichgesetzt == false }
         HStack(spacing: Abstand.raster * 2) {
             // Die Summe lautet auf die Währung ihrer Zeilen, nicht immer auf die Kontowährung (offene Käufe in
             // US-Dollar auf einem Euro-Konto); welche das ist und ob sie gemischt sind, sagt der Kern.
@@ -180,18 +184,23 @@ struct KurseKarte: View {
                 }
             }
         }
-        Text(verbatim: hinweis(positionen))
+        Text(verbatim: hinweis(positionen, umgerechnet: mitEZBKurs))
             .font(Schrift.beschriftung)
             .foregroundStyle(thema.textSchwach)
     }
 
-    private func hinweis(_ positionen: [OffenePosition]) -> String {
+    /// - Parameter umgerechnet: Eine Zeile ist mit einem EZB-Kurs umgerechnet (Doc 02 Nr. 112).
+    private func hinweis(_ positionen: [OffenePosition], umgerechnet: Bool) -> String {
         var teile: [String] = []
         if let auszug = modell.offenerAuszug {
             teile.append(String(localized: "Offen laut MT4-Auszug vom \(Format.datum(auszug.importlauf.stichtag)); was seither geschlossen wurde, kennt die App erst nach dem nächsten Import."))
         }
         if positionen.contains(where: { $0.waehrung != nil }) {
             teile.append(String(localized: "Offene Käufe aus Ausführungen: Stück mal Kurs gegen den Einstand, Kurs in der Währung der Ausführung."))
+        }
+        if umgerechnet {
+            teile.append(String(localized:
+                "Ein Kurs in anderer Währung ist mit dem letzten EZB-Kurs umgerechnet; das Ergebnis ist dann eine Näherung."))
         }
         if positionen.contains(where: { handTicket($0) != nil }) {
             teile.append(String(localized: "Von Hand eingetragen: Größe mal Kursbewegung seit dem Einstieg, in Kontowährung; Scheine ohne Wert, weil der Kurs zum Basiswert gehört."))

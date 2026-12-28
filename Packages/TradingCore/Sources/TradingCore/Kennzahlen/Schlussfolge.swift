@@ -14,6 +14,14 @@ extension Trade {
         Trade.imKalender(closeTime, nurDatum: schlussOhneUhrzeit, kalender: kalender)
     }
 
+    /// War der Schluss bei `jetzt` schon? Dieselbe Regel wie beim Einstieg (`Regelpruefung.gekommen`): mit Uhrzeit
+    /// ab seiner Zeit, nur mit Datum mit seinem Tag. Ein Trade mit Schluss in der Zukunft, aus einem Import oder aus
+    /// dem Altbestand, ist für den Stand von jetzt noch nicht realisiert (Tim 28.12.2026, Doc 02 Nr. 115).
+    func schlussGekommen(bei jetzt: Date, kalender: Calendar) -> Bool {
+        Regelpruefung.gekommen(Regelposition.Teil.stelle(closeTime, nurDatum: schlussOhneUhrzeit, kalender: kalender),
+                               jetzt: jetzt, kalender: kalender)
+    }
+
     /// Trades nach Schluss, an derselben Stelle nach ID. Ohne Kalender zählt die gespeicherte Schlusszeit.
     static func nachSchluss(_ trades: [Trade], kalender: Calendar?) -> [Trade] {
         guard let kalender else { return trades.sorted { ($0.closeTime, $0.id) < ($1.closeTime, $1.id) } }

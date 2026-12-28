@@ -30,7 +30,7 @@ extension AppModell {
                                                                 jetzt: jetzt)
         bezug.standHeute = regeln.kontostand?.stand(bei: kalender.startOfDay(for: jetzt), trades: angleich.trades,
                                                     kalender: kalender)
-        bezug.offeneVerstoesse = offeneVerstoesse(jetztOffen)
+        bezug.offeneVerstoesse = offeneVerstoesse(jetztOffen, jetzt: jetzt)
         return bezug
     }
 
@@ -39,10 +39,11 @@ extension AppModell {
     /// Handelstag und steht dort unter den Verstößen des Tags. Vorher gingen alle Verstöße offener Positionen in
     /// jede Lampe: Der Monatsverlust einer Position vom Oktober färbte die Lampe im November rot, solange die
     /// Position offen war (ChatGPT-Nachprüfung 23.12.2026, N9).
-    func offeneVerstoesse(_ offene: [OffenerTrade]) -> [Regelverstoss] {
+    /// - Parameter jetzt: Zeitpunkt der Prüfung, derselbe wie für `offene` (Doc 02 Nr. 115).
+    func offeneVerstoesse(_ offene: [OffenerTrade], jetzt: Date) -> [Regelverstoss] {
         let ids = Set(offene.map(\.id))
         let arten: Set<Regelverstoss.Art> = [.offenePositionen, .offenesRisiko, .haltedauer]
-        return verstoesse.filter { ids.contains($0.trade) && arten.contains($0.art) }
+        return regelverstoesse(jetzt: jetzt).filter { ids.contains($0.trade) && arten.contains($0.art) }
     }
 }
 

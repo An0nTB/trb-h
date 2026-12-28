@@ -277,6 +277,7 @@ public enum Regelpruefung {
 
     /// Tagesstand je Handelstag, sortiert nach Tag. Trades zählen am Tag ihres Einstiegs (jeder Kauf, auch ein
     /// Nachkauf), Netto und Verluste in Folge am Tag des Schlusses (realisiert, auch aus Übernacht-Positionen).
+    /// Einstieg und Schluss zählen erst, wenn ihre Zeit bei `jetzt` da ist (Doc 02 Nr. 115).
     /// `ohneBetrag` wie bei `pruefe`. Offene Positionen zählen am Tag ihrer Eröffnung als Trade; ein Tag nur mit
     /// einer offenen Position hat damit einen Tagesstand.
     /// Sparplan-Ausführungen und Gutschriften sind keine Einstiege (Doc 02 Nr. 88): Sie zählen hier nicht, und ein
@@ -297,8 +298,12 @@ public enum Regelpruefung {
             .filter { $0.gekommen(bei: jetzt, kalender: kalender) }
         let jeTag = Dictionary(grouping: alle.filter(\.zaehlt)) { $0.tag(kalender) }
         let ohneEinstiegJeTag = Dictionary(grouping: alle.filter(\.automatisch)) { $0.tag(kalender) }
-        let geschlossenJeTag = schlussJeTag(trades, kalender: kalender)
-        let folge = Folgestand(trades, ohneBetrag: ohneBetrag, kalender: kalender)
+        // Auch ein Schluss zählt erst, wenn seine Zeit da ist: Netto, Verluste in Folge und Tiefststand kommen nur
+        // aus Schlüssen bis `jetzt`. Sonst stünde ein Trade mit Zeiten in der Zukunft mit 0 Trades, aber schon mit
+        // seinem Ergebnis im Tageskopf, und sein Tag wäre ein Handelstag, bevor er begonnen hat.
+        let geschlossen = trades.filter { $0.schlussGekommen(bei: jetzt, kalender: kalender) }
+        let geschlossenJeTag = schlussJeTag(geschlossen, kalender: kalender)
+        let folge = Folgestand(geschlossen, ohneBetrag: ohneBetrag, kalender: kalender)
         return Set(jeTag.keys).union(geschlossenJeTag.keys).union(verstoesse.map(\.tag)).sorted().map { tag in
             let nachSchluss = geschlossenJeTag[tag] ?? []
             let betroffen = Set(verstoesse.filter { $0.tag == tag }.map(\.trade))

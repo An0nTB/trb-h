@@ -90,7 +90,7 @@ public enum Kurszuordner {
     /// gegen einen Einstand in USDT, die Summe mit dem Zeichen der Positionswährung (sechste ChatGPT-Prüfung
     /// 27.12.2026, G7; Tim 27.12.2026, Doc 02 Nr. 109).
     /// - Parameter waehrung: Währung, auf die der Einstand lautet; `nil`, wenn die App sie nicht kennt (Ticket aus
-    ///   einem MetaTrader-Auszug, Hand-Trade).
+    ///   einem MetaTrader-Auszug). Für einen Hand-Trade gibt die App die Kontowährung mit (Doc 02 Nr. 113).
     public static func kursschluessel(symbol: String, waehrung: String?) -> String {
         let kuerzel = symbol.trimmingCharacters(in: .whitespaces).uppercased()
         guard let gegen = gross(waehrung), gegen != "EUR", gegen != kuerzel, krypto.contains(kuerzel) else {

@@ -65,4 +65,26 @@ import TradingStore
         #expect(m.letzterTagesstand?.trades == 3)
         #expect(m.verstoesse.filter { $0.art == .tradesJeTag }.count == 1)
     }
+
+    /// Ein Schluss mit Uhrzeit in der Zukunft ist noch nicht realisiert: gekauft um 08:00, verkauft um 14:30 mit
+    /// 20 Verlust. Um 12:00 zählt der Trade am Tag, sein Ergebnis steht weder im Tageskopf noch im Monat. Vorher
+    /// stand der Verlust schon um 12:00 in beiden.
+    @Test func schlussInDerZukunftStehtNochNichtImErgebnis() throws {
+        let m = AppModell(journal: try Journal.imSpeicher(), nebenwirkungen: false, testZeitzone: T.utc)
+        let kauf = "2026-10-15;08:00:00;Executed;APPT9820;Testwert 4;Security;Buy;DE000TEST084;1;100,00;-100,00;"
+        let verkauf = "2026-10-15;14:30:00;Executed;APPT9821;Testwert 4;Security;Sell;DE000TEST084;1;80,00;80,00;"
+        let csv = [Self.kopf, kauf + "0,00;0,00;EUR", verkauf + "0,00;0,00;EUR", ""].joined(separator: "\n")
+        _ = try m.importiereCSV(daten: Data(csv.utf8), dateiname: "appt-zaehlung-schluss.csv",
+                                kontonummer: "TEST-DEPOT-0000", kontoname: "Depot", waehrung: "EUR", zeitzone: T.utc)
+        let stand = try #require(m.tagesstand(jetzt: Self.mittag))
+        #expect(stand.trades == 1)
+        #expect(stand.netto == 0)
+        #expect(m.ampelbezug(stand, jetzt: Self.mittag).monatsnetto == 0)
+        let spaeter = T.zeit(2026, 10, 15, 15)
+        let danach = try #require(m.tagesstand(jetzt: spaeter))
+        #expect(danach.trades == 1)
+        #expect(danach.netto == -20)
+        #expect(m.ampelbezug(danach, jetzt: spaeter).monatsnetto == -20)
+        #expect(m.fehler == nil)
+    }
 }

@@ -270,9 +270,18 @@ extension Regelpruefung {
         return offene.filter { gekommen(Regelposition.Teil($0, kalender: kalender).beginn, jetzt: jetzt, kalender: kalender) }
     }
 
-    /// War ein Kauf an `stelle` bei `jetzt` schon? Mit Uhrzeit entscheidet die Uhr, bei einer Buchung nur mit Datum
-    /// `stelleJetzt`. Eine Regel für alles, was „bis jetzt“ zählt: die offenen Positionen der Ampel (`jetztOffen`)
-    /// und die Einstiege eines Tages in Prüfung und Tagesstand (`Einstieg.gekommen`).
+    /// Die Trades, deren Schluss bei `jetzt` schon war (`Trade.schlussGekommen`). Für die Ampel: Monatsergebnis und
+    /// Monatstief rechnen damit bis zum selben Zeitpunkt wie der Tagesstand.
+    public static func geschlossenBis(_ jetzt: Date, _ trades: [Trade], zeitzone: TimeZone) -> [Trade] {
+        var kalender = Calendar(identifier: .gregorian)
+        kalender.timeZone = zeitzone
+        return trades.filter { $0.schlussGekommen(bei: jetzt, kalender: kalender) }
+    }
+
+    /// War ein Kauf oder Schluss an `stelle` bei `jetzt` schon? Mit Uhrzeit entscheidet die Uhr, bei einer Buchung
+    /// nur mit Datum `stelleJetzt`. Eine Regel für alles, was „bis jetzt“ zählt: die offenen Positionen der Ampel
+    /// (`jetztOffen`), die Einstiege eines Tages in Prüfung und Tagesstand (`Einstieg.gekommen`) und die Schlüsse
+    /// im Tagesstand (`Trade.schlussGekommen`).
     static func gekommen(_ stelle: Regelposition.Kaufstelle, jetzt: Date, kalender: Calendar) -> Bool {
         stelle.nurDatum ? stelle <= stelleJetzt(jetzt, kalender: kalender) : stelle.zeit <= jetzt
     }
