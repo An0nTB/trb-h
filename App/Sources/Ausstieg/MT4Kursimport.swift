@@ -74,7 +74,10 @@ struct MT4KursimportBlatt: View {
     }
 
     private var journalSymbole: [String] {
-        Array(Set(modell.alleTrades.filter { !$0.nurDatum }.map(\.symbol))).sorted()
+        // Unter dem Schlüssel, unter dem die Ausstiegsanalyse die Kerzen des Trades sucht (`Trade.kerzenschluessel`).
+        let waehrung = modell.waehrung
+        return Array(Set(modell.alleTrades.filter { !$0.nurDatum }
+            .map { $0.kerzenschluessel(kontowaehrung: waehrung) })).sorted()
     }
 
     var body: some View {

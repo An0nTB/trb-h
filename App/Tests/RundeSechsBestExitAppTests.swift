@@ -78,7 +78,9 @@ import TradingStore
         defer { try? FileManager.default.removeItem(at: ordner) }
         let speicher = Zeitkerzenspeicher(ordner: ordner)
         let kerze = Zeitkerze(beginn: trade.openTime, dauer: 60, open: 3000, high: 3020, low: 2995, close: 3010)
-        try speicher.speichere([kerze], symbol: trade.symbol, quelle: "Test")
+        // Die Kerzen liegen unter dem Schlüssel des Trades („ETH/USD“), nicht unter dem bloßen Symbol (H1).
+        #expect(trade.kerzenschluessel(kontowaehrung: "EUR") == "ETH/USD")
+        try speicher.speichere([kerze], symbol: trade.kerzenschluessel(kontowaehrung: "EUR"), quelle: "Test")
 
         let mitKurs = ExportOrdner.bestExits(trades, kontowaehrung: "EUR", kurse: Self.kurse, speicher: speicher)
         let best = try #require(mitKurs[trade.id])

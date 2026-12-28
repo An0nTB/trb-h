@@ -27,14 +27,15 @@ final class Minutenautomatik {
               !Beispieldaten.istBeispiel(konto) else { return }
         guard !laeuft else { nochmal = true; return }
         let trades = modell.alleTrades
+        let waehrung = konto.waehrung
         laeuft = true
         Task {
             let dienst = Ausstiegsdienst.geteilt
             await dienst.ladeBestand()
             await rufeAb(kontoId: kontoId, trades: trades, jetzt: Date(), vorhandene: { trades in
-                Set(await dienst.analysen(trades).keys)
+                Set(await dienst.analysen(trades, kontowaehrung: waehrung).keys)
             }, lade: { trades in
-                let abruf = await modell.kurse.ladeMinutenkerzen(fuer: trades)
+                let abruf = await modell.kurse.ladeMinutenkerzen(fuer: trades, kontowaehrung: waehrung)
                 if abruf.geladen > 0 { modell.exportiere() }
             })
             laeuft = false

@@ -79,9 +79,11 @@ enum ExportOrdner {
                 regeln: try journal.handelsregeln(konto: konto),
                 ausstieg: trades.compactMap { t in
                     analysen[t.id].map { a in
-                        let quelle = kerzenquellen[t.symbol]
+                        // Herkunft und Hinweis unter dem Schlüssel, unter dem die Kerzen des Trades liegen (H1).
+                        let schluessel = t.kerzenschluessel(kontowaehrung: konto.waehrung)
+                        let quelle = kerzenquellen[schluessel]
                         return JournalExport.Ausstieg(a, quelle: quelle,
-                                                      hinweis: quelle.flatMap { kerzenhinweis(symbol: t.symbol, quelle: $0) },
+                                                      hinweis: quelle.flatMap { kerzenhinweis(symbol: schluessel, quelle: $0) },
                                                       bestExit: besteAusstiege[t.id])
                     }
                 },
@@ -279,10 +281,10 @@ enum ExportOrdner {
             var neu: [String: [String: Ausstiegsanalyse]] = [:]
             var neuBest: [String: [String: BestExit]] = [:]
             for (konto, liste) in trades {
-                let analysen = await dienst.analysen(liste)
+                let waehrung = waehrungen[konto] ?? ""
+                let analysen = await dienst.analysen(liste, kontowaehrung: waehrungen[konto])
                 if !analysen.isEmpty { neu[konto] = analysen }
                 let mitAnalyse = liste.filter { analysen[$0.id] != nil }
-                let waehrung = waehrungen[konto] ?? ""
                 let besteAusstiege = await Task.detached {
                     ExportOrdner.bestExits(mitAnalyse, kontowaehrung: waehrung, kurse: kurse)
                 }.value
@@ -299,8 +301,9 @@ enum ExportOrdner {
     }
 
     /// Best-Exit der Trades mit R aus den gespeicherten Minutenkerzen (Tradezella-Vergleich, Doc 02 Nr. 65),
-    /// nach Trade-ID. Je Symbol in zeitlicher Reihenfolge wie `Ausstiegsdienst`: Jede Monatsdatei wird einmal gelesen
-    /// und verworfen, sobald kein späterer Trade sie braucht. Ohne R, ohne Uhrzeit oder ohne Kerze fehlt der Trade.
+    /// nach Trade-ID. Je Kerzenschlüssel (`Trade.kerzenschluessel`) in zeitlicher Reihenfolge wie `Ausstiegsdienst`:
+    /// Jede Monatsdatei wird einmal gelesen und verworfen, sobald kein späterer Trade sie braucht. Ohne R, ohne
+    /// Uhrzeit oder ohne Kerze fehlt der Trade.
     /// - Parameter kurse: EZB-Kurse der Export-Datei, mit denen auch die Erweiterung angleicht. Ohne Vorgabewert:
     ///   Kämen sie beim Aufruf nicht an, fehlten die Trades in fremder Währung im Export wieder still.
     static func bestExits(_ trades: [Trade], kontowaehrung: String, kurse: Referenzkurse?,
@@ -313,7 +316,11 @@ enum ExportOrdner {
         let konto = kontowaehrung.uppercased()
         let passend = Waehrungsangleich(trades, kontowaehrung: konto, kurse: kurse).fuerR(trades)
             .filter { !$0.nurDatum && $0.risk != nil }
-        for (symbol, gruppe) in Dictionary(grouping: passend, by: \.symbol) {
+        // Gelesen wird unter dem Schlüssel des Trades: „BTC“ gegen USDT unter „BTC/USDT“, nicht unter „BTC“ mit den
+        // Euro-Kerzen (siebte ChatGPT-Prüfung 28.12.2026, H1). `passend` trägt die Währung nach dem Angleich als
+        // `kurswaehrung`.
+        let gruppen = Dictionary(grouping: passend) { $0.kerzenschluessel(kontowaehrung: konto) }
+        for (symbol, gruppe) in gruppen {
             var geladen: [String: [Zeitkerze]] = [:]
             for trade in gruppe.sorted(by: { $0.openTime < $1.openTime }) {
                 let bis = max(trade.openTime, trade.closeTime)

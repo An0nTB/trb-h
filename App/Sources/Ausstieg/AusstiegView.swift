@@ -139,13 +139,13 @@ struct AusstiegView: View {
                 .map { $0.bis.timeIntervalSince($0.von) <= Minutenlader.hoechstdauer } ?? true
         }
         zuLang = fehlend.count - passend.count
-        abruf = await modell.kurse.ladeMinutenkerzen(fuer: passend)
+        abruf = await modell.kurse.ladeMinutenkerzen(fuer: passend, kontowaehrung: modell.waehrung)
         if (abruf?.geladen ?? 0) > 0 { modell.exportiere() }
     }
 
     private func rechne(_ trades: [Trade]) async -> Ergebnis {
         let angleich = Waehrungsangleich(trades, kontowaehrung: modell.waehrung, kurse: modell.ezb.kurse)
-        let analysen = await dienst.analysen(trades, angeglichen: angleich.trades)
+        let analysen = await dienst.analysen(trades, angeglichen: angleich.trades, kontowaehrung: modell.waehrung)
         let liste = trades.compactMap { t in analysen.original[t.id].map { Ausstiegszeile(trade: t, analyse: $0) } }
             .sorted { $0.trade.closeTime > $1.trade.closeTime }
         let auswertung = Ausstiegsauswertung(liste.map(\.analyse), gleicheWaehrung: false)
