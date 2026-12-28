@@ -70,7 +70,8 @@ import TradingStore
         #expect(lage.eintrag?.kurs.geld == 150)
     }
 
-    /// Ohne Referenzkurs bleibt es bei der Sperre: keine Kurse geladen, oder der letzte ist älter als vier Tage.
+    /// Ohne Referenzkurs bleibt es bei der Sperre: keine Kurse geladen, oder der letzte ist älter als fünf Tage
+    /// (Doc 02 Nr. 116).
     @Test func ohneEZBKursBleibtDieSperre() {
         let name = "appt-bewertung-\(UUID().uuidString)"
         defer { UserDefaults.standard.removePersistentDomain(forName: name) }
@@ -89,14 +90,14 @@ import TradingStore
         #expect(leer.sperre == gesperrt)
         #expect(leer.ergebnis == nil)
 
-        let zuAlt = Referenzkurse(kurse: [T.tag(2026, 10, 10): ["USD": T.d("1.25")]])
+        let zuAlt = Referenzkurse(kurse: [T.tag(2026, 10, 9): ["USD": T.d("1.25")]])
         let veraltet = d.bewertung(p, stand: kurs, referenz: zuAlt, jetzt: Self.mittag)
         #expect(veraltet.sperre == gesperrt)
         #expect(veraltet.umrechnung == nil)
         #expect(veraltet.ergebnis == nil)
 
-        let vierTage = Referenzkurse(kurse: [T.tag(2026, 10, 11): ["USD": T.d("1.25")]])
-        let nochGueltig = d.bewertung(p, stand: kurs, referenz: vierTage, jetzt: Self.mittag)
+        let fuenfTage = Referenzkurse(kurse: [T.tag(2026, 10, 10): ["USD": T.d("1.25")]])
+        let nochGueltig = d.bewertung(p, stand: kurs, referenz: fuenfTage, jetzt: Self.mittag)
         #expect(nochGueltig.sperre == nil)
         #expect(nochGueltig.ergebnis?.brutto == 200)
     }

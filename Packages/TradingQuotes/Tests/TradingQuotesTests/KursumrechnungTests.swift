@@ -32,12 +32,12 @@ private let dollarGegenEuro = Kurssperre.andereWaehrung(kurs: "USD", position: "
     #expect(u == Kursumrechnung(von: "EUR", nach: "USD", kurs: 62_500))
 }
 
-/// Es gilt der letzte Kurs am oder vor dem Tag, höchstens vier Tage alt: Ein Kurs vom 11.10. rechnet am 15.10.
-/// noch um, einer vom 10.10. nicht mehr, und einer von morgen zählt nicht.
-@Test func z112LetzterKursHoechstensVierTageAlt() {
-    let vierTage = dollarGegenEuro.umrechnung(preis: 150, referenz: dollarkurs(am: 11), am: zeit(15))
-    #expect(vierTage?.kurs == 120)
-    #expect(dollarGegenEuro.umrechnung(preis: 150, referenz: dollarkurs(am: 10), am: zeit(15)) == nil)
+/// Es gilt der letzte Kurs am oder vor dem Tag, höchstens fünf Tage alt (Doc 02 Nr. 116): Ein Kurs vom 10.10.
+/// rechnet am 15.10. noch um, einer vom 09.10. nicht mehr, und einer von morgen zählt nicht.
+@Test func z112LetzterKursHoechstensFuenfTageAlt() {
+    let fuenfTage = dollarGegenEuro.umrechnung(preis: 150, referenz: dollarkurs(am: 10), am: zeit(15))
+    #expect(fuenfTage?.kurs == 120)
+    #expect(dollarGegenEuro.umrechnung(preis: 150, referenz: dollarkurs(am: 9), am: zeit(15)) == nil)
     #expect(dollarGegenEuro.umrechnung(preis: 150, referenz: dollarkurs(am: 16), am: zeit(15)) == nil)
 }
 

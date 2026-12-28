@@ -27,7 +27,7 @@ private let beispielKurse = Referenzkurse(kurse: [
     // 23:30 UTC ist in Berlin schon Montag, in UTC noch Sonntag.
     #expect(k.inEuro(10, waehrung: "USD", am: kursZeit("2026-03-08T23:30:00Z")) == 10)
     #expect(k.inEuro(10, waehrung: "USD", am: kursZeit("2026-03-08T23:30:00Z"), zeitzone: TimeZone(secondsFromGMT: 0)!) == 8)
-    // Mehr als vier Tage ohne Kurs, unbekannte Währung, Kurs 0.
+    // Mehr als fünf Tage ohne Kurs, unbekannte Währung, Kurs 0.
     #expect(k.inEuro(10, waehrung: "USD", am: kursZeit("2026-03-20T10:00:00Z")) == nil)
     #expect(k.inEuro(10, waehrung: "GBP", am: kursZeit("2026-03-09T10:00:00Z")) == nil)
     #expect(k.inEuro(10, waehrung: "CHF", am: kursZeit("2026-03-06T10:00:00Z")) == nil)
@@ -65,11 +65,21 @@ private let beispielKurse = Referenzkurse(kurse: [
     #expect(KryptoHaltefrist.jahr(2026, ausfuehrungen: ausfuehrungen).ohneEuro == 1)
 }
 
-// ChatGPT-Review bd63baa, Befund 14, Entscheidung Tim 22.12.2026: höchstens 4 Tage zurück. Das deckt Wochenende und
-// Ostern (Karfreitag bis Ostermontag ohne EZB-Kurs, Rückgriff auf Gründonnerstag) ab, ältere Kurse gelten nicht.
-@Test func referenzkurseHoechstensVierTageZurueck() {
+// ChatGPT-Review bd63baa, Befund 14, Entscheidung Tim 22.12.2026: höchstens 4 Tage zurück, ältere Kurse gelten
+// nicht. Seit Tim 28.12.2026 (Doc 02 Nr. 116) sind es 5: Die EZB nennt den Kurs eines Tages erst gegen 16:00 MEZ,
+// am Dienstag nach Ostern liegt der letzte Kurs (Gründonnerstag) bis dahin fünf Tage zurück.
+@Test func referenzkurseHoechstensFuenfTageZurueck() {
     let k = Referenzkurse(kurse: [Journaltag("2026-03-02")!: ["USD": kursDez("1.6")]])
-    #expect(Referenzkurse.hoechstensTageZurueck == 4)
-    #expect(k.inEuro(16, waehrung: "USD", am: kursZeit("2026-03-06T12:00:00Z")) == 10)
-    #expect(k.inEuro(16, waehrung: "USD", am: kursZeit("2026-03-07T12:00:00Z")) == nil)
+    #expect(Referenzkurse.hoechstensTageZurueck == 5)
+    #expect(k.inEuro(16, waehrung: "USD", am: kursZeit("2026-03-07T12:00:00Z")) == 10)
+    #expect(k.inEuro(16, waehrung: "USD", am: kursZeit("2026-03-08T12:00:00Z")) == nil)
+}
+
+// Ostern 2026: letzter Kurs am Gründonnerstag, 02.04. Karfreitag bis Ostermontag ohne Kurs; am Dienstag, 07.04.,
+// gilt er noch, bis der Kurs des Tages da ist. Am Mittwoch gilt er nicht mehr. Mit 4 Tagen war der Dienstag ohne Kurs.
+@Test func referenzkurseReichenUeberOsternBisZumDienstag() {
+    let k = Referenzkurse(kurse: [Journaltag("2026-04-02")!: ["USD": kursDez("1.6")]])
+    #expect(k.inEuro(16, waehrung: "USD", am: kursZeit("2026-04-06T08:00:00Z")) == 10)
+    #expect(k.inEuro(16, waehrung: "USD", am: kursZeit("2026-04-07T08:00:00Z")) == 10)
+    #expect(k.inEuro(16, waehrung: "USD", am: kursZeit("2026-04-08T08:00:00Z")) == nil)
 }
