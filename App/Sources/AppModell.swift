@@ -469,7 +469,7 @@ final class AppModell {
         return ergebnis
     }
 
-    /// Trades ohne Stop im Export: ohne Stop kein R.
+    /// Trades ohne Stop im Export. R haben sie nur mit einem geplanten Risiko (Doc 02 Nr. 64).
     var ohneStop: Int { trades.filter { $0.stopLoss == nil }.count }
 
     /// Die Trades eines Befunds, neueste zuerst. Erst auswählen, dann ordnen: Die Seite ruft das je Befund auf, und
@@ -1070,6 +1070,14 @@ final class AppModell {
     var propFirmErgebnis: PropFirmPruefung.Ergebnis? {
         regeln.propFirm.map { PropFirmPruefung.pruefe(angleich.trades, regeln: $0, zeitzone: zeitzone) }
     }
+
+    /// Trades des Kontos ohne EZB-Kurs am Schlusstag: Die Challenge prüft sie nicht, ihre Ergebnisse fehlen im Saldo.
+    /// 0 ohne Prop-Firm-Regeln.
+    var propFirmOhneKurs: Int { regeln.propFirm == nil ? 0 : angleich.ohneKurs.count }
+
+    /// Ließ sich für die Challenge kein einziger Trade prüfen, obwohl das Konto Trades hat? Dann ist „Ohne Verstoß“
+    /// keine Aussage; die Karte sagt „Nicht geprüft“ wie die Erweiterung (sechste ChatGPT-Prüfung 27.12.2026, G14).
+    var propFirmUngeprueft: Bool { propFirmOhneKurs > 0 && angleich.trades.isEmpty }
 
     /// Ersetzt die Regeln des gewählten Kontos. Die Speicherung lehnt Grenzen ab, die keine sind
     /// (Beträge und Anzahlen nicht über 0, leerer Prop-Firm-Name, unbekannte Zeitzone); leere Regeln löschen die Zeile.

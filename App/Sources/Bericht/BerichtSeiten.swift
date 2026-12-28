@@ -359,7 +359,7 @@ struct BerichtTradeliste: View {
             }
             ForEach(trades) { trade in
                 HStack(spacing: Abstand.raster * 2) {
-                    Text(verbatim: Format.datum(trade.closeTime))
+                    Text(verbatim: Format.schlussdatum(trade))
                     Text(verbatim: trade.symbol)
                         .lineLimit(1)
                     Text(verbatim: Format.richtung(trade.richtung))

@@ -61,10 +61,15 @@ enum Gruppenname {
     /// Anführungszeichen), steht es deshalb in Anführungszeichen: So tragen zwei Gruppen nie denselben Namen.
     static func setup(_ schluessel: String) -> String {
         let ohne = String(localized: "ohne Setup")
-        if schluessel == ohneSetup { return ohne }
-        var kern = Substring(schluessel)
+        return schluessel == ohneSetup ? ohne : neben(ohne, schluessel)
+    }
+
+    /// Ein Name neben einer Gruppe mit festem Text (`fest`: „ohne Setup“, „ohne Tag“): Heißt er wie dieser Text, auch
+    /// groß geschrieben oder schon in Anführungszeichen, steht er in Anführungszeichen.
+    static func neben(_ fest: String, _ name: String) -> String {
+        var kern = Substring(name)
         while kern.hasPrefix("„"), kern.hasSuffix("“") { kern = kern.dropFirst().dropLast() }
-        return Setup.schluessel(String(kern)) == Setup.schluessel(ohne) ? "„\(schluessel)“" : schluessel
+        return Setup.schluessel(String(kern)) == Setup.schluessel(fest) ? "„\(name)“" : name
     }
 
     static func wochentag(_ schluessel: String) -> String {

@@ -240,6 +240,9 @@ struct ChallengeKarte: View {
         if let regeln = modell.regeln.propFirm, let ergebnis = modell.propFirmErgebnis {
             let waehrung = modell.waehrung
             let netto = ergebnis.saldo - regeln.startkapital
+            let ungeprueft = modell.propFirmUngeprueft
+            let ohneKurs = modell.propFirmOhneKurs
+            let stand = Self.stand(ergebnis, ungeprueft: ungeprueft)
             Karte(verbatim: regeln.name) {
                 HStack(alignment: .firstTextBaseline, spacing: Abstand.raster * 2) {
                     Text(verbatim: Format.betrag(ergebnis.saldo, waehrung))
@@ -249,9 +252,9 @@ struct ChallengeKarte: View {
                         .font(Schrift.beschriftung)
                         .foregroundStyle(thema.textSchwach)
                     Spacer()
-                    Text(verbatim: statusText(ergebnis))
+                    Text(verbatim: statusText(stand))
                         .font(Schrift.beschriftung)
-                        .foregroundStyle(statusFarbe(ergebnis))
+                        .foregroundStyle(statusFarbe(stand))
                 }
                 if let ziel = regeln.gewinnziel {
                     Fortschrittsbalken(titel: "Gewinnziel", anteil: Format.double(netto / ziel),
@@ -269,12 +272,19 @@ struct ChallengeKarte: View {
                     if let anteil = ergebnis.konsistenzAnteil {
                         Kapsel(text: konsistenzText(anteil, regeln), betont: regeln.konsistenzMaxAnteil.map { anteil > $0 } ?? false)
                     }
-                    Kapsel(text: String(localized: "\(ergebnis.verstoesse.count) Verstöße"), betont: !ergebnis.verstoesse.isEmpty)
+                    if !ungeprueft {
+                        Kapsel(text: String(localized: "\(ergebnis.verstoesse.count) Verstöße"), betont: !ergebnis.verstoesse.isEmpty)
+                    }
                 }
                 if !ergebnis.verstoesse.isEmpty {
                     Text(verbatim: verstoesseText(ergebnis.verstoesse))
                         .font(Schrift.beschriftung)
                         .foregroundStyle(thema.verlust)
+                }
+                if ohneKurs > 0 {
+                    Text("\(ohneKurs) Trades ohne EZB-Kurs am Schlusstag sind nicht geprüft; ihre Ergebnisse fehlen im Saldo.")
+                        .font(Schrift.beschriftung)
+                        .foregroundStyle(thema.warnung)
                 }
                 Text("Näherung: Tagesverlust und Gesamtgrenze sind auf Schlusssalden geprüft, ohne Equity zwischen den Trades. Ein gemeldeter Verstoß ist sicher, ein fehlender nicht. Handelstag der Firma ab \(tageswechsel(regeln)).")
                     .font(Schrift.beschriftung)
@@ -283,17 +293,40 @@ struct ChallengeKarte: View {
         }
     }
 
-    private func statusText(_ ergebnis: PropFirmPruefung.Ergebnis) -> String {
+    /// Urteil in der Kopfzeile der Karte.
+    enum Stand: Equatable { case bestanden, laeuft, verstoss, ohneVerstoss, nichtGeprueft }
+
+    /// - Parameter ungeprueft: Kein Trade des Kontos ließ sich prüfen, weil allen der EZB-Kurs am Schlusstag fehlt
+    ///   (`AppModell.propFirmUngeprueft`). Dann gibt es kein Urteil. Vorher stand dort „Ohne Verstoß“ oder „Läuft“
+    ///   über einer Prüfung ohne einen einzigen Trade; die Erweiterung sagt in dem Fall „nicht geprüft“ (sechste
+    ///   ChatGPT-Prüfung 27.12.2026, G14).
+    static func stand(_ ergebnis: PropFirmPruefung.Ergebnis, ungeprueft: Bool) -> Stand {
+        if !ergebnis.verstoesse.isEmpty { return .verstoss }
+        if ungeprueft { return .nichtGeprueft }
         switch ergebnis.bestanden {
-        case .some(true): String(localized: "Bestanden")
-        case .some(false): ergebnis.verstoesse.isEmpty ? String(localized: "Läuft") : String(localized: "Verstoß")
-        case .none: ergebnis.verstoesse.isEmpty ? String(localized: "Ohne Verstoß") : String(localized: "Verstoß")
+        case .some(true): return .bestanden
+        case .some(false): return .laeuft
+        case .none: return .ohneVerstoss
         }
     }
 
-    private func statusFarbe(_ ergebnis: PropFirmPruefung.Ergebnis) -> Color {
-        if !ergebnis.verstoesse.isEmpty { return thema.verlust }
-        return ergebnis.bestanden == true ? thema.gewinn : thema.akzent
+    private func statusText(_ stand: Stand) -> String {
+        switch stand {
+        case .bestanden: String(localized: "Bestanden")
+        case .laeuft: String(localized: "Läuft")
+        case .verstoss: String(localized: "Verstoß")
+        case .ohneVerstoss: String(localized: "Ohne Verstoß")
+        case .nichtGeprueft: String(localized: "Nicht geprüft")
+        }
+    }
+
+    private func statusFarbe(_ stand: Stand) -> Color {
+        switch stand {
+        case .verstoss: thema.verlust
+        case .bestanden: thema.gewinn
+        case .nichtGeprueft: thema.warnung
+        case .laeuft, .ohneVerstoss: thema.akzent
+        }
     }
 
     private func handelstageText(_ ergebnis: PropFirmPruefung.Ergebnis, _ regeln: PropFirmRegeln) -> String {

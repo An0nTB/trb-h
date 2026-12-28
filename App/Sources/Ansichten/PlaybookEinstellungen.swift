@@ -102,10 +102,15 @@ struct PlaybookEinstellungen: View {
         }
     }
 
-    /// Stand des Kill-Kriteriums der gewählten Karte je Kontoart, wie gespeichert.
+    /// Stand des Kill-Kriteriums der gewählten Karte je Kontoart, wie gespeichert. Eine zweite Altkarte gleicher
+    /// Schreibweise hat keine Wirkung (`Setup.geltend`): Sie zeigt kein Urteil, sondern den Hinweis darauf. Vorher
+    /// stand unter beiden Karten der eine Prüfstand ihres gemeinsamen Schlüssels, bei der zweiten also das Urteil
+    /// der ersten nach deren Schwelle (sechste ChatGPT-Prüfung 27.12.2026, G10).
     @ViewBuilder private var pruefstand: some View {
         let eigene = pruefungen.filter { Setup.schluessel($0.setup) == Setup.schluessel(basis.name) }
-        if auswahl != nil, basis.pruefungNachTrades != nil {
+        if auswahl != nil, let erste = Self.verdraengtVon(basis, in: modell.playbook) {
+            hinweis("Diese Karte hat keine Wirkung: Die Karte „\(erste.name)“ heißt bis auf Groß- und Kleinschreibung gleich und steht im Playbook vor ihr. Grenzen, Standard-Risiko und Prüfung gelten von dort.")
+        } else if auswahl != nil, basis.pruefungNachTrades != nil {
             if eigene.isEmpty {
                 hinweis("Noch kein Trade mit diesem Setup.")
             }
@@ -116,6 +121,14 @@ struct PlaybookEinstellungen: View {
                 }
             }
         }
+    }
+
+    /// Die Karte, die statt `karte` gilt: die erste mit demselben Schlüssel in der Reihenfolge des Playbooks. `nil`,
+    /// wenn `karte` selbst diese erste ist oder das Playbook keine Karte mit ihrem Schlüssel führt.
+    static func verdraengtVon(_ karte: Setup, in playbook: [Setup]) -> Setup? {
+        let schluessel = Setup.schluessel(karte.name)
+        guard let erste = playbook.first(where: { Setup.schluessel($0.name) == schluessel }) else { return nil }
+        return erste.id == karte.id ? nil : erste
     }
 
     static func kontoartText(_ art: String) -> String {
@@ -151,7 +164,7 @@ struct PlaybookEinstellungen: View {
                     }
                 }
             }
-            hinweis("Gilt für Trades dieses Setups ohne Stop und ohne eigenes Risiko, in der Währung des jeweiligen Kontos; R ist dann als angenommen gekennzeichnet. Geht dem Standard des Kontos vor. Leer heißt kein Standard.")
+            hinweis("Gilt für Trades dieses Setups ohne Risiko aus einem Stop und ohne eigenes Risiko, in der Währung des jeweiligen Kontos; R ist dann als angenommen gekennzeichnet. Geht dem Standard des Kontos vor. Leer heißt kein Standard.")
         }
     }
 

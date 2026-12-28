@@ -63,7 +63,7 @@ struct DrilldownZeile: View {
 
     var body: some View {
         HStack(spacing: Abstand.kachelAbstand) {
-            Text(verbatim: trade.nurDatum ? Format.datum(trade.closeTime) : Format.zeit(trade.closeTime))
+            Text(verbatim: Format.schluss(trade))
                 .font(Schrift.tabelle)
                 .foregroundStyle(thema.textSchwach)
             Text(verbatim: trade.symbol)

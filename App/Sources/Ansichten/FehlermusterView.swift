@@ -75,7 +75,7 @@ struct BefundTrades: View {
                         modell.zeigeTrade(trade.id, muster: befund.muster)
                     } label: {
                         HStack(spacing: Abstand.kachelAbstand) {
-                            Text(verbatim: Format.zeit(trade.closeTime))
+                            Text(verbatim: Format.schluss(trade))
                                 .font(Schrift.tabelle)
                                 .foregroundStyle(thema.textSchwach)
                                 .frame(width: 100, alignment: .leading)

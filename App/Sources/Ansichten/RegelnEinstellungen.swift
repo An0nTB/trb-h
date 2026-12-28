@@ -37,7 +37,7 @@ struct RegelnEinstellungen: View {
                 monatUndOffenAbschnitt(waehrung: konto.waehrung)
                 Section("Geplantes Risiko") {
                     betragsgrenze("Standard-Risiko je Trade", $standardRisiko, standard: 50, einheit: konto.waehrung)
-                    hinweis("Gilt für Trades ohne Stop und ohne eigenes Risiko; R ist dann als angenommen gekennzeichnet. Ein Standard der Setup-Karte geht vor, ein echter Stop immer.")
+                    hinweis("Gilt für Trades ohne Risiko aus einem Stop und ohne eigenes Risiko; R ist dann als angenommen gekennzeichnet. Ein Standard der Setup-Karte geht vor, ein Risiko aus einem Stop immer.")
                 }
                 Section("Prop-Firm") {
                     Toggle("Konto bei einer Prop-Firm", isOn: propFirmAn)

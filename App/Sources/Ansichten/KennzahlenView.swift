@@ -99,10 +99,10 @@ struct UeberblickReiter: View {
                    zusatz: String(localized: "\(kennzahlen.gewinner) Gewinner, \(kennzahlen.verlierer) Verlierer, \(kennzahlen.breakeven) null"))
             Kachel(titel: "Profitfaktor",
                    wert: Format.zahl(kennzahlen.profitfaktor),
-                   zusatz: String(localized: "Ø Gewinn zu Ø Verlust \(Format.zahl(kennzahlen.payoff)) · \(Format.geld(kennzahlen.durchschnittGewinn ?? 0, waehrung)) / \(Format.geld(kennzahlen.durchschnittVerlust ?? 0, waehrung))"),
+                   zusatz: String(localized: "Ø Gewinn zu Ø Verlust \(Format.zahl(kennzahlen.payoff)) · \(Format.geldOderStrich(kennzahlen.durchschnittGewinn, waehrung)) / \(Format.geldOderStrich(kennzahlen.durchschnittVerlust, waehrung))"),
                    hilfe: Kennzahlhilfe.profitfaktorUndVerhaeltnis)
             Kachel(titel: "Erwartung je Trade",
-                   wert: Format.geld(kennzahlen.erwartungswert ?? 0, waehrung),
+                   wert: Format.geldOderStrich(kennzahlen.erwartungswert, waehrung),
                    zusatz: Format.r(kennzahlen.erwartungswertR) + " · " + kennzahlen.rGrundlage,
                    farbe: thema.vorzeichen(kennzahlen.erwartungswert ?? 0),
                    hilfe: Kennzahlhilfe.erwartung)
@@ -120,7 +120,7 @@ struct UeberblickReiter: View {
                    farbe: thema.vorzeichen(netto(ohneRegelbruch)))
             Kachel(titel: "Stop fehlt",
                    wert: "\(modell.ohneStop)",
-                   zusatz: String(localized: "ohne Stop kein R"))
+                   zusatz: String(localized: "R dann nur aus geplantem Risiko"))
         }
     }
 

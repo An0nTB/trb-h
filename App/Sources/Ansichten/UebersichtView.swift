@@ -238,7 +238,7 @@ struct LetzteTradesKarte: View {
                 HStack(spacing: Abstand.raster * 2) {
                     Text(verbatim: "\(trade.symbol) \(Format.richtung(trade))")
                         .foregroundStyle(thema.text)
-                    Text(verbatim: Format.zeit(trade.closeTime))
+                    Text(verbatim: Format.schluss(trade))
                         .font(Schrift.beschriftung)
                         .foregroundStyle(thema.textSchwach)
                     Spacer()

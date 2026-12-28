@@ -102,7 +102,7 @@ struct StaerkenKarte: View {
                                                            setups: Auswertungsquelle.setups(modell))
         Karte("Stärken und Schwächen") {
             if ergebnis.staerkste.isEmpty && ergebnis.schwaechste.isEmpty {
-                Erklaerung(String(localized: "Noch keine Gruppe mit mindestens \(ergebnis.mindestanzahl) Trades."))
+                Erklaerung(String(localized: "Noch keine Gruppe mit mindestens \(ergebnis.mindestanzahl) Trades und Netto ungleich 0."))
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: Abstand.kachelAbstand) {
