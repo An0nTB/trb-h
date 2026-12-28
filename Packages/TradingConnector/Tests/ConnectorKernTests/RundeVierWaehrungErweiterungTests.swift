@@ -19,7 +19,7 @@ private func trade(_ id: String, _ symbol: String, auf: String, zu: String, von:
           closePrice: nach, stopLoss: stop, profit: nach - von, produktart: .krypto, waehrung: waehrung)
 }
 
-/// EUR-Konto in UTC; mit `usdJeEuro` ein Kurs am 15.10.2026, der bis zum 19.10. gilt (höchstens vier Tage zurück).
+/// EUR-Konto in UTC; mit `usdJeEuro` ein Kurs am 15.10.2026, der bis zum 20.10. gilt (höchstens fünf Tage zurück).
 private func datei(_ trades: [Trade], regeln: Handelsregeln? = nil, usdJeEuro: String? = nil) throws -> JournalExport {
     let konto = JournalExport.Kontodaten(broker: "Beispielbank", kontonummer: "0000", waehrung: "EUR",
                                          trades: trades, ziele: [], regeln: regeln)

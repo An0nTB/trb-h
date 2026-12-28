@@ -6,10 +6,11 @@ import Foundation
 public struct Referenzkurse: Sendable, Equatable {
     /// Kurse je Kalendertag, Währung in Großbuchstaben.
     public var kurse: [Journaltag: [String: Decimal]]
-    /// So viele Tage sucht `inEuro` höchstens zurück (Wochenenden, Feiertage ohne Kurs). 4 deckt die längste
-    /// regelmäßige Lücke ab (Karfreitag bis Ostermontag); ältere Kurse gelten nicht (Tim 22.12.2026, ChatGPT-Review
-    /// bd63baa, 14).
-    public static let hoechstensTageZurueck = 4
+    /// So viele Tage sucht `inEuro` höchstens zurück (Wochenenden, Feiertage ohne Kurs). Die EZB nennt den Kurs
+    /// eines Tages erst gegen 16:00 MEZ: Am Dienstag nach Ostern liegt der letzte Kurs (Gründonnerstag) bis dahin
+    /// fünf Tage zurück, mit 4 stand an dem Tag bis zum Nachmittag „ohne Kurs“. Ältere Kurse gelten nicht
+    /// (Tim 28.12.2026, Doc 02 Nr. 116; vorher 4: Tim 22.12.2026, Doc 02 Nr. 66, ChatGPT-Review bd63baa, 14).
+    public static let hoechstensTageZurueck = 5
     /// Währungen, die wie eine andere umgerechnet werden: USDT und USDC wie USD (Einschätzung, keine
     /// EZB-Notierung; USDC seit Tim 22.12.2026, Doc 02 Nr. 69). Der Kurs zum Dollar weicht im Alltag um Bruchteile
     /// eines Prozents ab, das bleibt als Näherung stehen.

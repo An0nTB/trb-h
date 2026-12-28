@@ -88,7 +88,15 @@ struct RegelAmpelKarte: View {
     @Environment(\.thema) private var thema
 
     var body: some View {
-        if let ampel = inhalt, !ampel.lampen.isEmpty {
+        // Die Karte zählt bis jetzt (Doc 02 Nr. 108 und 115). Sie zeichnet jede Minute neu, damit ein Eintrag zählt,
+        // sobald seine Zeit da ist; Kopf, Verstöße und Lampen bekommen denselben Zeitpunkt.
+        TimelineView(.periodic(from: .now, by: 60)) { kontext in
+            karte(jetzt: kontext.date)
+        }
+    }
+
+    @ViewBuilder private func karte(jetzt: Date) -> some View {
+        if let ampel = inhalt(jetzt: jetzt), !ampel.lampen.isEmpty {
             Karte("Regel-Ampel") {
                 Text(verbatim: ampel.kopf)
                     .font(Schrift.beschriftung)
@@ -118,13 +126,13 @@ struct RegelAmpelKarte: View {
     }
 
     /// Kopfzeile und Lampen: letzter Handelstag, sonst die offenen Positionen; `nil`, wenn es keins von beiden gibt.
-    private var inhalt: (kopf: String, lampen: [Ampellampe])? {
+    private func inhalt(jetzt: Date) -> (kopf: String, lampen: [Ampellampe])? {
         let waehrung = modell.waehrung
-        if let stand = modell.letzterTagesstand {
-            let amTag = modell.verstoesse.filter { $0.tag == stand.tag }
-            let lampen = Ampellampe.lampen(regeln: modell.regeln, stand: stand, verstoesse: amTag,
-                                           trades: modell.tradesJeTradeGeprueft(am: stand.tag), waehrung: waehrung,
-                                           bezug: modell.ampelbezug(stand))
+        if let stand = modell.tagesstand(jetzt: jetzt) {
+            let amTag = modell.regelverstoesse(jetzt: jetzt).filter { $0.tag == stand.tag }
+            let trades = modell.tradesJeTradeGeprueft(am: stand.tag, jetzt: jetzt)
+            let lampen = Ampellampe.lampen(regeln: modell.regeln, stand: stand, verstoesse: amTag, trades: trades,
+                                           waehrung: waehrung, bezug: modell.ampelbezug(stand, jetzt: jetzt))
             let betroffen = Set(amTag.map(\.trade)).count
             var kopf = String(localized: "Handelstag \(Format.datum(stand.tag)): \(stand.trades) Trades, \(Format.geld(stand.netto, waehrung)) netto, \(betroffen) mit Verstoß.")
             // Sparplan-Ausführungen und Gutschriften des Tages sind keine Einstiege (Doc 02 Nr. 88): Der Kopf sagt,
@@ -134,7 +142,7 @@ struct RegelAmpelKarte: View {
             }
             return (kopf, lampen)
         }
-        let bezug = modell.offenerAmpelbezug
+        let bezug = modell.ampelbezugOffen(jetzt: jetzt)
         guard !bezug.offene.isEmpty else { return nil }
         let lampen = Ampellampe.positionslampen(regeln: modell.regeln, waehrung: waehrung, bezug: bezug)
         return (String(localized: "Noch kein Handelstag mit Trade im Zeitraum. Geprüft sind die \(OffenerTrade.positionen(bezug.offene)) offenen Positionen."), lampen)

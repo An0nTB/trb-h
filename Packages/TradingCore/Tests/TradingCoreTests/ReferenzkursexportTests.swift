@@ -32,10 +32,11 @@ private func maikurse() -> Referenzkurse {
               trades: [trade("t", "2025-05-28T12:00:00", waehrung: "USDT")])
     ]
     let auszug = JournalExport.referenzkursauszug(maikurse(), fuer: konten)
-    // Fenster je Schlusstag: 4 Tage zurück plus ein Tag Puffer je Seite (Referenzkurse.hoechstensTageZurueck).
-    // u braucht 15. bis 21. Mai, t 23. bis 29. Mai; JPY kommt nicht vor, EUR ist immer 1.
-    #expect(auszug.count == 14)
-    #expect(auszug.first?.tag == Journaltag("2025-05-15") && auszug.last?.tag == Journaltag("2025-05-29"))
+    // Fenster je Schlusstag: 5 Tage zurück plus ein Tag Puffer je Seite (Referenzkurse.hoechstensTageZurueck,
+    // seit Doc 02 Nr. 116; vorher 4). u braucht 14. bis 21. Mai, t 22. bis 29. Mai; JPY kommt nicht vor, EUR ist
+    // immer 1.
+    #expect(auszug.count == 16)
+    #expect(auszug.first?.tag == Journaltag("2025-05-14") && auszug.last?.tag == Journaltag("2025-05-29"))
     #expect(auszug.allSatisfy { $0.kurse == ["USD": 2, "CHF": 1] })
 
     let export = JournalExport(konten: konten, zeitzone: utc, erstellt: zeit("2025-06-01T00:00:00"),
@@ -58,7 +59,7 @@ private func maikurse() -> Referenzkurse {
     let konten = [JournalExport.Kontodaten(broker: "B", kontonummer: "2222", waehrung: "CHF",
                                            trades: [trade("c", "2025-05-20T12:00:00", waehrung: nil)])]
     let auszug = JournalExport.referenzkursauszug(maikurse(), fuer: konten)
-    #expect(auszug.count == 7 && auszug.allSatisfy { $0.kurse == ["CHF": 1] })
+    #expect(auszug.count == 8 && auszug.allSatisfy { $0.kurse == ["CHF": 1] })
     let kurse = try #require(JournalExport(konten: konten, zeitzone: utc, referenzkurse: auszug).angleichskurse)
     #expect(kurse.inEuro(100, waehrung: "CHF", am: zeit("2025-05-20T12:00:00"), zeitzone: utc) == 100)
 }
@@ -79,7 +80,7 @@ private func maikurse() -> Referenzkurse {
                                            trades: [trade("e", "2025-05-20T12:00:00", waehrung: nil)])]
     #expect(JournalExport.referenzkursauszug(maikurse(), fuer: konten).isEmpty)
     let auszug = JournalExport.referenzkursauszug(maikurse(), fuer: konten, anzeigewaehrung: "usd")
-    #expect(auszug.count == 7 && auszug.allSatisfy { $0.kurse == ["USD": 2] })
+    #expect(auszug.count == 8 && auszug.allSatisfy { $0.kurse == ["USD": 2] })
     // Anzeige in der Währung der Trades braucht keinen Kurs.
     #expect(JournalExport.referenzkursauszug(maikurse(), fuer: konten, anzeigewaehrung: "EUR").isEmpty)
 

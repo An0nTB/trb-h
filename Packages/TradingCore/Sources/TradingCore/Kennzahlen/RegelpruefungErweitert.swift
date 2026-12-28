@@ -267,11 +267,23 @@ extension Regelpruefung {
     /// schon um 20:00 (Durchsicht zu Paket 4).
     public static func jetztOffen(_ offene: [OffenerTrade], zeitzone: TimeZone, jetzt: Date = Date()) -> [OffenerTrade] {
         let kalender = Tiefenanalyse.kalender(zeitzone)
-        let stelle = stelleJetzt(jetzt, kalender: kalender)
-        return offene.filter {
-            let beginn = Regelposition.Teil($0, kalender: kalender).beginn
-            return beginn.nurDatum ? beginn <= stelle : beginn.zeit <= jetzt
-        }
+        return offene.filter { gekommen(Regelposition.Teil($0, kalender: kalender).beginn, jetzt: jetzt, kalender: kalender) }
+    }
+
+    /// Die Trades, deren Schluss bei `jetzt` schon war (`Trade.schlussGekommen`). Für die Ampel: Monatsergebnis und
+    /// Monatstief rechnen damit bis zum selben Zeitpunkt wie der Tagesstand.
+    public static func geschlossenBis(_ jetzt: Date, _ trades: [Trade], zeitzone: TimeZone) -> [Trade] {
+        var kalender = Calendar(identifier: .gregorian)
+        kalender.timeZone = zeitzone
+        return trades.filter { $0.schlussGekommen(bei: jetzt, kalender: kalender) }
+    }
+
+    /// War ein Kauf oder Schluss an `stelle` bei `jetzt` schon? Mit Uhrzeit entscheidet die Uhr, bei einer Buchung
+    /// nur mit Datum `stelleJetzt`. Eine Regel für alles, was „bis jetzt“ zählt: die offenen Positionen der Ampel
+    /// (`jetztOffen`), die Einstiege eines Tages in Prüfung und Tagesstand (`Einstieg.gekommen`) und die Schlüsse
+    /// im Tagesstand (`Trade.schlussGekommen`).
+    static func gekommen(_ stelle: Regelposition.Kaufstelle, jetzt: Date, kalender: Calendar) -> Bool {
+        stelle.nurDatum ? stelle <= stelleJetzt(jetzt, kalender: kalender) : stelle.zeit <= jetzt
     }
 
     /// Offenes Risiko der jetzt offenen Positionen in Kontowährung, gerechnet wie beim Einstieg: nur die Stücke,
@@ -354,7 +366,7 @@ extension Regelpruefung {
     /// weder als Eröffnung noch als Nachkauf. Ihre Position zählt aber als offen und mit ihrem Risiko, wenn ein
     /// gewöhnlicher Einstieg geprüft wird (Tim 23.12.2026, Doc 02 Nr. 88).
     static func offenVerstoesse(_ nachEroeffnung: [Trade], offene: [OffenerTrade], regeln: Handelsregeln,
-                                kalender: Calendar, ohneBetrag: Set<String>,
+                                kalender: Calendar, ohneBetrag: Set<String>, jetzt: Date,
                                 stand: (Date) -> Decimal?) -> [Regelverstoss] {
         guard regeln.maxOffenePositionen != nil || regeln.maxOffenesRisiko != nil
                 || regeln.maxOffenesRisikoProzent != nil else { return [] }
@@ -395,7 +407,9 @@ extension Regelpruefung {
                 let risiken = vorher.map { $0.risiko(bei: stelle) } + [p.risiko(bei: stelle, eigene: true)]
                 if Regelposition.summe(risiken) > max { treffer.append((.offenesRisiko, nachkauftag, stelle)) }
             }
-            for t in treffer {
+            // Ein Kauf mit Zeit in der Zukunft ist noch kein Einstieg und meldet nichts (Doc 02 Nr. 115). Er bleibt
+            // Teil seiner Position: Bestand und Anteil am Plan rechnen weiter mit ihm.
+            for t in treffer where gekommen(t.kauf, jetzt: jetzt, kalender: kalender) {
                 verstoesse += p.ids(mitKauf: t.kauf).map { Regelverstoss(art: t.art, trade: $0, tag: t.tag) }
             }
         }

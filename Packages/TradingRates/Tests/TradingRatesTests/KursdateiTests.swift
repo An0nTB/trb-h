@@ -60,12 +60,12 @@ import TradingCore
     #expect(kurse.inEuro(117.5, waehrung: "USD", am: zeit("2026-09-28 09:00"), zeitzone: berlin) == 100)
 }
 
-@Test func vierTageGrenze() throws {
+@Test func fuenfTageGrenze() throws {
     let kurse = Referenzkurse(kurse: try EZBKursdatei.lies(try fixture("ezb-hist")))
-    // Letzter Kurs Dienstag 29.09.: vier Tage später noch gültig, fünf Tage später nicht (Tim 22.12.2026,
-    // Doc 02 Nr. 66; vorher sieben Tage).
-    #expect(kurse.inEuro(118, waehrung: "USD", am: zeit("2026-10-03 12:00"), zeitzone: berlin) == 100)
-    #expect(kurse.inEuro(118, waehrung: "USD", am: zeit("2026-10-04 12:00"), zeitzone: berlin) == nil)
+    // Letzter Kurs Dienstag 29.09.: fünf Tage später noch gültig, sechs Tage später nicht (Tim 28.12.2026,
+    // Doc 02 Nr. 116; vorher vier Tage, Doc 02 Nr. 66, davor sieben).
+    #expect(kurse.inEuro(118, waehrung: "USD", am: zeit("2026-10-04 12:00"), zeitzone: berlin) == 100)
+    #expect(kurse.inEuro(118, waehrung: "USD", am: zeit("2026-10-05 12:00"), zeitzone: berlin) == nil)
 }
 
 @Test func usdtWieUSD() throws {

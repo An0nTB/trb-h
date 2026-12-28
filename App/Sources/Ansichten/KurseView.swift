@@ -40,8 +40,9 @@ struct KurseKarte: View {
 
     @ViewBuilder private func zeile(_ p: OffenePosition, jetzt: Date) -> some View {
         // Zuordnung, Kurs und Ergebnis kommen aus einer Stelle (`Kursdienst.bewertung`): Bewertet wird nur mit
-        // einem Kurs in der Währung der Position (Doc 02 Nr. 109).
-        let lage = modell.kurse.bewertung(p)
+        // einem Kurs in der Währung der Position (Doc 02 Nr. 109), ein Kurs in anderer Währung nach Umrechnung
+        // mit dem letzten EZB-Kurs als Näherung (Doc 02 Nr. 112).
+        let lage = modell.kursbewertung(p, jetzt: jetzt)
         let wahl = lage.wahl
         let eintrag = lage.eintrag
         let bewertung = lage.ergebnis
@@ -57,7 +58,9 @@ struct KurseKarte: View {
                     if case .vorschlag = wahl {
                         Kapsel(text: String(localized: "Vorschlag"))
                     }
-                    if eintrag?.naeherung != nil || bewertung?.unsicher == true {
+                    // Umgerechnet ist eine Näherung, sobald ein Ergebnis dasteht; vor dem ersten Kurs nicht.
+                    let umgerechnet = bewertung != nil && lage.umrechnung != nil
+                    if eintrag?.naeherung != nil || bewertung?.unsicher == true || umgerechnet {
                         Kapsel(text: String(localized: "Näherung"), betont: true)
                     }
                     if let ticket = handTicket(p) {
@@ -103,6 +106,9 @@ struct KurseKarte: View {
             let wann = alter < 60 ? String(localized: "vor \(alter) s") : String(localized: "vor \(alter / 60) Min.")
             teile.append(String(localized: "Kurs \(Format.kurs(preis)) (\(wann), \(modell.kurse.quellenname(eintrag.kurs.quelle)))"))
             if let hinweis = eintrag.naeherung { teile.append(hinweis.uebersetzt) }
+            if let umrechnung = lage.umrechnung, let kurs = umrechnung.kurs {
+                teile.append(umrechnungstext(umrechnung, kurs: kurs))
+            }
         } else if let grund = modell.kurse.stand.ohneQuelle[p.kursschluessel] ?? wahl.grund {
             teile.append(grund.uebersetzt)
         } else if lage.sperre == nil, let auszugskurs = p.auszugskurs {
@@ -122,13 +128,30 @@ struct KurseKarte: View {
         return teile.joined(separator: " · ")
     }
 
+    /// „Kurs in USD, mit dem letzten EZB-Kurs in EUR umgerechnet: 120“ (Doc 02 Nr. 112). USDT und USDC gelten wie
+    /// US-Dollar; dort ist kein EZB-Kurs im Spiel, und der Text sagt das.
+    private func umrechnungstext(_ umrechnung: Kursumrechnung, kurs: Decimal) -> String {
+        let von = umrechnung.von
+        let nach = umrechnung.nach
+        if umrechnung.gleichgesetzt {
+            return String(localized: "Kurs in \(von), hier wie \(nach) gerechnet")
+        }
+        let wert = Format.kurs(kurs)
+        return String(localized: "Kurs in \(von), mit dem letzten EZB-Kurs in \(nach) umgerechnet: \(wert)")
+    }
+
     private func veraltet(_ eintrag: Kursstand.Eintrag?, jetzt: Date) -> Bool {
         eintrag?.kurs.istVeraltet(jetzt: jetzt) ?? false
     }
 
     @ViewBuilder private func fusszeile(_ positionen: [OffenePosition], jetzt: Date) -> some View {
         let kurse = modell.kurse
-        let bewertungen = positionen.compactMap { kurse.bewertung($0).ergebnis }
+        let lagen = positionen.map { modell.kursbewertung($0, jetzt: jetzt) }
+        let bewertungen = lagen.compactMap(\.ergebnis)
+        // Eine Summe mit einem umgerechneten Kurs ist selbst eine Näherung (Doc 02 Nr. 112).
+        let umgerechnet = lagen.contains { $0.ergebnis != nil && $0.umrechnung != nil }
+        // Der Hinweis nennt den EZB-Kurs; bei USDT und USDC wie US-Dollar ist keiner im Spiel.
+        let mitEZBKurs = lagen.contains { $0.ergebnis != nil && $0.umrechnung?.gleichgesetzt == false }
         HStack(spacing: Abstand.raster * 2) {
             // Die Summe lautet auf die Währung ihrer Zeilen, nicht immer auf die Kontowährung (offene Käufe in
             // US-Dollar auf einem Euro-Konto); welche das ist und ob sie gemischt sind, sagt der Kern.
@@ -137,6 +160,9 @@ struct KurseKarte: View {
                 Text("Summe \(Format.geld(summe.betrag, summe.waehrung))")
                     .font(Schrift.tabelle)
                     .foregroundStyle(thema.vorzeichen(summe.betrag))
+                if umgerechnet {
+                    Kapsel(text: String(localized: "Näherung"), betont: true)
+                }
             } else if !bewertungen.isEmpty {
                 Text("Summe unvollständig: nicht jede Position hat einen Kurs in derselben Währung.")
                     .font(Schrift.beschriftung)
@@ -158,18 +184,23 @@ struct KurseKarte: View {
                 }
             }
         }
-        Text(verbatim: hinweis(positionen))
+        Text(verbatim: hinweis(positionen, umgerechnet: mitEZBKurs))
             .font(Schrift.beschriftung)
             .foregroundStyle(thema.textSchwach)
     }
 
-    private func hinweis(_ positionen: [OffenePosition]) -> String {
+    /// - Parameter umgerechnet: Eine Zeile ist mit einem EZB-Kurs umgerechnet (Doc 02 Nr. 112).
+    private func hinweis(_ positionen: [OffenePosition], umgerechnet: Bool) -> String {
         var teile: [String] = []
         if let auszug = modell.offenerAuszug {
             teile.append(String(localized: "Offen laut MT4-Auszug vom \(Format.datum(auszug.importlauf.stichtag)); was seither geschlossen wurde, kennt die App erst nach dem nächsten Import."))
         }
         if positionen.contains(where: { $0.waehrung != nil }) {
             teile.append(String(localized: "Offene Käufe aus Ausführungen: Stück mal Kurs gegen den Einstand, Kurs in der Währung der Ausführung."))
+        }
+        if umgerechnet {
+            teile.append(String(localized:
+                "Ein Kurs in anderer Währung ist mit dem letzten EZB-Kurs umgerechnet; das Ergebnis ist dann eine Näherung."))
         }
         if positionen.contains(where: { handTicket($0) != nil }) {
             teile.append(String(localized: "Von Hand eingetragen: Größe mal Kursbewegung seit dem Einstieg, in Kontowährung; Scheine ohne Wert, weil der Kurs zum Basiswert gehört."))
