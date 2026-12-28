@@ -90,7 +90,7 @@ import TradingStore
         let journal = try Journal.imSpeicher()
         let ersterApril = T.tag(2026, 4, 1)
         let planUm = T.zeit(2026, 4, 1, 8, 45)
-        try journal.speichereTagesnotiz(Tagesnotiz(tag: ersterApril, plan: "Nur Ausbruch", planErstellt: planUm,
+        _ = try journal.speichereTagesnotiz(Tagesnotiz(tag: ersterApril, plan: "Nur Ausbruch", planErstellt: planUm,
                                                    erstellt: planUm), jetzt: planUm)
         let m = AppModell(journal: journal, nebenwirkungen: false, testZeitzone: T.utc)
         _ = try m.importiereCSV(daten: Data(Self.kraken.utf8), dateiname: "appt-runde7-plan.csv",
