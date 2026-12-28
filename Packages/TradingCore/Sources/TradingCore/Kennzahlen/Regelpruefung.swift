@@ -143,11 +143,18 @@ public enum Regelpruefung {
         let einstiege = Einstieg.alle(trades, offene: offene, kalender: kalender)
             .filter { $0.gekommen(bei: jetzt, kalender: kalender) }
         let jeTag = Dictionary(grouping: einstiege) { $0.tag(kalender) }
-        let geschlossenJeTag = schlussJeTag(trades, kalender: kalender)
-        let folge = Folgestand(trades, ohneBetrag: ohneBetrag, kalender: kalender)
+        // Realisiert ist nur, was bei `jetzt` schon geschlossen hat (`Trade.schlussGekommen`), wie im Tagesstand:
+        // Tages- und Monatsverlust, „Verluste in Folge“ und der Kontostand der Prozentgrenzen rechnen nur damit.
+        // Vorher bekamen sie alle Trades. Westlich von UTC lag ein Verkauf von 22:00 schon um 18:00 „sicher vor“
+        // einer Buchung nur mit Datum vom laufenden UTC-Tag, und sie trug den Monatsverstoß neben Monatsergebnis 0
+        // (siebte ChatGPT-Prüfung 28.12.2026, H9). Einstiege und Positionen behalten alle Trades.
+        let geschlossen = trades.filter { $0.schlussGekommen(bei: jetzt, kalender: kalender) }
+        let heute = kalender.startOfDay(for: jetzt)
+        let geschlossenJeTag = schlussJeTag(geschlossen, kalender: kalender)
+        let folge = Folgestand(geschlossen, ohneBetrag: ohneBetrag, kalender: kalender)
         let karten = Dictionary(playbook.map { (Setup.schluessel($0.name), $0) }, uniquingKeysWith: { erste, _ in erste })
         func karte(_ id: String) -> Setup? { setups[id].flatMap { karten[Setup.schluessel($0)] } }
-        let mitBetrag = trades.filter { !ohneBetrag.contains($0.id) }
+        let mitBetrag = geschlossen.filter { !ohneBetrag.contains($0.id) }
         func stand(_ zeit: Date) -> Decimal? { regeln.kontostand?.stand(bei: zeit, trades: mitBetrag, kalender: kalender) }
         var verstoesse: [Regelverstoss] = []
         // Was je Trade gilt (Risiko, Journal, Haltedauer), wird einmal geprüft: an seinem ersten Einstieg in der
@@ -191,9 +198,10 @@ public enum Regelpruefung {
                 }
                 if let t = e.trade, erster {
                     // Nur das Risiko aus dem Stop: Ein selbst gesetztes geplantes Risiko ist kein Verstoß je Trade.
-                    // Der tatsächliche Verlust über der Grenze zählt weiter, auch bei angenommenem Risiko. Die Ampel
-                    // zeigt dieselben zwei Zahlen (`Risikomass`).
-                    if let max = risikogrenze, !ohneBetrag.contains(t.id), Risikomass([t]).ueber(max) {
+                    // Der tatsächliche Verlust über der Grenze zählt weiter, auch bei angenommenem Risiko, aber erst,
+                    // wenn der Schluss da ist (H7). Die Ampel zeigt dieselben zwei Zahlen (`Risikomass`).
+                    if let max = risikogrenze, !ohneBetrag.contains(t.id),
+                       Risikomass([t], jetzt: jetzt, kalender: kalender).ueber(max) {
                         arten.append(.risikoJeTrade)
                     }
                     if manuell.contains(t.id) { arten.append(.manuell) }
@@ -214,15 +222,22 @@ public enum Regelpruefung {
                     // Genauigkeit. Vorher galten die gespeicherte Eröffnung und das Merkmal des ganzen Trades:
                     // Westlich von UTC fehlte der Verstoß, wenn ein Kauf mit Uhrzeit am Vorabend lag und ein Kauf
                     // nur mit Datum gespeichert früher stand (wie F10, fünfte ChatGPT-Prüfung 24.12.2026).
-                    if let t = e.trade, erster, t.ausRest != true, let h = k.haltedauer,
-                       verletzt(h, beginn: t.ersterKauftag(kalender), ende: t.schlusstag(kalender), kalender: kalender) {
-                        arten.append(.haltedauer)
+                    // Ist der Schluss bei `jetzt` noch nicht da, läuft die Haltedauer wie bei einer offenen Position
+                    // bis heute und höchstens bis zum gebuchten Schlusstag. Vorher zählte der gebuchte Schlusstag
+                    // sofort: Ein Kauf von heute mit Verkauf morgen trug „gleicher Tag“ schon am Einstiegstag
+                    // (siebte ChatGPT-Prüfung 28.12.2026, H7).
+                    if let t = e.trade, erster, t.ausRest != true, let h = k.haltedauer {
+                        var ende = t.schlusstag(kalender)
+                        if !t.schlussGekommen(bei: jetzt, kalender: kalender) { ende = min(ende, heute) }
+                        if verletzt(h, beginn: t.ersterKauftag(kalender), ende: ende, kalender: kalender) {
+                            arten.append(.haltedauer)
+                        }
                     }
                 }
                 verstoesse += arten.map { Regelverstoss(art: $0, trade: e.id, tag: tag) }
             }
         }
-        verstoesse += monatsverstoesse(einstiege, trades: trades, regeln: regeln, kalender: kalender,
+        verstoesse += monatsverstoesse(einstiege, trades: geschlossen, regeln: regeln, kalender: kalender,
                                        ohneBetrag: ohneBetrag, stand: stand)
         verstoesse += offenVerstoesse(nachEroeffnung, offene: offene, regeln: regeln, kalender: kalender,
                                       ohneBetrag: ohneBetrag, jetzt: jetzt, stand: stand)

@@ -18,8 +18,17 @@ struct Ampelbezug {
     var setupTrades: [Setupzaehlung] = []
     /// Mindestens eine Karte hat eine Haltedauer (E5).
     var haltedauerAktiv = false
-    /// Jetzt offene Positionen (E6) mit dem Kontostand von heute; sie gehören zu keinem Handelstag.
+    /// Jetzt offene Einträge (E6) mit dem Kontostand von heute; sie gehören zu keinem Handelstag.
     var offene: [OffenerTrade] = []
+    /// Zahl der jetzt offenen Positionen aus Trades und offenen Einträgen zusammen, gezählt von der Prüfung
+    /// (`Regelpruefung.offenJetzt`): auch ein Trade, dessen Schluss erst nach jetzt liegt. `nil`: nur die Einträge
+    /// in `offene` (siebte ChatGPT-Prüfung 28.12.2026, H6).
+    var offenePositionen: Int?
+    /// Zahl der Lampe „Offene Positionen“ und des Kopfs ohne Handelstag.
+    var positionenOffen: Int { offenePositionen ?? OffenerTrade.positionen(offene) }
+    /// Risiko aus dem Stop und Verlust der Trades des Handelstags zum Zeitpunkt der Prüfung: Der Verlust zählt erst,
+    /// wenn der Schluss da ist (`Regelpruefung.Risikomass`, H7). `nil`: aus den Trades der Lampe ohne Zeitpunkt.
+    var risikomass: Regelpruefung.Risikomass?
     var standHeute: Decimal?
     /// Offenes Risiko jetzt, gerechnet von der Prüfung (`Regelpruefung.offenesRisiko`): nur die offenen Stücke, das
     /// geplante Risiko einmal je Position. Die Lampe rechnet die Summe nie selbst: Vorher zählte sie ohne diese
@@ -161,7 +170,7 @@ extension Ampellampe {
             // Positionen wie in der Prüfung: `offene` führt je offenem Kauf einen Eintrag, zwei offene Käufe eines
             // Werts sind eine Position. Vorher stand hier „2 offen von 1“ und rot, wo der Kern keinen Verstoß sah
             // (ChatGPT-Prüfung 23.12.2026, D2).
-            let anzahl = OffenerTrade.positionen(bezug.offene)
+            let anzahl = bezug.positionenOffen
             // Rot nur, wenn ein Einstieg die Grenze gerissen hat, wie beim offenen Risiko. Mehr Positionen als
             // erlaubt ohne einen solchen Einstieg gibt es durch Sparplan-Ausführungen und Gutschriften: Sie zählen
             // als offen, sind aber keine Einstiege (Doc 02 Nr. 88 und 98). Vorher stand dann „Verstoß“, obwohl die
