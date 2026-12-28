@@ -12,18 +12,25 @@ extension AppModell {
 
     /// Bezug der Ampel nur für die jetzt offenen Positionen, ohne Handelstag (E5, E6): Kontostand von heute und
     /// die Verstöße dieser Positionen, wie in `ampelbezug(_:)`.
-    var offenerAmpelbezug: Ampelbezug {
+    var offenerAmpelbezug: Ampelbezug { ampelbezugOffen(jetzt: Date()) }
+
+    /// `offenerAmpelbezug` für den Zeitpunkt `jetzt`: Offen ist nur, was bis dahin eröffnet hat
+    /// (`Regelpruefung.jetztOffen`). Anzahl, Verstöße und Risikosumme gelten so für denselben Zeitpunkt (sechste
+    /// ChatGPT-Prüfung 27.12.2026, G3; Doc 02 Nr. 108).
+    func ampelbezugOffen(jetzt: Date) -> Ampelbezug {
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = zeitzone
         var bezug = Ampelbezug()
         bezug.haltedauerAktiv = Regelpruefung.haltedauerAktiv(playbook)
         let offene = offeneRegelpositionen
-        bezug.offene = offene
-        bezug.offenesRisiko = Regelpruefung.offenesRisiko(angleich, offene: offene, zeitzone: zeitzone)
-        bezug.offeneOhneRisiko = Regelpruefung.offeneOhneRisiko(angleich, offene: offene, zeitzone: zeitzone)
-        bezug.standHeute = regeln.kontostand?.stand(bei: kalender.startOfDay(for: Date()), trades: angleich.trades,
+        let jetztOffen = Regelpruefung.jetztOffen(offene, zeitzone: zeitzone, jetzt: jetzt)
+        bezug.offene = jetztOffen
+        bezug.offenesRisiko = Regelpruefung.offenesRisiko(angleich, offene: offene, zeitzone: zeitzone, jetzt: jetzt)
+        bezug.offeneOhneRisiko = Regelpruefung.offeneOhneRisiko(angleich, offene: offene, zeitzone: zeitzone,
+                                                                jetzt: jetzt)
+        bezug.standHeute = regeln.kontostand?.stand(bei: kalender.startOfDay(for: jetzt), trades: angleich.trades,
                                                     kalender: kalender)
-        bezug.offeneVerstoesse = offeneVerstoesse(offene)
+        bezug.offeneVerstoesse = offeneVerstoesse(jetztOffen)
         return bezug
     }
 

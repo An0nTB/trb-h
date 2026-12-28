@@ -90,10 +90,11 @@ extension Anfrage {
         let arten = Regelverstoss.Art.allCases.filter { art in offenVerletzt.contains { $0.art == art } }
         // Positionen zählen wie der Kern, nicht die Einträge der Datei: Sie führt je offenem Kauf einen, zwei
         // offene Käufe eines Werts sind aber eine Position (ChatGPT-Prüfung 23.12.2026, D2).
-        let position = Dictionary(offen.map { ($0.id, $0.positionskennung) }, uniquingKeysWith: { erste, _ in erste })
+        let zumStand = offenZumStand
+        let position = Dictionary(zumStand.map { ($0.id, $0.positionskennung) }, uniquingKeysWith: { erste, _ in erste })
         let verletzt = Set(offenVerletzt.map { position[$0.trade] ?? $0.trade }).count
         return "Jetzt offen (Stand des Exports, \(Format.datum(export.erstellt, zeitzone, mitZeit: true))): "
-            + "\(verletzt) von \(OffenerTrade.positionen(offen)) offenen Positionen mit Verstoß ("
+            + "\(verletzt) von \(OffenerTrade.positionen(zumStand)) offenen Positionen mit Verstoß ("
             + arten.map(\.bezeichnung).joined(separator: ", ") + ")."
     }
 
@@ -108,11 +109,16 @@ extension Anfrage {
     /// Jetzt offene Positionen des Kontos aus der Datei; leer in älteren Dateien.
     var offen: [OffenerTrade] { konto.offen ?? [] }
 
+    /// Davon die, deren Einstieg zum Stand des Exports schon war (`Regelpruefung.jetztOffen`), wie in der Ampel
+    /// der App. Ein Eintrag mit Einstieg danach ist noch keine offene Position (sechste ChatGPT-Prüfung
+    /// 27.12.2026, G3; Doc 02 Nr. 108).
+    var offenZumStand: [OffenerTrade] { Regelpruefung.jetztOffen(offen, zeitzone: zeitzone, jetzt: export.erstellt) }
+
     /// Verstöße der jetzt offenen Positionen (Offene Positionen, offenes Risiko, Haltedauer), wie die Regel-Ampel
     /// der App sie zeigt.
     func offeneVerstoesse() -> [Regelverstoss] {
-        guard !offen.isEmpty else { return [] }
-        let ids = Set(offen.map(\.id))
+        let ids = Set(offenZumStand.map(\.id))
+        guard !ids.isEmpty else { return [] }
         return kontoverstoesse.filter { ids.contains($0.trade) }
     }
 
@@ -221,7 +227,7 @@ extension Anfrage {
         let geschlossen = trades.filter { trade in
             ((trade.lose ?? []) + (trade.rest ?? [])).contains { $0.automatisch == true }
         }.count
-        let offene = offen.filter { $0.automatisch == true }.count
+        let offene = offenZumStand.filter { $0.automatisch == true }.count
         guard geschlossen + offene > 0 else { return nil }
         return "Sparplan-Ausführungen und Gutschriften (Staking, Erträge) sind keine Einstiege: Sie zählen nicht bei "
             + "„Trades am Tag“ und werden an keiner Verlust- oder Positionsgrenze geprüft. Betroffen: Trades im "
