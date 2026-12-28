@@ -86,7 +86,7 @@ extension Trade: Codable {
 /// Stückzahl und Einstand je Stück als Text wie die Beträge des Trades.
 extension Einstiegslos: Codable {
     private enum CodingKeys: String, CodingKey {
-        case zeit, menge, preis, nurDatum, automatisch
+        case zeit, menge, preis, nurDatum, automatisch, buchungen
     }
 
     public init(from decoder: any Decoder) throws {
@@ -95,10 +95,14 @@ extension Einstiegslos: Codable {
         // Die Genauigkeit je Kauf steht nur dabei, wo die Regel ohne Angabe nicht stimmt (`Trade.ohneUhrzeit`,
         // ab 0.40.0).
         // Ab 0.43.0, nur wenn wahr: Sparplan-Ausführung oder Gutschrift, kein Einstieg (Doc 02 Nr. 88).
+        // Ab 0.66.0, nur wenn nicht eins: Anteil gebuchter Kaufbeträge hinter dem Los (`Einstiegslos.buchungen`);
+        // unlesbar oder negativ kostet er nur das Feld.
+        let buchungen = try? c.optionalerBetrag(.buchungen)
         self.init(zeit: try c.decode(Date.self, forKey: .zeit), menge: try c.betrag(.menge),
                   preis: try? c.optionalerBetrag(.preis),
                   nurDatum: try? c.decodeIfPresent(Bool.self, forKey: .nurDatum),
-                  automatisch: (try? c.decodeIfPresent(Bool.self, forKey: .automatisch)) == true ? true : nil)
+                  automatisch: (try? c.decodeIfPresent(Bool.self, forKey: .automatisch)) == true ? true : nil,
+                  buchungen: buchungen.flatMap { $0 >= 0 ? $0 : nil })
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -108,6 +112,7 @@ extension Einstiegslos: Codable {
         try c.encodeIfPresent(preis?.description, forKey: .preis)
         try c.encodeIfPresent(nurDatum, forKey: .nurDatum)
         if automatisch == true { try c.encode(true, forKey: .automatisch) }
+        try c.encodeIfPresent(buchungen?.description, forKey: .buchungen)
     }
 }
 

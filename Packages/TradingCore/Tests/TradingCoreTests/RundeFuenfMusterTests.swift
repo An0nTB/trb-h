@@ -73,7 +73,8 @@ private func verbilligt(_ buchungen: [Ausfuehrung], in zone: TimeZone = utc) -> 
 /// desselben Namens. Bestand A: 1 Stück zu 100 am 01.09., 1 Stück zu 300 am 03.09., beide am 10.09. verkauft
 /// (Mischkurs 200). Bestand B kauft am 02.09. zu 150: Da lag in A nur das Stück zu 100, B ist teurer, kein
 /// Verbilligen. Vorher 150 < 200: Treffer. Umgekehrt mit dem zweiten Kauf in A zu 20 (Mischkurs 60) und B zu 90:
-/// unter den 100, Treffer; vorher 90 > 60, keiner.
+/// unter den 100, Treffer; vorher 90 > 60, keiner. Seit Kern 0.66.0 wird jeder Kauf beurteilt (Doc 02 Nr. 106):
+/// Der zweite Kauf in A zu 20 liegt unter den 100 des eigenen Bestands, auch SA ist ein Treffer.
 @Test func r5F3ErstePositionZaehltNurWasSchonGekauftWar() {
     func faelle(zweiterKaufA: Decimal, kaufB: Decimal) -> [Ausfuehrung] {
         [buchung("KA1", "2026-09-01T09:00:00", .buy, 1, zu: 100),
@@ -85,7 +86,7 @@ private func verbilligt(_ buchungen: [Ausfuehrung], in zone: TimeZone = utc) -> 
     let trades = Positionsbildung.bilde(faelle(zweiterKaufA: 300, kaufB: 150)).trades
     #expect(trades.map { "\($0.id) \($0.symbol) \($0.openPrice)" }.sorted() == ["SA X 200", "SB X 150"])
     #expect(verbilligt(faelle(zweiterKaufA: 300, kaufB: 150)) == nil)
-    #expect(verbilligt(faelle(zweiterKaufA: 20, kaufB: 90)) == ["SB"])
+    #expect(verbilligt(faelle(zweiterKaufA: 20, kaufB: 90)) == ["SA", "SB"])
 }
 
 /// Westlich von UTC kann der Kauf nur mit Datum im Kalender des Nutzers hinter einem Kauf mit Uhrzeit stehen, den
@@ -119,42 +120,66 @@ private func verbilligt(_ buchungen: [Ausfuehrung], in zone: TimeZone = utc) -> 
 }
 
 /// Ein Kauf, den zwei Verkäufe unter sich teilen: K1 zu 100, K2 zwei Stück zu 90, S1 verkauft K1 und ein Stück aus
-/// K2, S2 das andere. K2 lag unter den 100 von K1: Treffer an S2, vorher wie nachher.
+/// K2, S2 das andere. K2 lag unter den 100 von K1: Treffer an S2, vorher wie nachher. Seit Kern 0.66.0 trägt ihn
+/// auch S1: Hinter ihm steht das andere Stück desselben Nachkaufs (Doc 02 Nr. 106).
 @Test func r5F3GeteilterKaufKontrolle() {
     #expect(verbilligt([
         buchung("K1", "2026-10-15T09:00:00", .buy, 1, zu: 100), buchung("K2", "2026-10-15T10:00:00", .buy, 2, zu: 90),
         buchung("S1", "2026-10-15T11:00:00", .sell, 2, zu: 105),
-        buchung("S2", "2026-10-15T12:00:00", .sell, 1, zu: 105)]) == ["S2"])
+        buchung("S2", "2026-10-15T12:00:00", .sell, 1, zu: 105)]) == ["S1", "S2"])
 }
 
-/// Bekannte Grenze: Beurteilt wird die Eröffnung eines Trades. Der gewöhnliche Kauf K3 zu 80 kommt nach S1 zu K2
-/// (110) dazu und wird mit ihm verkauft; gemeldet wird er nicht. K2 selbst war teurer als die offene erste Position.
-/// Vorher meldete der Mischkurs 95 den Trade, aus dem falschen Grund: gegen K1, das bei K3 schon verkauft war.
-@Test func r5F3SpaetererKaufImSelbenTradeWirdNichtBeurteilt() {
-    #expect(verbilligt([
-        buchung("K1", "2026-10-15T09:00:00", .buy, 1, zu: 100), buchung("K2", "2026-10-15T10:00:00", .buy, 1, zu: 110),
-        buchung("S1", "2026-10-15T11:00:00", .sell, 1, zu: 105),
-        buchung("K3", "2026-10-15T12:00:00", .buy, 1, zu: 80),
-        buchung("S2", "2026-10-15T13:00:00", .sell, 2, zu: 100)]) == nil)
+/// Bis Kern 0.65.0 eine bekannte Grenze: Beurteilt wurde nur die Eröffnung eines Trades. Der gewöhnliche Kauf K3 zu
+/// 80 kommt nach S1 zu K2 (110) dazu und wird mit ihm verkauft. Seit Kern 0.66.0 wird er beurteilt (Doc 02
+/// Nr. 106): 80 liegt unter den 110 des Bestands, Treffer an S2. K2 selbst war teurer als der offene Bestand.
+/// Noch früher meldete der Mischkurs 95 den Trade aus dem falschen Grund: gegen K1, das bei K3 schon verkauft war.
+/// Mit K3 zu 115 ist es keiner.
+@Test func r5F3SpaetererKaufImSelbenTradeWirdBeurteilt() {
+    func faelle(k3: Decimal) -> [Ausfuehrung] {
+        [buchung("K1", "2026-10-15T09:00:00", .buy, 1, zu: 100), buchung("K2", "2026-10-15T10:00:00", .buy, 1, zu: 110),
+         buchung("S1", "2026-10-15T11:00:00", .sell, 1, zu: 105),
+         buchung("K3", "2026-10-15T12:00:00", .buy, 1, zu: k3),
+         buchung("S2", "2026-10-15T13:00:00", .sell, 2, zu: 100)]
+    }
+    #expect(verbilligt(faelle(k3: 80)) == ["S2"])
+    #expect(verbilligt(faelle(k3: 115)) == nil)
 }
 
-/// Der Kurs des Einstiegs je Teil: der Kauf am Beginn, nicht die späteren. Ohne Einstand je Kauf (Hand-Trade) gibt
-/// es ihn nicht; dann gilt der Einstiegskurs des Trades.
+/// Der Kurs eines Kaufs und der Bestand davor je Trade: Der Kauf am Beginn steht mit seinem eigenen Einstand da,
+/// nicht mit dem Mischkurs des Verkaufs, und im Bestand liegt nur, was vor der Stelle gekauft war. Ohne Einstand je
+/// Kauf (Hand-Trade) steht für die Eröffnung der Einstiegskurs des Trades. Seit Kern 0.66.0 über `Sicht.kauf` und
+/// `Sicht.bestand` statt über `Teil.einstiegskurs` und `Teil.einstand(vor:)`; die Zahlen sind dieselben.
 @Test func r5F3EinstiegskursIstDerKaufAmBeginn() throws {
+    typealias Stelle = Regelposition.Kaufstelle
     let trades = Positionsbildung.bilde([
         buchung("K1", "2026-10-15T09:00:00", .buy, 1, zu: 110),
         buchung("K2", "2026-10-15T12:00:00", .buy, 3, zu: 70),
         buchung("S1", "2026-10-15T13:00:00", .sell, 4, zu: 100)]).trades
     let kalender = Tiefenanalyse.kalender(utc)
-    let teil = Regelposition.Teil(try #require(trades.first), ohneBetrag: true, kalender: kalender)
-    #expect(trades.first?.openPrice == 80)
-    #expect(teil.einstiegskurs == 110)
-    let ticket = hand("TEST-H1", "X", auf: "2026-10-15T09:00:00", zu: "2026-10-15T10:00:00", von: 100, nach: 110)
-    #expect(Regelposition.Teil(ticket, ohneBetrag: true, kalender: kalender).einstiegskurs == nil)
+    let trade = try #require(trades.first)
+    #expect(trade.openPrice == 80)
+    let teil = Regelposition.Teil(trade, ohneBetrag: true, kalender: kalender)
+    let sicht = Fehlermuster.Einstiege.Sicht(trade: trade, teil: teil, position: trade.positionsschluessel)
+    let beginn = sicht.kauf(an: teil.beginn)
+    #expect(beginn?.einstand == 110)
+    #expect(beginn?.stueck == 1)
+    #expect(beginn?.buchungen == 1)
+    #expect(teil.eigeneKaeufe == [Stelle(zeit("2026-10-15T09:00:00")), Stelle(zeit("2026-10-15T12:00:00"))])
     // Was vor 12:00 gekauft war: nur K1. Vor 09:00 nichts, nach 12:00 beide Käufe.
-    #expect(teil.einstand(vor: Regelposition.Kaufstelle(zeit("2026-10-15T12:00:00"))) == 110)
-    #expect(teil.einstand(vor: Regelposition.Kaufstelle(zeit("2026-10-15T09:00:00"))) == nil)
-    #expect(teil.einstand(vor: Regelposition.Kaufstelle(zeit("2026-10-15T12:30:00"))) == 80)
+    let vorZwoelf = sicht.bestand(vor: Stelle(zeit("2026-10-15T12:00:00")))
+    #expect(vorZwoelf == beginn)
+    #expect(sicht.bestand(vor: Stelle(zeit("2026-10-15T09:00:00"))) == nil)
+    let danach = sicht.bestand(vor: Stelle(zeit("2026-10-15T12:30:00")))
+    #expect(danach?.einstand == 320)
+    #expect(danach?.stueck == 4)
+    #expect(danach?.buchungen == 2)
+    // Hand-Trade: kein Einstand je Kauf, der Einstiegskurs des Trades steht für die Eröffnung.
+    let ticket = hand("TEST-H1", "X", auf: "2026-10-15T09:00:00", zu: "2026-10-15T10:00:00", von: 100, nach: 110)
+    let ticketTeil = Regelposition.Teil(ticket, ohneBetrag: true, kalender: kalender)
+    let ticketSicht = Fehlermuster.Einstiege.Sicht(trade: ticket, teil: ticketTeil, position: ticket.positionsschluessel)
+    let eroeffnung = ticketSicht.kauf(an: ticketTeil.beginn)
+    #expect(eroeffnung == Fehlermuster.Einstiege.Posten(kurs: 100))
+    #expect(ticketTeil.eigeneKaeufe == [ticketTeil.beginn])
 }
 
 // MARK: FÜ2 Stärken und Schwächen: Trades ohne Setup sind eine Gruppe

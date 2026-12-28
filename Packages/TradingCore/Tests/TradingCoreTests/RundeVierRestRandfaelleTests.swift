@@ -138,8 +138,11 @@ private func restVerkauftNebenBTC() -> Positionsbildung.Ergebnis {
         kauf("K1", "2026-10-15T00:00:00Z", menge: 1, preis: 2000, nurDatum: true),
         verkauf("S1", "2026-10-15T15:00:00Z", menge: zahl("0.998"), preis: 2000)]).trades
     let mitternacht = zeit("2026-10-15T00:00:00Z")
-    #expect(nurDatum.first?.lose == [Einstiegslos(zeit: mitternacht, menge: zahl("0.998"), preis: 2000)])
-    #expect(nurDatum.first?.rest == [Einstiegslos(zeit: mitternacht, menge: zahl("0.002"), preis: 2000)])
+    // Seit Kern 0.66.0 trägt jeder Teil seinen Anteil am gebuchten Betrag des Kaufs (`Einstiegslos.buchungen`).
+    #expect(nurDatum.first?.lose == [Einstiegslos(zeit: mitternacht, menge: zahl("0.998"), preis: 2000,
+                                                  buchungen: zahl("0.998"))])
+    #expect(nurDatum.first?.rest == [Einstiegslos(zeit: mitternacht, menge: zahl("0.002"), preis: 2000,
+                                                  buchungen: zahl("0.002"))])
     let umMitternacht = Positionsbildung.bilde([
         kauf("K1", "2026-10-15T00:00:00Z", menge: 1, preis: 2000, nurDatum: true),
         kauf("K2", "2026-10-16T00:00:00Z", menge: zahl("0.002"), preis: 2000),

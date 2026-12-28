@@ -11720,6 +11720,16 @@
         }
       }
     },
+    "Kauf in gleicher Richtung zu schlechterem Kurs als der Einstand des noch offenen Bestands." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buying in the same direction at a worse price than the cost basis of the holding that is still open."
+          }
+        }
+      }
+    },
     "Kauf, wenn der Kurs auf %@ fällt, %@ bis %@" : {
       "localizations" : {
         "en" : {
@@ -15193,6 +15203,7 @@
       }
     },
     "Nachkauf in gleicher Richtung zu schlechterem Kurs, während die erste Position offen ist." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {

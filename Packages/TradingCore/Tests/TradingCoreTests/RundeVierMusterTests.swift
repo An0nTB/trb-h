@@ -338,6 +338,9 @@ private func nachkaufVorDemVerkaufNurMitDatum() -> [Trade] {
 
 /// 1 ETH zu 100, Nachkauf 0,002 ETH zu 90, Verkauf von 1 ETH: Der Nachkauf bleibt als Rest und wird am 20.09.
 /// allein verkauft. Der Restverkauf ist kein Einstieg (`Trade.ausRest`): Vorher meldete „Verbilligen“ ihn.
+/// Seit Kern 0.66.0 wird jeder Kauf beurteilt (Doc 02 Nr. 106): Der Nachkauf zu 90 gehört mit seinen Stücken im Rest
+/// zu S1 (`Trade.rest`), dem Verkauf, der die Position schloss, und liegt unter dessen 100. Gemeldet wird S1, der
+/// Restverkauf R weiter nicht.
 @Test func r4MusterRestverkaufIstKeinVerbilligen() {
     let trades = Positionsbildung.bilde([
         buchung("K1", "2026-09-01T09:00:00", .buy, 1, zu: 100, name: "ETH", art: .krypto),
@@ -345,7 +348,7 @@ private func nachkaufVorDemVerkaufNurMitDatum() -> [Trade] {
         buchung("S1", "2026-09-01T11:00:00", .sell, 1, zu: 101, name: "ETH", art: .krypto),
         buchung("R", "2026-09-20T09:00:00", .sell, zahl("0.002"), zu: 95, name: "ETH", art: .krypto)]).trades
     #expect(trades.map { $0.ausRest == true } == [false, true])
-    #expect(treffer(.verbilligen, trades) == nil)
+    #expect(treffer(.verbilligen, trades) == ["S1"])
 }
 
 /// Zwei Bestände mit demselben Namen in derselben Währung (wie ETH/USD und ETH/USDT). Im ersten bleibt am 01.09.

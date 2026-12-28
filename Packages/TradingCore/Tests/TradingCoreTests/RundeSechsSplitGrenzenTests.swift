@@ -53,12 +53,16 @@ private func sechsKaeufe(frueh: [Decimal], spaet: Decimal) -> Positionsbildung.E
 }
 
 /// Gegenrichtung: K3 zu 95, K4 bis K6 zu 110. S2 beginnt mit K4 (330 gegen 300): kein Verbilligen. Vorher begann
-/// S2 mit dem Splitter von K3 (285) und wurde gemeldet.
+/// S2 mit dem Splitter von K3 (285) und wurde gemeldet. Seit Kern 0.66.0 wird jeder Kauf beurteilt (Doc 02
+/// Nr. 106): K3 zu 95 liegt unter den 100 von K1 und K2 und steht hinter S1; S1 ist ein Treffer, S2 weiter keiner.
+/// Mit K3 zu 100 gibt es keinen.
 @Test func r6G4SplitterMeldetKeinVerbilligen() {
     let bildung = sechsKaeufe(frueh: [100, 100, 95], spaet: 110)
     let beginn: [Date] = bildung.trades.map(\.openTime)
     #expect(beginn == [zeit("2026-10-12T09:00:00"), zeit("2026-10-15T09:00:00")])
-    #expect(verbilligt(bildung.trades) == nil, "Verbilligen meldet \(verbilligt(bildung.trades) ?? [])")
+    #expect(verbilligt(bildung.trades) == ["S1"], "Verbilligen meldet \(verbilligt(bildung.trades) ?? [])")
+    let gleich = sechsKaeufe(frueh: [100, 100, 100], spaet: 110).trades
+    #expect(verbilligt(gleich) == nil, "Verbilligen meldet \(verbilligt(gleich) ?? [])")
 }
 
 /// Die Stückzahl je Kauf folgt den Grenzen: Nach jedem Kauf steht die Summe bis dahin mal Faktor, auf zehn Stellen

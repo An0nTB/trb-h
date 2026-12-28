@@ -9,7 +9,7 @@ extension Fehlermuster {
     ///   - schwellen: Bei „Überhandeln“ steht in `Befund.wert` die Grenze (siehe `ueberhandelnGrenze`).
     ///   - umfeld: alle Trades des Kontos, auch die ohne Wechselkurs und außerhalb von Zeitraum und Filter. Aus
     ///     ihnen kommt, was vor oder neben einem geprüften Trade geschah: die Nummer seines Einstiegs am Tag
-    ///     (Überhandeln), der Verlust kurz davor (Revanche), die noch offene erste Position (Verbilligen) und die
+    ///     (Überhandeln), der Verlust kurz davor (Revanche), der noch offene Bestand (Verbilligen) und die
     ///     Gewinne in Folge davor (Größe nach Gewinnserie). Gemeldet werden nur geprüfte Trades, und „üblich“
     ///     (Median von Größe, Risiko und Einstiegen je Tag) bleibt das Maß der geprüften Trades, bei Größe und
     ///     Risiko ohne die Verkäufe nur aus dem Rest. Ohne Angabe sind die geprüften Trades ihr eigenes Umfeld
@@ -26,9 +26,9 @@ extension Fehlermuster {
         kalender.timeZone = zeitzone
 
         // Sparplan-Ausführungen und Gutschriften sind keine Einstiege (Tim 23.12.2026, Doc 02 Nr. 88): Ein Trade,
-        // den eine solche eröffnet hat, ist weder Revanche noch Verbilligen, und sein Kauf zählt nicht beim
-        // Überhandeln. Was den Trade als Ganzes betrifft (ohne Stop, Stop nicht eingehalten, Haltedauer), bleibt.
-        // Dasselbe gilt für einen Verkauf nur aus dem Rest (`Einstiege.eigene`).
+        // den eine solche eröffnet hat, ist keine Revanche, und ihr Kauf zählt weder beim Überhandeln noch als
+        // Verbilligen. Was den Trade als Ganzes betrifft (ohne Stop, Stop nicht eingehalten, Haltedauer), bleibt.
+        // Dasselbe gilt für einen Verkauf nur aus dem Rest (`Einstiege.eigene`, `Einstiege.mitEigenemKauf`).
         let einstiege = Einstiege(trades, konto: konto, kontowaehrung: kontowaehrung, kalender: kalender)
         let nachEroeffnung = einstiege.nachEroeffnung
 
@@ -72,8 +72,9 @@ extension Fehlermuster {
                                   stichprobe: mitUhrzeit.count, wert: Decimal(v / g)))
         }
 
-        // Verbilligen: Nachkauf in gleicher Richtung zu schlechterem Kurs, während die erste Position offen ist.
-        befunde.append(befund(.verbilligen, einstiege.verbilligt(), stichprobe: einstiege.eigene.count))
+        // Verbilligen: Kauf in gleicher Richtung zu schlechterem Kurs als der Einstand des offenen Bestands. Jeder
+        // Kauf aus eigener Entscheidung wird beurteilt, auch hinter einer Sparplan-Ausführung (Doc 02 Nr. 106, 119).
+        befunde.append(befund(.verbilligen, einstiege.verbilligt(), stichprobe: einstiege.mitEigenemKauf.count))
 
         befunde.append(befund(.ohneStop, nachEroeffnung.filter { $0.stopLoss == nil }, stichprobe: n))
 

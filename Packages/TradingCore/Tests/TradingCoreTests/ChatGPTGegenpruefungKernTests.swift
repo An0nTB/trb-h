@@ -255,8 +255,11 @@ private func mitStop(_ trades: [Trade], _ stop: Decimal) -> [Trade] {
                                           verkauf("S1", "2026-10-15T10:00:00Z", menge: 2, preis: 110)])
     let trade = try #require(bildung.trades.first)
     // Seit 0.36.0 mit dem Einstand je Stück des Kaufs (ChatGPT-Nachprüfung 23.12.2026, N5).
+    // Seit 0.66.0 mit dem Anteil am gebuchten Betrag, wo nur ein Teil des Kaufs hinter dem Trade steht: eines von
+    // zwei Stück aus K2.
     #expect(trade.lose == [Einstiegslos(zeit: zeit("2026-10-15T07:00:00Z"), menge: 1, preis: 100),
-                           Einstiegslos(zeit: zeit("2026-10-15T09:00:00Z"), menge: 1, preis: 100)])
+                           Einstiegslos(zeit: zeit("2026-10-15T09:00:00Z"), menge: 1, preis: 100,
+                                        buchungen: Decimal(string: "0.5")!)])
     #expect(trade.wertJePunkt == 2)
     let gelesen = try JSONDecoder().decode(Trade.self, from: try JSONEncoder().encode(trade))
     #expect(gelesen == trade)

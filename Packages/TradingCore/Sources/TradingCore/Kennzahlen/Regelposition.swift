@@ -171,7 +171,8 @@ struct Regelposition {
 
         /// Hat den Teil ein Kauf ohne eigene Entscheidung eröffnet: Steht an seinem Beginn nur eine
         /// Sparplan-Ausführung oder Gutschrift (`Einstiegslos.automatisch`)? Dann hängt an dieser Eröffnung kein
-        /// Fehlermuster, das einen Einstieg beurteilt (Revanche, Verbilligen; Doc 02 Nr. 88). Steht ein gewöhnlicher
+        /// Fehlermuster, das die Eröffnung beurteilt (Revanche; Doc 02 Nr. 88). „Verbilligen“ beurteilt seit Kern
+        /// 0.66.0 jeden eigenen Kauf (`eigeneKaeufe`), auch den hinter einer solchen Eröffnung. Steht ein gewöhnlicher
         /// Kauf an derselben Stelle, zählt der. Tickets, Hand-Trades und offene Positionen aus Tickets: nie.
         /// Der Beginn ist der erste Kauf im Kalender des Nutzers (`beginn`), derselbe, dessen Zeit die Muster
         /// messen. Vorher entschied der Kauf zur gespeicherten Eröffnung: Westlich von UTC konnte das ein anderer
@@ -181,33 +182,13 @@ struct Regelposition {
             return !zumBeginn.isEmpty && zumBeginn.allSatisfy { $0.automatisch == true }
         }
 
-        /// Kurs des Einstiegs: Einstand je Stück der Käufe am Beginn des Teils (`lose` an der Stelle `beginn`, also
-        /// auch die der Stücke im Rest), nach Stückzahl gemittelt. Was später dazukam, zählt nicht: Beim Einstieg
-        /// war es noch nicht gekauft. Steht am Beginn ein gewöhnlicher Kauf neben einer Sparplan-Ausführung oder
-        /// Gutschrift, zählt er allein, wie bei `automatischEroeffnet`. `nil` ohne Einstand je Kauf: Ticket,
-        /// Hand-Trade, Datei einer App vor 0.36.0.
-        var einstiegskurs: Decimal? {
-            let zumBeginn = lose.filter { Self.stelle($0) == beginn }
-            let gewoehnlich = zumBeginn.filter { $0.automatisch != true }
-            return Self.einstand(gewoehnlich.isEmpty ? zumBeginn : gewoehnlich)
-        }
-
-        /// Einstand je Stück dessen, was vor `stelle` zu diesem Teil gekauft war, nach Stückzahl gemittelt: der
-        /// Bestand, auf den ein anderer Einstieg traf. Sparplan-Ausführungen und Stücke im Rest zählen mit, sie
-        /// liegen im Bestand wie jedes andere Stück. `nil` ohne Kauf davor oder ohne Einstand je Kauf.
-        func einstand(vor stelle: Kaufstelle) -> Decimal? {
-            Self.einstand(lose.filter { Self.stelle($0) < stelle })
-        }
-
-        private static func einstand(_ kaeufe: [Einstiegslos]) -> Decimal? {
-            let stueck = kaeufe.map(\.menge).reduce(0, +)
-            guard stueck > 0 else { return nil }
-            var summe: Decimal = 0
-            for kauf in kaeufe {
-                guard let preis = kauf.preis else { return nil }
-                summe += preis * kauf.menge
-            }
-            return summe / stueck
+        /// Stellen der Käufe aus eigener Entscheidung in ihrer Reihenfolge: jede Stelle mit einem gewöhnlichen Kauf,
+        /// auch neben einer Sparplan-Ausführung oder Gutschrift (`Einstiegslos.automatisch`), wie bei
+        /// `automatischEroeffnet`. Die Käufe der Stücke im Rest zählen mit. Ohne bekannte Käufe (Ticket, Hand-Trade)
+        /// die Eröffnung. An diesen Käufen hängt „Verbilligen“ (Doc 02 Nr. 106).
+        var eigeneKaeufe: [Kaufstelle] {
+            guard !lose.isEmpty else { return [beginn] }
+            return Set(lose.filter { $0.automatisch != true }.map(Self.stelle)).sorted()
         }
 
         /// Stelle des Verkaufs in der Reihenfolge der eigenen Position: Zeitpunkt und Stufe gegenüber einem Kauf zur

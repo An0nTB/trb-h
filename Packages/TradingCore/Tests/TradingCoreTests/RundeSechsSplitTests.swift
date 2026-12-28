@@ -209,7 +209,12 @@ private func dezimal(_ text: String) -> Decimal { Decimal(string: text)! }
 /// Der Vergleich selbst: bei gleichem Faktor in den Stücken, in denen die Kurse stehen, sonst in heutigen Stücken;
 /// beim Verkauf zählt der höhere Kurs.
 @Test func r6G5VergleichInGleichenStuecken() {
-    let pruefe = Fehlermuster.Einstiege.schlechter
+    // Seit Kern 0.66.0 nimmt `schlechter` Posten (Stücke mit Einstand); hier je ein Stück zum genannten Kurs.
+    func pruefe(_ nachkauf: Decimal, _ fn: Decimal?, _ erster: Decimal, _ fe: Decimal?, _ seite: Side) -> Bool {
+        typealias Posten = Fehlermuster.Einstiege.Posten
+        return Fehlermuster.Einstiege.schlechter([Posten(kurs: nachkauf, faktor: fn)],
+                                                 als: [Posten(kurs: erster, faktor: fe)], seite: seite)
+    }
     // Ohne Split und bei gleichem Faktor: unverändert.
     #expect(pruefe(99, nil, 100, nil, .buy))
     #expect(!pruefe(100, nil, 100, nil, .buy))

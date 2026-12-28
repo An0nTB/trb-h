@@ -76,7 +76,9 @@ private func restverkauf(_ id: String = "SE2", _ iso: String = "2026-09-20T12:00
 @Test func r4E2SchliessenderVerkaufTraegtDenRestUndDerRestverkaufSeinMerkmal() {
     let trades = Positionsbildung.bilde(ethMitRestDannBTC() + [restverkauf()]).trades
     #expect(trades.map(\.id) == ["SE1", "SE2"])
-    #expect(trades.first?.rest == [Einstiegslos(zeit: zeit("2026-09-01T09:00:00Z"), menge: zahl("0.002"), preis: 2000)])
+    // Mit seinem Anteil am gebuchten Betrag des Kaufs (`Einstiegslos.buchungen`, Kern 0.66.0): 0,002 von einem Stück.
+    #expect(trades.first?.rest == [Einstiegslos(zeit: zeit("2026-09-01T09:00:00Z"), menge: zahl("0.002"), preis: 2000,
+                                                buchungen: zahl("0.002"))])
     #expect(trades.map { $0.rest == nil } == [false, true])
     #expect(trades.map(\.ausRest) == [nil, true])
     #expect(trades.last?.netProfit == 2)
