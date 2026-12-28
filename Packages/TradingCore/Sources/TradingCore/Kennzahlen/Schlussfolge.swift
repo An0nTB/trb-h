@@ -21,4 +21,15 @@ extension Trade {
             .sorted { ($0.stelle, $0.trade.id) < ($1.stelle, $1.trade.id) }
             .map(\.trade)
     }
+
+    /// Trades nach Schluss, neueste zuerst: die Reihenfolge von `nachSchluss` von hinten, für Listen wie „Letzte
+    /// Trades“ und die Trades hinter einer Auswahl. Die App ordnete dort nach der gespeicherten Schlusszeit:
+    /// Westlich von UTC stand ein Schluss nur mit Datum (00:00 UTC) hinter einem Schluss mit Uhrzeit vom Vorabend
+    /// des Nutzers, und unter den letzten fünf stand ein anderer Trade als in der Folge des Kerns (sechste
+    /// ChatGPT-Prüfung 27.12.2026, G8).
+    public static func neuesteZuerst(_ trades: [Trade], zeitzone: TimeZone) -> [Trade] {
+        var kalender = Calendar(identifier: .gregorian)
+        kalender.timeZone = zeitzone
+        return nachSchluss(trades, kalender: kalender).reversed()
+    }
 }

@@ -448,9 +448,10 @@ final class AppModell {
                             schwellen: musterSchwellen, umfeld: musterUmfeld, kontowaehrung: waehrung)
     }
 
-    /// Trades nach Schlusszeit, neueste zuerst.
+    /// Trades nach Schluss, neueste zuerst, in der Folge des Kerns (`Trade.neuesteZuerst`): Ein Schluss nur mit
+    /// Datum steht an seiner Stelle im Kalender des Nutzers, nicht an der gespeicherten Zeit.
     var tradesNeuesteZuerst: [Trade] {
-        trades.sorted { ($0.closeTime, $0.id) > ($1.closeTime, $1.id) }
+        Trade.neuesteZuerst(trades, zeitzone: zeitzone)
     }
 
     /// Welche Fehlermuster bei welchem Trade angeschlagen haben.
@@ -465,10 +466,11 @@ final class AppModell {
     /// Trades ohne Stop im Export: ohne Stop kein R.
     var ohneStop: Int { trades.filter { $0.stopLoss == nil }.count }
 
-    /// Die Trades eines Befunds, neueste zuerst.
+    /// Die Trades eines Befunds, neueste zuerst. Erst auswählen, dann ordnen: Die Seite ruft das je Befund auf, und
+    /// die Folge des Kerns rechnet je Schluss nur mit Datum im Kalender.
     func trades(zu befund: Befund) -> [Trade] {
         let ids = Set(befund.trades)
-        return tradesNeuesteZuerst.filter { ids.contains($0.id) }
+        return Trade.neuesteZuerst(trades.filter { ids.contains($0.id) }, zeitzone: zeitzone)
     }
 
     /// Springt in die Trade-Tabelle, gefiltert auf ein Fehlermuster, und wählt einen Trade für den Inspektor.
