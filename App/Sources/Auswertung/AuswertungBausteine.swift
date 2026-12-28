@@ -96,69 +96,83 @@ enum Balkenmass: String, CaseIterable, Identifiable {
         case .r: String(localized: "Ø R")
         }
     }
-}
 
-/// Waagerechte Balken links und rechts der Nulllinie, je Gruppe Netto oder Ø R. Klick auf einen Balken öffnet
-/// den Drill-down. Negative Werte passen in keinen Kuchen; deshalb Balken für Ergebnisse (Tim 05.10.2026).
-struct ErgebnisBalken: View {
-    let werte: [Balkenwert]
-    var mass = Balkenmass.netto
-    let waehle: (Drilldown) -> Void
-    @Environment(\.thema) private var thema
-
-    var body: some View {
-        Chart(werte) { wert in
-            BarMark(x: .value("Wert", zahl(wert)), y: .value("Gruppe", wert.name))
-                .foregroundStyle(zahl(wert) < 0 ? thema.verlust : thema.gewinn)
-                .cornerRadius(Diagramm.balkenEndeRadius)
-                .annotation(position: zahl(wert) < 0 ? .leading : .trailing) {
-                    Text(verbatim: "\(wert.anzahl)")
-                        .font(.caption2)
-                        .foregroundStyle(thema.textSchwach)
-                }
-            RuleMark(x: .value("Null", 0.0))
-                .foregroundStyle(thema.linie)
-        }
-        .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 3)) { _ in
-                AxisGridLine().foregroundStyle(thema.linie)
-                AxisValueLabel().foregroundStyle(thema.textSchwach)
-            }
-        }
-        .chartYAxis {
-            AxisMarks { _ in
-                AxisValueLabel().foregroundStyle(thema.text)
-            }
-        }
-        .chartOverlay { proxy in
-            GeometryReader { geo in
-                Rectangle()
-                    .fill(.clear)
-                    .contentShape(Rectangle())
-                    .onTapGesture { ort in
-                        guard let rahmen = proxy.plotFrame else { return }
-                        let y = ort.y - geo[rahmen].origin.y
-                        guard let name = proxy.value(atY: y, as: String.self),
-                              let wert = werte.first(where: { $0.name == name }) else { return }
-                        waehle(Drilldown(titel: wert.name, tradeIDs: wert.tradeIDs))
-                    }
-            }
-        }
-        .frame(height: max(120, CGFloat(werte.count) * (Diagramm.balkenMax + Abstand.raster)))
-        .accessibilityLabel(Text(verbatim: werte.map { "\($0.name): \(text($0))" }.joined(separator: ", ")))
-    }
-
-    private func zahl(_ wert: Balkenwert) -> Double {
-        switch mass {
+    /// Zahl einer Gruppe für ihren Balken. Ohne R-Wert null: Dann steht kein Balken da und im Text ein Strich.
+    func zahl(_ wert: Balkenwert) -> Double {
+        switch self {
         case .netto: Format.double(wert.netto)
         case .r: Format.double(wert.durchschnittR ?? 0)
         }
     }
+}
+
+/// Ergebnis je Gruppe als Tabelle: der Name, darunter sein Balken links oder rechts der Nulllinie, daneben klein
+/// die Anzahl der Trades und Netto oder Ø R. Klick auf eine Zeile öffnet den Drill-down. Negative Werte passen in
+/// keinen Kuchen; deshalb Balken für Ergebnisse (Tim 05.10.2026).
+///
+/// Bis 0.4.0 war das ein Diagramm mit den Namen als Achsbeschriftung: Die Namen saßen eine halbe Zeile über ihrem
+/// Balken und liefen in die Balken (Tim 28.12.2026, Doc 02 Nr. 121). Jetzt stehen Name und Balken in derselben
+/// Zelle wie in der Aufschlüsselung der Kennzahlen (`Nullbalken`); die Zahlenachse entfällt, der Wert steht daneben.
+struct ErgebnisBalken: View {
+    let werte: [Balkenwert]
+    var mass = Balkenmass.netto
+    let waehle: (Drilldown) -> Void
+    @Environment(AppModell.self) private var modell
+    @Environment(\.thema) private var thema
+
+    var body: some View {
+        // Eine Spanne für alle Zeilen: Die Nulllinie liegt in jeder Zeile an derselben Stelle.
+        let spanne = Balkenspanne(werte.map { mass.zahl($0) })
+        Grid(alignment: .leading, horizontalSpacing: Abstand.kachelAbstand, verticalSpacing: Abstand.raster) {
+            ForEach(werte) { wert in
+                // Die erste Zelle ist zwei Zeilen hoch: Die Zahlen stehen auf der Zeile des Namens.
+                GridRow(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: Abstand.raster) {
+                        // Ein gekürzter Name steht ganz im Hinweis unter dem Mauszeiger.
+                        Text(verbatim: wert.name)
+                            .foregroundStyle(thema.text)
+                            .lineLimit(1)
+                            .help(Text(verbatim: wert.name))
+                        Nullbalken(wert: mass.zahl(wert), spanne: spanne)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { oeffne(wert) }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: "\(wert.name): \(text(wert))"))
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { oeffne(wert) }
+                    Text(verbatim: "\(wert.anzahl)")
+                        .font(.caption2)
+                        .foregroundStyle(thema.textSchwach)
+                        .onTapGesture { oeffne(wert) }
+                        .accessibilityHidden(true)
+                        .gridColumnAlignment(.trailing)
+                    Text(verbatim: text(wert))
+                        .font(Schrift.tabelle)
+                        .foregroundStyle(farbe(wert))
+                        .onTapGesture { oeffne(wert) }
+                        .accessibilityHidden(true)
+                        .gridColumnAlignment(.trailing)
+                }
+            }
+        }
+    }
+
+    private func oeffne(_ wert: Balkenwert) {
+        waehle(Drilldown(titel: wert.name, tradeIDs: wert.tradeIDs))
+    }
 
     private func text(_ wert: Balkenwert) -> String {
         switch mass {
-        case .netto: Format.double(wert.netto).formatted(.number.precision(.fractionLength(2)))
+        case .netto: Format.geld(wert.netto, modell.summenwaehrung)
         case .r: Format.r(wert.durchschnittR)
+        }
+    }
+
+    private func farbe(_ wert: Balkenwert) -> Color {
+        switch mass {
+        case .netto: thema.vorzeichen(wert.netto)
+        case .r: wert.durchschnittR.map(thema.vorzeichen) ?? thema.textSchwach
         }
     }
 }
