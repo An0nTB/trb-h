@@ -138,12 +138,12 @@ extension AppModell {
     /// der Tagesseite.
     func bericht(_ zeitraum: Zeitspanne, art: BerichtArt, titel: String,
                  jetzt: Date = Date()) -> (bericht: Zeitraumbericht, kontext: BerichtKontext) {
-        let erster = Journaltag(zeitraum.von, zeitzone: zeitzone)
-        let letzter = Journaltag(zeitraum.bis.addingTimeInterval(-1), zeitzone: zeitzone)
-        let notizen = (try? journal?.tagesnotizen(von: erster, bis: letzter)) ?? []
-        let verpasst = (try? journal?.verpassteTrades(von: zeitraum.von, bis: zeitraum.bis)) ?? []
         // Mit geplantem Risiko auch für Fremdwährungs-Trades, wie in der App (ChatGPT-Review bd63baa, 3).
-        var bericht = Zeitraumbericht(trades: alleTradesMitRisiko, zeitraum: zeitraum, zeitzone: zeitzone,
+        let trades = alleTradesMitRisiko
+        let notizen = (try? journal?.tagesnotizen(von: ersterNotiztag(zeitraum, trades: trades),
+                                                  bis: letzterNotiztag(zeitraum, trades: trades))) ?? []
+        let verpasst = (try? journal?.verpassteTrades(von: zeitraum.von, bis: zeitraum.bis)) ?? []
+        var bericht = Zeitraumbericht(trades: trades, zeitraum: zeitraum, zeitzone: zeitzone,
                                       kontowaehrung: waehrung, regeln: regeln, manuell: manuellVerletzt,
                                       setups: setupsJeTicket, playbook: playbook, offene: offeneRegelpositionen,
                                       jetzt: jetzt, ziele: ziele, notizen: notizen, verpasst: verpasst,
@@ -154,6 +154,29 @@ extension AppModell {
             kontext.kryptoLose = steuer.lose
         }
         return (bericht, kontext)
+    }
+
+    /// Erster Tag, dessen Notiz der Bericht über `zeitraum` braucht: der erste Tag des Zeitraums oder der früheste
+    /// Eröffnungstag eines der `trades`, der in ihm schließt. „Plan vor dem Handel“ liest den Plan am Eröffnungstag
+    /// (`Planwirkung`); mit den Notizen nur des Zeitraums stand ein Trade, der davor mit Plan eröffnet, unter „ohne
+    /// Plan“ (sechste ChatGPT-Prüfung 27.12.2026, G6).
+    func ersterNotiztag(_ zeitraum: Zeitspanne, trades: [Trade]) -> Journaltag {
+        let anfang = Journaltag(zeitraum.von, zeitzone: zeitzone)
+        let imZeitraum = trades.filter { zeitraum.enthaelt($0, zeitzone: zeitzone) }
+        let eroeffnet = Planwirkung.tage(fuer: imZeitraum, zeitzone: zeitzone)
+        return eroeffnet.min().map { min($0, anfang) } ?? anfang
+    }
+
+    /// Letzter Tag, dessen Notiz der Bericht über `zeitraum` braucht: der letzte Tag des Zeitraums oder der späteste
+    /// Eröffnungstag eines der `trades`, der in ihm schließt. Dahinter liegt der nur, wenn Einstieg und Schluss in
+    /// verschiedenen Kalendern stehen (Schluss nur mit Datum, Einstieg mit Uhrzeit um Mitternacht); die Erweiterung
+    /// liest die Notiz jedes Eröffnungstags (`Anfrage.notizenZumPlan`), die App las sie nur bis zum Ende des
+    /// Zeitraums.
+    func letzterNotiztag(_ zeitraum: Zeitspanne, trades: [Trade]) -> Journaltag {
+        let ende = Journaltag(zeitraum.bis.addingTimeInterval(-1), zeitzone: zeitzone)
+        let imZeitraum = trades.filter { zeitraum.enthaelt($0, zeitzone: zeitzone) }
+        let eroeffnet = Planwirkung.tage(fuer: imZeitraum, zeitzone: zeitzone)
+        return eroeffnet.max().map { max($0, ende) } ?? ende
     }
 
     /// Verlusttöpfe des Steuerjahrs bis zum Ende von `zeitraum` mit der Krypto-Zeile aus den Losen der Haltefrist,
