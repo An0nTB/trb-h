@@ -93,6 +93,9 @@ extension Fehlermuster {
         /// Beurteilt wird die Eröffnung eines Trades. Ein späterer Kauf, der mit ihr zusammen verkauft wird, wird
         /// nicht gemeldet (bekannte Grenze). Ohne Einstand je Kauf (Ticket, Hand-Trade, Datei einer App vor 0.36.0)
         /// steht auf der jeweiligen Seite der Einstiegskurs des Trades.
+        /// Beide Kurse gelten für Stücke derselben Größe (`schlechter`): Liegt ein Split zwischen den Verkäufen,
+        /// stehen die Käufe des früheren Trades in alten, die des späteren in neuen Stücken. Das gilt innerhalb
+        /// einer Position; der Split eines anderen Bestands gleichen Namens sagt nichts über die eigenen Stücke.
         func verbilligt() -> [Trade] {
             let erste = Dictionary(grouping: sicht.values.filter { $0.trade.ausRest != true }) { $0.trade.symbol }
             return eigene.filter { trade in
@@ -103,9 +106,42 @@ extension Fehlermuster {
                           e.teil.offen(bei: t.eroeffnung, eigene: e.position == t.position) else { return false }
                     let erster = e.teil.einstand(vor: t.eroeffnung) ?? e.trade.openPrice
                     let nachkauf = t.teil.einstiegskurs ?? t.trade.openPrice
-                    return trade.side == .buy ? nachkauf < erster : nachkauf > erster
+                    let einePosition = e.position == t.position
+                    return Self.schlechter(nachkauf, split: einePosition ? t.trade.splitfaktor : nil, als: erster,
+                                           split: einePosition ? e.trade.splitfaktor : nil, seite: trade.side)
                 }
             }
+        }
+
+        /// Ab diesem Anteil am Kurs ist ein Unterschied einer: ein Hundertmillionstel. Darunter liegt nur, was die
+        /// Rechnung selbst erzeugt (`schlechter`); zwei echte Kurse liegen mindestens einen Tick auseinander.
+        static let kursgleich = Decimal(sign: .plus, exponent: -8, significand: 1)
+
+        /// Ist der Kurs des Nachkaufs schlechter als der des ersten Einstiegs: beim Kauf tiefer, beim Verkauf höher?
+        ///
+        /// Die Käufe eines Trades stehen in den Stücken zur Zeit seines Verkaufs. `Trade.splitfaktor` trägt die
+        /// Splits danach, solange die Position gehalten wurde: Kurs durch Faktor ist der Kurs in den Stücken von
+        /// heute. Bei gleichem Faktor (ohne Split der Regelfall) stehen beide Kurse schon in gleichen Stücken.
+        /// Vorher wurde immer roh verglichen: K1 zu 100, K2 zu 110, K1 verkauft, Split 1 zu 2, dann der Verkauf der
+        /// zwei neuen Stücke. Der Nachkauf stand mit 55 gegen 100 und galt als billiger, obwohl er in gleichen
+        /// Stücken 55 gegen 50 kostete (sechste ChatGPT-Prüfung 27.12.2026, G5). Bei einer Zusammenlegung fehlte
+        /// umgekehrt ein echter Treffer.
+        ///
+        /// Schlechter ist der Kurs erst ab einem Abstand von `kursgleich` des Kurses. Der Kurs eines Kaufs ist sein
+        /// Einstand durch seine Stückzahl: Nach einem Teilverkauf trägt der Rest einen Anteil wie ein Drittel, das
+        /// keine endliche Dezimalzahl ist, und nach einem Split ist die Stückzahl auf zehn Stellen gerundet. Ohne
+        /// die Schwelle galt ein Nachkauf zum selben Kurs als billiger, auch ohne Split: zwei Käufe zu je drei
+        /// Stück zu 100, fünf verkauft, dann das letzte (Durchsicht zum Paket, 27.12.2026).
+        static func schlechter(_ nachkauf: Decimal, split faktorNachkauf: Decimal?, als erster: Decimal,
+                               split faktorErster: Decimal?, seite: Side) -> Bool {
+            var links = nachkauf, rechts = erster
+            let fn = faktorNachkauf ?? 1, fe = faktorErster ?? 1
+            if fn != fe, fn > 0, fe > 0 {
+                links = nachkauf / fn
+                rechts = erster / fe
+            }
+            let abstand = seite == .buy ? rechts - links : links - rechts
+            return abstand > max(abs(links), abs(rechts)) * kursgleich
         }
 
         /// Trades des Kontos, die sicher geschlossen waren, bevor `t` eröffnet wurde, nach Schluss
