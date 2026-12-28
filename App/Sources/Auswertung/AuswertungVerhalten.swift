@@ -228,16 +228,11 @@ struct MusterkostenKarte: View {
 
     var body: some View {
         let kosten = Auswertungsquelle.musterkosten(modell)
-        let werte = kosten.map {
-            Balkenwert(id: $0.id, name: $0.muster.titel, netto: $0.netto, anzahl: $0.anzahl,
-                       durchschnittR: nil, tradeIDs: $0.tradeIDs)
-        }
         let anteile = Tiefenanalyse.anteileVerlusteJeMuster(modell.angeglicheneTrades, befunde: modell.befunde)
         Karte("Fehlermuster in Geld und R") {
             if kosten.isEmpty {
                 Erklaerung(String(localized: "Im gewählten Zeitraum hat kein Fehlermuster angeschlagen."))
             } else {
-                ErgebnisBalken(werte: werte, waehle: waehle)
                 tabelle(kosten)
             }
             AnteilDonut(titel: String(localized: "Verluste je Fehlermuster"), anteile: anteile,
@@ -246,8 +241,12 @@ struct MusterkostenKarte: View {
         }
     }
 
+    /// Eine Tabelle statt Balken über der Tabelle (Tim 28.12.2026, Doc 02 Nr. 122): Der Balken zum Netto steht unter
+    /// dem Namen des Musters. Klick auf Name oder Balken öffnet die Trades.
     private func tabelle(_ kosten: [Musterkosten]) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: Abstand.kachelAbstand, verticalSpacing: Abstand.raster) {
+        // Eine Spanne für alle Zeilen: Die Nulllinie liegt in jeder Zeile an derselben Stelle.
+        let spanne = Balkenspanne(kosten.map { Format.double($0.netto) })
+        return Grid(alignment: .leading, horizontalSpacing: Abstand.kachelAbstand, verticalSpacing: Abstand.raster) {
             GridRow {
                 Text("Muster")
                 Text("Trades").gridColumnAlignment(.trailing)
@@ -257,8 +256,11 @@ struct MusterkostenKarte: View {
             .font(Schrift.beschriftung)
             .foregroundStyle(thema.textSchwach)
             ForEach(kosten) { k in
-                GridRow {
-                    Text(verbatim: k.muster.titel).foregroundStyle(thema.text).lineLimit(1)
+                // Die erste Zelle ist zwei Zeilen hoch: Die Zahlen stehen auf der Zeile des Namens.
+                GridRow(alignment: .firstTextBaseline) {
+                    NameMitBalken(name: k.muster.titel, netto: k.netto, spanne: spanne) {
+                        waehle(Drilldown(titel: k.muster.titel, tradeIDs: k.tradeIDs))
+                    }
                     Text(verbatim: "\(k.anzahl)").font(Schrift.tabelle).foregroundStyle(thema.text)
                     Text(verbatim: Format.geld(k.netto, modell.summenwaehrung))
                         .font(Schrift.tabelle)
@@ -283,20 +285,15 @@ struct MerkmalKarte: View {
         let auswertung = Merkmalauswertung(trades: modell.angeglicheneTrades,
                                            merkmale: Auswertungsquelle.merkmale(modell, art: art))
         let gruppen = Auswertungsquelle.merkmalgruppen(auswertung, art: art)
-        let werte = gruppen.map {
-            Balkenwert(id: $0.merkmal, name: $0.merkmal, netto: $0.netto, anzahl: $0.anzahl,
-                       durchschnittR: $0.durchschnittR, tradeIDs: $0.tradeIDs)
-        }
         Karte("Tags, Zustand und Marktumfeld") {
             Picker("Merkmal", selection: $art) {
                 ForEach(Merkmalart.allCases) { Text(verbatim: $0.titel).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            if werte.isEmpty {
+            if gruppen.isEmpty {
                 Erklaerung(leer)
             } else {
-                ErgebnisBalken(werte: werte, waehle: waehle)
                 tabelle(gruppen)
             }
         }
@@ -311,22 +308,34 @@ struct MerkmalKarte: View {
         }
     }
 
+    /// Eine Tabelle statt Balken über der Tabelle (Tim 28.12.2026, Doc 02 Nr. 122): Der Balken zum Netto steht unter
+    /// dem Namen des Merkmals; das Netto, das vorher nur der Balken zeigte, steht als Spalte dabei. Klick auf Name
+    /// oder Balken öffnet die Trades.
     private func tabelle(_ gruppen: [Merkmalauswertung.JeMerkmal]) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: Abstand.kachelAbstand, verticalSpacing: Abstand.raster) {
+        // Eine Spanne für alle Zeilen: Die Nulllinie liegt in jeder Zeile an derselben Stelle.
+        let spanne = Balkenspanne(gruppen.map { Format.double($0.netto) })
+        return Grid(alignment: .leading, horizontalSpacing: Abstand.kachelAbstand, verticalSpacing: Abstand.raster) {
             GridRow {
                 Text("Merkmal")
                 Text("Trades").gridColumnAlignment(.trailing)
                 Text("Treffer").gridColumnAlignment(.trailing)
+                Text("Netto").gridColumnAlignment(.trailing)
                 Text("Ø R").gridColumnAlignment(.trailing)
                 Text("Anteil an Verlierern").gridColumnAlignment(.trailing)
             }
             .font(Schrift.beschriftung)
             .foregroundStyle(thema.textSchwach)
             ForEach(gruppen, id: \.merkmal) { je in
-                GridRow {
-                    Text(verbatim: je.merkmal).foregroundStyle(thema.text).lineLimit(1)
+                // Die erste Zelle ist zwei Zeilen hoch: Die Zahlen stehen auf der Zeile des Namens.
+                GridRow(alignment: .firstTextBaseline) {
+                    NameMitBalken(name: je.merkmal, netto: je.netto, spanne: spanne) {
+                        waehle(Drilldown(titel: je.merkmal, tradeIDs: je.tradeIDs))
+                    }
                     Text(verbatim: "\(je.anzahl)").font(Schrift.tabelle).foregroundStyle(thema.text)
                     Text(verbatim: Format.prozent(je.trefferquote)).font(Schrift.tabelle).foregroundStyle(thema.text)
+                    Text(verbatim: Format.geld(je.netto, modell.summenwaehrung))
+                        .font(Schrift.tabelle)
+                        .foregroundStyle(thema.vorzeichen(je.netto))
                     Text(verbatim: Format.r(je.durchschnittR))
                         .font(Schrift.tabelle)
                         .foregroundStyle(je.durchschnittR.map(thema.vorzeichen) ?? thema.textSchwach)
@@ -334,5 +343,33 @@ struct MerkmalKarte: View {
                 }
             }
         }
+    }
+}
+
+/// Erste Zelle einer Tabellenzeile unter „Verhalten“: der Name, direkt darunter der Balken zum Netto der Zeile
+/// (`Nullbalken`, wie in der Aufschlüsselung der Kennzahlen). Der Balken macht die Spalte so breit, wie Platz ist.
+/// Klick auf Name oder Balken öffnet die Trades der Zeile.
+private struct NameMitBalken: View {
+    let name: String
+    let netto: Decimal
+    let spanne: Balkenspanne
+    let oeffne: () -> Void
+    @Environment(\.thema) private var thema
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Abstand.raster) {
+            // Ein gekürzter Name steht ganz im Hinweis unter dem Mauszeiger.
+            Text(verbatim: name)
+                .foregroundStyle(thema.text)
+                .lineLimit(1)
+                .help(Text(verbatim: name))
+            Nullbalken(wert: Format.double(netto), spanne: spanne)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { oeffne() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: name))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { oeffne() }
     }
 }
