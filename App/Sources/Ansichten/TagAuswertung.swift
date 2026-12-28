@@ -10,8 +10,9 @@ struct TagAuswertungen: View {
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: Abstand.kachelAbstand, alignment: .top)],
                   alignment: .leading, spacing: Abstand.kachelAbstand) {
-            // In Kontowährung angeglichen wie Übersicht und Bericht, nicht roh (dritter Gegencheck G11).
-            PlanwirkungKarte(wirkung: tagModell.planwirkung(modell.angleich.trades), waehrung: modell.waehrung,
+            // In Kontowährung angeglichen wie Übersicht und Bericht, nicht roh (dritter Gegencheck G11). Die Trades
+            // ohne Kurs gehen als Umfeld mit (siebte ChatGPT-Prüfung 28.12.2026, H12).
+            PlanwirkungKarte(wirkung: tagModell.planwirkung(modell.angleich), waehrung: modell.waehrung,
                              ohneKurs: modell.angleich.ohneKurs.count)
             VerpassteAuswertungKarte(auswertung: tagModell.verpassteAuswertung(namen: modell.setupnamen),
                                      monat: tagModell.tag.beginn(in: tagModell.zeitzone))

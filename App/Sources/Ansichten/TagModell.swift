@@ -157,15 +157,25 @@ final class TagModell {
 
     // MARK: Auswertungen
 
+    /// Planwirkung der Tagesseite über das Konto nach dem Währungsangleich. Die Trades ohne Kurs stehen in keiner
+    /// Summe, bestimmen aber als Umfeld mit, wann der erste Einstieg eines Tages war, wie im PDF und in der
+    /// Erweiterung (`Zeitraumbericht`). Vorher fehlten sie hier ganz: Ein Plan zwischen einem frühen Trade ohne
+    /// Kurs und dem nächsten galt als „vor dem ersten Trade“ (siebte ChatGPT-Prüfung 28.12.2026, H12).
+    func planwirkung(_ angleich: Waehrungsangleich) -> Planwirkung? {
+        planwirkung(angleich.trades, umfeld: angleich.ohneKurs)
+    }
+
     /// Planwirkung über alle übergebenen Trades; die Notizen holt sie für die Spanne der Trades.
-    func planwirkung(_ trades: [Trade]) -> Planwirkung? {
+    /// - Parameter umfeld: weitere Trades des Kontos, die nicht mitzählen und nur den ersten Einstieg eines Tages
+    ///   mitbestimmen (`Planwirkung.init(trades:notizen:zeitzone:umfeld:)`).
+    func planwirkung(_ trades: [Trade], umfeld: [Trade] = []) -> Planwirkung? {
         // Wie Planwirkung im Kern (0.22.0): Trades nur mit Datum zählen westlich von UTC am Buchungstag.
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = zeitzone
         let tage = trades.map { Journaltag($0.eroeffnungstag(kalender), zeitzone: zeitzone) }
         guard let erster = tage.min(), let letzter = tage.max() else { return nil }
         let notizen = (try? ablage.tagesnotizen(von: erster, bis: letzter)) ?? []
-        return Planwirkung(trades: trades, notizen: notizen, zeitzone: zeitzone)
+        return Planwirkung(trades: trades, notizen: notizen, zeitzone: zeitzone, umfeld: umfeld)
     }
 
     /// Verpasste Trades im Monat des gewählten Tages. `namen` sind die Setup-Namen des gewählten Kontos

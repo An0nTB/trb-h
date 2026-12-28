@@ -198,8 +198,8 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// (`ohneUhrzeit(_:)`), sonst die Eröffnung selbst (`eroeffnungOhneUhrzeit`). Das Merkmal des Trades allein sagt
     /// es nicht: `nurDatum` gilt, sobald eine Seite nur ein Datum trägt. Ein Hand-Trade ohne Ausstiegszeit und ein
     /// Kauf mit Uhrzeit vor einem Verkauf nur mit Datum haben eine Stunde der Eröffnung und einen Platz in der
-    /// Reihenfolge ihres Tages. Für alles, was nur den Einstieg braucht: Stunde, Trade-Nummer am Tag, Heatmap,
-    /// „Plan vor dem ersten Trade“. Die Haltedauer braucht beide Seiten, dort gilt weiter `nurDatum`.
+    /// Reihenfolge ihres Tages. Für alles, was nur den Einstieg braucht: Stunde, Trade-Nummer am Tag, Heatmap („Plan
+    /// vor dem ersten Trade“ fragt jeden Kauf: `Planwirkung.Einstiege`). Die Haltedauer braucht beide Seiten: `nurDatum`.
     public func einstiegOhneUhrzeit(im kalender: Calendar?) -> Bool {
         kaufZurEroeffnung(im: kalender).nurDatum
     }
