@@ -32,8 +32,9 @@ private func anfrage(erstellt: String) throws -> Anfrage {
     #expect(a.offeneVerstoesse().isEmpty)
     #expect(a.jetztOffenSatz() == nil)
     #expect(!Ausgabe.auswertung(a).contains("Jetzt offen (Stand des Exports"))
-    // Die Prüfung selbst meldet den Einstieg von B weiter.
-    #expect(a.kontoverstoesse.contains { $0.trade == "B" && $0.art == .offenePositionen })
+    // Auch die Prüfung meldet den Einstieg von B erst, wenn seine Zeit da ist (Tim 28.12.2026, Doc 02 Nr. 115).
+    // Bis zum Paket „Bewertung und Zählung“ meldete sie ihn schon, und nur der Satz ließ ihn weg.
+    #expect(!a.kontoverstoesse.contains { $0.trade == "B" })
 }
 
 /// Export um 15:00: Beide sind offen, B trägt den Verstoß.
@@ -44,4 +45,5 @@ private func anfrage(erstellt: String) throws -> Anfrage {
     let satz = try #require(a.jetztOffenSatz())
     #expect(satz.contains("1 von 2 offenen Positionen mit Verstoß"), "\(satz)")
     #expect(Ausgabe.auswertung(a).contains("Jetzt offen (Stand des Exports"))
+    #expect(a.kontoverstoesse.contains { $0.trade == "B" && $0.art == .offenePositionen })
 }

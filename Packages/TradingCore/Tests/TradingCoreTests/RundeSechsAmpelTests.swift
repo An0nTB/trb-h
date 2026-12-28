@@ -37,19 +37,20 @@ private let b = OffenerTrade(id: "B", openTime: zeit("2026-10-15T14:00:00"), ris
     #expect(Regelpruefung.jetztOffen([], zeitzone: utc, jetzt: zeit("2026-10-15T08:00:00")).isEmpty)
 }
 
-/// Die Prüfung meldet die Verstöße am Einstieg von B wie bisher. Für den Stand von 12:00 zählt keiner davon: Die
-/// Ampel nimmt nur Verstöße an Einträgen, die jetzt offen sind. Um 15:00 zählen beide.
+/// Die Prüfung meldet am Einstieg von B erst, wenn seine Zeit da ist (Tim 28.12.2026, Doc 02 Nr. 115): um 12:00
+/// nichts, um 15:00 beide Verstöße. Bis zum Paket „Bewertung und Zählung“ meldete sie B schon um 12:00, und nur die
+/// Ampel ließ den Verstoß weg.
 @Test func r6G3VerstoesseNurAnJetztOffenenPositionen() {
     let regeln = Handelsregeln(maxOffenePositionen: 1, maxOffenesRisiko: 70)
     let mittag = zeit("2026-10-15T12:00:00"), spaeter = zeit("2026-10-15T15:00:00")
-    let verstoesse = Regelpruefung.pruefe([], regeln: regeln, zeitzone: utc, offene: [a, b], jetzt: mittag)
-    let anB: Set<Regelverstoss.Art> = Set(verstoesse.filter { $0.trade == "B" }.map(\.art))
+    let umZwoelf = Regelpruefung.pruefe([], regeln: regeln, zeitzone: utc, offene: [a, b], jetzt: mittag)
+    #expect(umZwoelf.isEmpty)
+    let umDrei = Regelpruefung.pruefe([], regeln: regeln, zeitzone: utc, offene: [a, b], jetzt: spaeter)
+    let anB: Set<Regelverstoss.Art> = Set(umDrei.filter { $0.trade == "B" }.map(\.art))
     #expect(anB == [.offenePositionen, .offenesRisiko])
-    #expect(!verstoesse.contains { $0.trade == "A" })
-    let jetztOffen = Set(Regelpruefung.jetztOffen([a, b], zeitzone: utc, jetzt: mittag).map(\.id))
-    #expect(verstoesse.filter { jetztOffen.contains($0.trade) }.isEmpty)
+    #expect(!umDrei.contains { $0.trade == "A" })
     let dannOffen = Set(Regelpruefung.jetztOffen([a, b], zeitzone: utc, jetzt: spaeter).map(\.id))
-    #expect(verstoesse.filter { dannOffen.contains($0.trade) }.count == 2)
+    #expect(umDrei.filter { dannOffen.contains($0.trade) }.count == 2)
 }
 
 /// Westlich von UTC steht ein Kauf nur mit Datum am Tagesbeginn des Nutzers (07:00 UTC). Wie beim offenen Risiko

@@ -78,6 +78,14 @@ public enum Regelpruefung {
 
         func tag(_ kalender: Calendar) -> Date { Trade.tagesbeginn(openTime, nurDatum: nurDatum, kalender: kalender) }
 
+        /// War dieser Einstieg bei `jetzt` schon (`Regelpruefung.gekommen`)? Ein Eintrag mit Uhrzeit in der Zukunft,
+        /// aus einem Import oder aus dem Altbestand, ist noch kein Einstieg: Er zählt am Tag nicht mit und meldet
+        /// keinen Verstoß, bis seine Zeit da ist (Tim 28.12.2026, Doc 02 Nr. 115).
+        func gekommen(bei jetzt: Date, kalender: Calendar) -> Bool {
+            Regelpruefung.gekommen(Regelposition.Teil.stelle(openTime, nurDatum: nurDatum, kalender: kalender),
+                                   jetzt: jetzt, kalender: kalender)
+        }
+
         /// Einstiege aller Trades und offenen Positionen nach Zeit: je Kauf hinter einem Trade aus Ausführungen
         /// einer, auch für die Stücke, die nach ihm als Rest blieben (`Trade.kaufzeitenMitRest`), sonst die
         /// Eröffnung. Zur selben Zeit steht ein Kauf nur mit Datum vor einem mit Uhrzeit: So bleibt die Reihenfolge
@@ -129,7 +137,11 @@ public enum Regelpruefung {
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = zeitzone
         let nachEroeffnung = trades.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
+        // Geprüft wird, was bei `jetzt` schon ein Einstieg war (`Einstieg.gekommen`, Doc 02 Nr. 115). Vorher zählte
+        // ein Eintrag mit Uhrzeit in der Zukunft schon als Trade seines Tages und meldete Verstöße, während die
+        // Lampen zu offenen Positionen ihn noch nicht kannten (Doc 02 Nr. 108).
         let einstiege = Einstieg.alle(trades, offene: offene, kalender: kalender)
+            .filter { $0.gekommen(bei: jetzt, kalender: kalender) }
         let jeTag = Dictionary(grouping: einstiege) { $0.tag(kalender) }
         let geschlossenJeTag = schlussJeTag(trades, kalender: kalender)
         let folge = Folgestand(trades, ohneBetrag: ohneBetrag, kalender: kalender)
@@ -213,7 +225,7 @@ public enum Regelpruefung {
         verstoesse += monatsverstoesse(einstiege, trades: trades, regeln: regeln, kalender: kalender,
                                        ohneBetrag: ohneBetrag, stand: stand)
         verstoesse += offenVerstoesse(nachEroeffnung, offene: offene, regeln: regeln, kalender: kalender,
-                                      ohneBetrag: ohneBetrag, stand: stand)
+                                      ohneBetrag: ohneBetrag, jetzt: jetzt, stand: stand)
         for o in offene {
             guard let h = karte(o.id)?.haltedauer,
                   verletzt(h, von: o.openTime, bis: jetzt, nurDatum: o.nurDatum, kalender: kalender) else { continue }
@@ -279,7 +291,10 @@ public enum Regelpruefung {
         kalender.timeZone = zeitzone
         let verstoesse = pruefe(trades, regeln: regeln, zeitzone: zeitzone, manuell: manuell, ohneBetrag: ohneBetrag,
                                 setups: setups, playbook: playbook, offene: offene, jetzt: jetzt)
+        // Nur was bei `jetzt` schon ein Einstieg war, wie in `pruefe`: Kopf und Lampe „Trades am Tag“ zählen einen
+        // Eintrag mit Uhrzeit in der Zukunft erst, wenn seine Zeit da ist (Doc 02 Nr. 115).
         let alle = Einstieg.alle(trades, offene: offene, kalender: kalender)
+            .filter { $0.gekommen(bei: jetzt, kalender: kalender) }
         let jeTag = Dictionary(grouping: alle.filter(\.zaehlt)) { $0.tag(kalender) }
         let ohneEinstiegJeTag = Dictionary(grouping: alle.filter(\.automatisch)) { $0.tag(kalender) }
         let geschlossenJeTag = schlussJeTag(trades, kalender: kalender)

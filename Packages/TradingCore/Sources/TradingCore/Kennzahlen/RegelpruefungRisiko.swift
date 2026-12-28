@@ -30,11 +30,17 @@ extension Regelpruefung {
     /// ein Kauf mit Uhrzeit am Vorabend liegen, während ein Kauf nur mit Datum, der früher gespeichert ist, beim
     /// Nutzer auf den Tag danach fällt. Trades ohne Betrag in Kontowährung (`ohneBetrag` in `pruefe`) lässt der
     /// Aufrufer weg: An ihnen misst die Prüfung das Risiko nicht.
-    /// - Parameter tag: Tagesbeginn im Kalender des Nutzers, wie `Tagesstand.tag` und `Regelverstoss.tag`.
-    public static func jeTradeGeprueft(_ trades: [Trade], am tag: Date, zeitzone: TimeZone) -> [Trade] {
+    /// - Parameters:
+    ///   - tag: Tagesbeginn im Kalender des Nutzers, wie `Tagesstand.tag` und `Regelverstoss.tag`.
+    ///   - jetzt: Zeitpunkt der Prüfung. Ein Einstieg mit Zeit danach ist noch keiner (`Einstieg.gekommen`), wie in
+    ///     `pruefe`.
+    public static func jeTradeGeprueft(_ trades: [Trade], am tag: Date, zeitzone: TimeZone,
+                                       jetzt: Date = Date()) -> [Trade] {
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = zeitzone
-        let erster = pruftage(Einstieg.alle(trades, offene: [], kalender: kalender), kalender: kalender)
+        let einstiege = Einstieg.alle(trades, offene: [], kalender: kalender)
+            .filter { $0.gekommen(bei: jetzt, kalender: kalender) }
+        let erster = pruftage(einstiege, kalender: kalender)
         return trades.enumerated().filter { erster[$0.offset] == tag }.map(\.element)
     }
 
