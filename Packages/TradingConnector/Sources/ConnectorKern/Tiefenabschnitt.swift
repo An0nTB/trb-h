@@ -301,13 +301,25 @@ extension Anfrage {
     /// (Kern 0.26.0); leer, wenn die App für keinen Trade des Zeitraums Minutenkerzen hat. Warum ein Trade fehlt,
     /// sagt der Kern (`BestExit.ausschluss`), nicht die Differenz der Anzahlen: Ein Trade ohne Kursbewegung hat
     /// Kerzen und stand vorher als „ohne Minutenkerzen“ (sechste ChatGPT-Prüfung 27.12.2026, GÜ1).
+    /// Scheiden alle Trades aus, steht der Abschnitt mit den Gründen da, ohne Tabelle. Vorher fehlte er dann ganz:
+    /// Ein Trade mit Plan und Minutenkerzen, aber ohne Kursbewegung, blieb ohne ein Wort (siebte ChatGPT-Prüfung
+    /// 28.12.2026, H19).
     func bestExitAbschnitt(_ trades: [Trade]) -> [String] {
         guard konto.ausstieg != nil else { return [] }
         let jeTrade = konto.ausstiegJeTrade
         let gruende = trades.map(BestExit.ausschluss)
         let moeglich = zip(trades, gruende).filter { $0.1 == nil }.map(\.0)
         let einzeln = moeglich.compactMap { t in jeTrade[t.id]?.bestExit?.bestExit(tradeID: t.id) }
-        guard !einzeln.isEmpty else { return [] }
+        let ohneRisiko = gruende.filter { $0 == .ohneRisiko }.count
+        let ohneAbstand = gruende.filter { $0 == .ohneAbstand }.count
+        let titel = "\n## Best-Exit (feste Ziele in R gegen den tatsächlichen Ausstieg)"
+        guard !einzeln.isEmpty else {
+            // Nur wenn die App für mindestens einen Trade des Zeitraums Kerzen geschrieben hat: Wer keine
+            // Minutenkerzen nutzt, bekommt den Abschnitt weiter nicht.
+            guard trades.contains(where: { jeTrade[$0.id] != nil }) else { return [] }
+            return [titel, "Kein Trade des Zeitraums ausgewertet. "
+                + Self.bestExitAusgelassen(ohneRisiko: ohneRisiko, ohneKerzen: moeglich.count, ohneAbstand: ohneAbstand)]
+        }
         // Beträge nur, wenn 1 R bei allen analysierten Trades in Kontowährung steht: Der Trade lautet auf sie, oder
         // sein Risiko ist angenommen, also das geplante Risiko in Kontowährung (bei fremder Währung rechnet die App
         // Best-Exit dann nach dem Angleich, G9).
@@ -316,10 +328,9 @@ extension Anfrage {
         let gleich = !kontowaehrung.isEmpty && einzeln.allSatisfy {
             original[$0.tradeID] == kontowaehrung || $0.risikoAngenommen
         }
-        let b = BestExitAuswertung(einzeln, ohneRisiko: gruende.filter { $0 == .ohneRisiko }.count,
-                                   ohneAbstand: gruende.filter { $0 == .ohneAbstand }.count,
+        let b = BestExitAuswertung(einzeln, ohneRisiko: ohneRisiko, ohneAbstand: ohneAbstand,
                                    ohneKerzen: moeglich.count - einzeln.count, gleicheWaehrung: gleich)
-        var t = ["\n## Best-Exit (feste Ziele in R gegen den tatsächlichen Ausstieg)"]
+        var t = [titel]
         func zeile(_ s: BestExitAuswertung.Stufe) -> [String] {
             var differenz = Format.r(s.differenzR)
             if let betrag = s.differenzBetrag { differenz += " (\(Format.zahl(betrag)))" }
@@ -333,11 +344,8 @@ extension Anfrage {
             + "aus \(b.anzahl) Trades" + (b.besteStufe.map { "; höchste Summe bei \(Format.r($0))" } ?? "") + ". "
             + "Ausstieg jeweils am besten Kurs (nicht planbar, nur Obergrenze): Summe "
             + "\(Format.r(b.summeTheoretischesMaximumR)).")
-        var lage = "Ausgelassen: \(b.ohneRisiko) ohne R, \(b.ohneKerzen) ohne Minutenkerzen."
-        if b.ohneAbstand > 0 {
-            lage += " \(b.ohneAbstand) weitere ohne Kursbewegung: Aus dem geplanten Risiko lässt sich dort kein "
-                + "Kursabstand für 1 R bestimmen."
-        }
+        var lage = Self.bestExitAusgelassen(ohneRisiko: b.ohneRisiko, ohneKerzen: b.ohneKerzen,
+                                            ohneAbstand: b.ohneAbstand)
         let unscharf = b.stufen.map(\.anzahlUnscharf).reduce(0, +)
         if unscharf > 0 { lage += " \(unscharf) Fälle mit Stop und Ziel in derselben Kerze, als Stop gezählt." }
         if b.anzahlKerzenUnscharf > 0 {
@@ -349,5 +357,16 @@ extension Anfrage {
         }
         t.append(lage + " Ausführung genau am Kurs, ohne Schlupf; 1 R ist der Abstand zum Stop wie beim Ergebnis in R.")
         return t
+    }
+
+    /// Satz über die Trades, die Best-Exit auslässt, je Grund gezählt. Er steht unter der Tabelle und, wenn kein
+    /// Trade ausgewertet ist, allein im Abschnitt (siebte ChatGPT-Prüfung 28.12.2026, H19).
+    static func bestExitAusgelassen(ohneRisiko: Int, ohneKerzen: Int, ohneAbstand: Int) -> String {
+        var satz = "Ausgelassen: \(ohneRisiko) ohne R, \(ohneKerzen) ohne Minutenkerzen."
+        if ohneAbstand > 0 {
+            satz += " \(ohneAbstand) weitere ohne Kursbewegung: Aus dem geplanten Risiko lässt sich dort kein "
+                + "Kursabstand für 1 R bestimmen."
+        }
+        return satz
     }
 }

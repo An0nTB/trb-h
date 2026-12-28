@@ -280,6 +280,40 @@ enum Auswertungsquelle {
         }
         return Format.monat(datum)
     }
+
+    /// Name eines Basiswerts in der Karte „Setups und Basiswerte“. Die Liste steht neben der Liste der Setups mit
+    /// ihrer Gruppe „ohne Setup“: Ein Wert, der wörtlich so heißt, steht in Anführungszeichen wie unter „Stärken
+    /// und Schwächen“ (`gruppenName`). Vorher trugen zwei Balken derselben Karte denselben Namen mit verschiedenen
+    /// Zahlen (siebte ChatGPT-Prüfung 28.12.2026, H23).
+    static func basiswertName(_ name: String) -> String {
+        Gruppenname.neben(Gruppenname.setup(Gruppenname.ohneSetup), name)
+    }
+
+    /// Satz für eine Karte, die keine Gruppe zu zeigen hat, obwohl der Zeitraum Trades enthält: Dann fehlt jedem
+    /// der EZB-Kurs am Schlusstag, und keiner steht in den Summen (`AppModell.angeglicheneTrades`).
+    static var ohneTradesInSummen: String {
+        String(localized: "Kein Trade im gewählten Zeitraum steht in den Summen: Allen fehlt der EZB-Kurs am Schlusstag.")
+    }
+
+    /// Hinweis der Karte „Aufschlüsselung“ statt der Tabelle; `nil` ab zwei Gruppen. Vorher stand „Nur eine Gruppe“
+    /// auch bei null Gruppen (siebte ChatGPT-Prüfung 28.12.2026, H21).
+    static func aufschluesselungHinweis(gruppen: Int) -> String? {
+        if gruppen <= 0 { return ohneTradesInSummen }
+        if gruppen == 1 {
+            return String(localized: "Nur eine Gruppe im gewählten Zeitraum. Ein anderes Merkmal oder ein längerer Zeitraum zeigt Unterschiede.")
+        }
+        return nil
+    }
+
+    /// Hinweis der Karte „Monate“; `nil` ab zwei Monaten. Vorher stand „Nur ein Monat“ auch bei null Monaten
+    /// (siebte ChatGPT-Prüfung 28.12.2026, H21).
+    static func monateHinweis(monate: Int) -> String? {
+        if monate <= 0 { return ohneTradesInSummen }
+        if monate == 1 {
+            return String(localized: "Nur ein Monat im gewählten Zeitraum. Unter „Zeitraum“ alle Monate wählen, um Monate zu vergleichen.")
+        }
+        return nil
+    }
 }
 
 extension AppModell {

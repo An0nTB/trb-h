@@ -30,7 +30,8 @@ struct SetupVergleichKarte: View {
         let setups = Auswertungsquelle.setups(modell)
         let nachSetup = Auswertungsquelle.gruppen(trades, schluessel: { setups[$0.id] ?? Gruppenname.ohneSetup },
                                                   name: { Gruppenname.text($0, .setup) })
-        let nachWert = Auswertungsquelle.gruppen(trades, schluessel: { $0.basiswert ?? $0.symbol }, name: { $0 })
+        let nachWert = Auswertungsquelle.gruppen(trades, schluessel: { $0.basiswert ?? $0.symbol },
+                                                 name: { Auswertungsquelle.basiswertName($0) })
         Karte("Setups und Basiswerte") {
             HStack {
                 Spacer()

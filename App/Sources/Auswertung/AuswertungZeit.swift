@@ -225,8 +225,8 @@ struct MonateKarte: View {
                        tradeIDs: gruppe.tradeIDs)
         }
         Karte("Monate") {
-            if werte.count <= 1 {
-                Erklaerung(String(localized: "Nur ein Monat im gewählten Zeitraum. Unter „Zeitraum“ alle Monate wählen, um Monate zu vergleichen."))
+            if let hinweis = Auswertungsquelle.monateHinweis(monate: werte.count) {
+                Erklaerung(hinweis)
             }
             if !werte.isEmpty {
                 ErgebnisBalken(werte: werte, mass: mass, waehle: waehle)

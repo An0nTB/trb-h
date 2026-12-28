@@ -160,8 +160,8 @@ struct AufschluesselungKarte: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            if zeilen.count <= 1 {
-                Text("Nur eine Gruppe im gewählten Zeitraum. Ein anderes Merkmal oder ein längerer Zeitraum zeigt Unterschiede.")
+            if let hinweis = Auswertungsquelle.aufschluesselungHinweis(gruppen: zeilen.count) {
+                Text(verbatim: hinweis)
                     .font(Schrift.beschriftung)
                     .foregroundStyle(thema.textSchwach)
             } else {

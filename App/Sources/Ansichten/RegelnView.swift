@@ -294,11 +294,25 @@ struct ChallengeKarte: View {
                         .font(Schrift.beschriftung)
                         .foregroundStyle(thema.warnung)
                 }
-                Text("Näherung: Tagesverlust und Gesamtgrenze sind auf Schlusssalden geprüft, ohne Equity zwischen den Trades. Ein gemeldeter Verstoß ist sicher, ein fehlender nicht. Handelstag der Firma ab \(tageswechsel(regeln)).")
+                Text(verbatim: Self.naeherungstext(ohneKurs: ohneKurs, tageswechsel: tageswechsel(regeln)))
                     .font(Schrift.beschriftung)
                     .foregroundStyle(thema.textSchwach)
             }
         }
+    }
+
+    /// Satz unter der Karte zur Näherung auf Schlusssalden. Fehlen Trades ohne EZB-Kurs im Saldo, ist auch ein
+    /// gemeldeter Verstoß nicht sicher: Ein Gewinn ohne Kurs davor hätte den Saldo gehoben. Vorher stand unter dem
+    /// Hinweis auf die ungeprüften Trades „Ein gemeldeter Verstoß ist sicher“ (siebte ChatGPT-Prüfung 28.12.2026,
+    /// H25).
+    /// - Parameters:
+    ///   - ohneKurs: Trades des Kontos ohne EZB-Kurs am Schlusstag (`AppModell.propFirmOhneKurs`).
+    ///   - tageswechsel: Uhrzeit und Zeitzone des Handelstags der Firma, wie die Karte sie nennt.
+    static func naeherungstext(ohneKurs: Int, tageswechsel: String) -> String {
+        if ohneKurs > 0 {
+            return String(localized: "Näherung: Tagesverlust und Gesamtgrenze sind auf Schlusssalden geprüft, ohne Equity zwischen den Trades. Mit den fehlenden Ergebnissen kann ein Verstoß an Tagesverlust oder Gesamtgrenze entfallen oder dazukommen. Handelstag der Firma ab \(tageswechsel).")
+        }
+        return String(localized: "Näherung: Tagesverlust und Gesamtgrenze sind auf Schlusssalden geprüft, ohne Equity zwischen den Trades. Ein gemeldeter Verstoß ist sicher, ein fehlender nicht. Handelstag der Firma ab \(tageswechsel).")
     }
 
     /// Urteil in der Kopfzeile der Karte.
