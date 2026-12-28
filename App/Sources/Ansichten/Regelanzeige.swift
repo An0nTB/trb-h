@@ -23,14 +23,16 @@ extension AppModell {
         var bezug = Ampelbezug()
         bezug.haltedauerAktiv = Regelpruefung.haltedauerAktiv(playbook)
         let offene = offeneRegelpositionen
-        let jetztOffen = Regelpruefung.jetztOffen(offene, zeitzone: zeitzone, jetzt: jetzt)
-        bezug.offene = jetztOffen
+        let offenJetzt = Regelpruefung.offenJetzt(angleich, offene: offene, zeitzone: zeitzone, jetzt: jetzt)
+        bezug.offene = Regelpruefung.jetztOffen(offene, zeitzone: zeitzone, jetzt: jetzt)
+        bezug.offenePositionen = offenJetzt.positionen
         bezug.offenesRisiko = Regelpruefung.offenesRisiko(angleich, offene: offene, zeitzone: zeitzone, jetzt: jetzt)
         bezug.offeneOhneRisiko = Regelpruefung.offeneOhneRisiko(angleich, offene: offene, zeitzone: zeitzone,
                                                                 jetzt: jetzt)
-        bezug.standHeute = regeln.kontostand?.stand(bei: kalender.startOfDay(for: jetzt), trades: angleich.trades,
+        let geschlossen = Regelpruefung.geschlossenBis(jetzt, angleich.trades, zeitzone: zeitzone)
+        bezug.standHeute = regeln.kontostand?.stand(bei: kalender.startOfDay(for: jetzt), trades: geschlossen,
                                                     kalender: kalender)
-        bezug.offeneVerstoesse = offeneVerstoesse(jetztOffen, jetzt: jetzt)
+        bezug.offeneVerstoesse = offeneVerstoesse(an: offenJetzt.kennungen, jetzt: jetzt)
         return bezug
     }
 
@@ -39,9 +41,11 @@ extension AppModell {
     /// Handelstag und steht dort unter den Verstößen des Tags. Vorher gingen alle Verstöße offener Positionen in
     /// jede Lampe: Der Monatsverlust einer Position vom Oktober färbte die Lampe im November rot, solange die
     /// Position offen war (ChatGPT-Nachprüfung 23.12.2026, N9).
-    /// - Parameter jetzt: Zeitpunkt der Prüfung, derselbe wie für `offene` (Doc 02 Nr. 115).
-    func offeneVerstoesse(_ offene: [OffenerTrade], jetzt: Date) -> [Regelverstoss] {
-        let ids = Set(offene.map(\.id))
+    /// - Parameters:
+    ///   - ids: Kennungen der jetzt offenen Teile (`Regelpruefung.OffenJetzt.kennungen`): offene Einträge und
+    ///     Trades, deren Schluss erst nach jetzt liegt.
+    ///   - jetzt: Zeitpunkt der Prüfung, derselbe wie für die Kennungen (Doc 02 Nr. 115).
+    func offeneVerstoesse(an ids: Set<String>, jetzt: Date) -> [Regelverstoss] {
         let arten: Set<Regelverstoss.Art> = [.offenePositionen, .offenesRisiko, .haltedauer]
         return regelverstoesse(jetzt: jetzt).filter { ids.contains($0.trade) && arten.contains($0.art) }
     }

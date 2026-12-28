@@ -77,6 +77,11 @@ extension Ausgabe {
         var kalender = Calendar(identifier: .gregorian)
         kalender.timeZone = zone
         let jeTag = Dictionary(grouping: anfrage.konto.trades) { Journaltag($0.eroeffnungstag(kalender), zeitzone: zone) }
+        // Der erste Einstieg eines Tages kommt aus dem ganzen Konto wie in `hole_auswertung` (`notizabschnitt`),
+        // nicht aus den Trades dieser Antwort: Mit `waehrung=EUR` oder ohne EZB-Kurs fehlte hier ein früherer Trade
+        // in USD, und die Zeile sagte „ja“, wo die Auswertung den Tag unter „ohne Plan“ führte (siebte
+        // ChatGPT-Prüfung 28.12.2026, H13). Anzahl und Netto der Kopfzeile bleiben bei den Trades der Antwort.
+        let einstiege = Planwirkung.Einstiege(anfrage.alleTrades, zeitzone: zone)
 
         let notizen = anfrage.notizenImZeitraum()
         t.append("\n## Tagesnotizen")
@@ -88,7 +93,7 @@ extension Ausgabe {
             kopfzeile += trades.isEmpty ? " · keine Trades"
                 : " · \(trades.count) Trades, netto \(Format.zahl(trades.map(\.netProfit).reduce(0, +)))"
             if n.plan != nil, !trades.isEmpty {
-                kopfzeile += " · Plan vor dem ersten Trade: \(planVorErstemTrade(n.modell, trades, tag: n.tag, zone))"
+                kopfzeile += " · Plan vor dem ersten Trade: \(planVorErstemTrade(n.modell, einstiege, tag: n.tag))"
             }
             if let v = n.verfassung { kopfzeile += " · Verfassung \(v)/5" }
             t.append(kopfzeile)
@@ -112,19 +117,21 @@ extension Ausgabe {
         return t.joined(separator: "\n")
     }
 
-    /// „ja“, „nein“ oder „unklar“ wie `Planwirkung` im Rechenkern: Trades, deren Kauf zur Eröffnung nur ein
-    /// Datum trägt (`Trade.einstiegOhneUhrzeit`), zählen nicht als erster Trade; hat der Tag nur solche, ist sicher
-    /// nur ein Plan von vor Tagesbeginn. Ein Hand-Trade ohne Ausstiegszeit kennt seine Einstiegszeit und zählt.
-    static func planVorErstemTrade(_ notiz: Tagesnotiz, _ trades: [Trade], tag: Journaltag, _ zone: TimeZone) -> String {
-        var kalender = Calendar(identifier: .gregorian)
-        kalender.timeZone = zone
-        if let erster = trades.filter({ !$0.einstiegOhneUhrzeit(im: kalender) }).map(\.openTime).min() {
-            return notiz.hatPlan(vor: erster) ? "ja" : "nein"
+    /// „ja“, „nein“ oder „unklar“ für den Plan von `tag`. Das Urteil rechnet der Rechenkern
+    /// (`Planwirkung.Einstiege.urteil`), dieselbe Rechnung wie in `Planwirkung` für `hole_auswertung`; vorher stand
+    /// hier eine eigene Fassung davon (siebte ChatGPT-Prüfung 28.12.2026, H13). Ein Kauf nur mit Datum zählt nicht
+    /// als erster Einstieg; hat der Tag nur solche, ist sicher nur ein Plan von vor Tagesbeginn.
+    static func planVorErstemTrade(_ notiz: Tagesnotiz, _ einstiege: Planwirkung.Einstiege, tag: Journaltag) -> String {
+        switch einstiege.urteil(notiz, am: tag) {
+        case .mitPlan: "ja"
+        case .ohnePlan: "nein"
+        case .unklar: "unklar (Trades ohne Uhrzeit)"
         }
-        let beginn = tag.beginn(in: zone)
-        let ende = kalender.date(byAdding: .day, value: 1, to: beginn) ?? beginn
-        if notiz.hatPlan(vor: beginn) { return "ja" }
-        return notiz.hatPlan(vor: ende) ? "unklar (Trades ohne Uhrzeit)" : "nein"
+    }
+
+    /// Wie oben, die Einstiege aus `trades`: allen Trades des Kontos, die den ersten Einstieg des Tages bestimmen.
+    static func planVorErstemTrade(_ notiz: Tagesnotiz, _ trades: [Trade], tag: Journaltag, _ zone: TimeZone) -> String {
+        planVorErstemTrade(notiz, Planwirkung.Einstiege(trades, zeitzone: zone), tag: tag)
     }
 }
 
