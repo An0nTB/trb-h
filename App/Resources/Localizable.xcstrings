@@ -13452,7 +13452,38 @@
         }
       }
     },
+    "Kurs in %@, hier wie %@ gerechnet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Price in %1$@, treated here as %2$@"
+          }
+        }
+      }
+    },
+    "Kurs in %@, mit dem letzten EZB-Kurs in %@ umgerechnet: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Price in %1$@, converted to %2$@ with the latest ECB rate: %3$@"
+          }
+        }
+      }
+    },
+    "Kurs in %@, Position in %@: kein EZB-Kurs zum Umrechnen, keine Bewertung" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Price in %1$@, position in %2$@: no ECB rate to convert with, no valuation"
+          }
+        }
+      }
+    },
     "Kurs in %@, Position in %@: keine Bewertung" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {

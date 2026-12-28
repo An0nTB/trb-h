@@ -567,7 +567,8 @@ final class AppModell {
     var offenePositionen: [OffenePosition] {
         let mt4 = (offenerAuszug?.positionen ?? []).map { OffenePosition(herkunft: .mt4($0)) }
         let kaeufe = positionsbildung.offen.map { OffenePosition(herkunft: .kauf($0)) }
-        let hand = offeneHandpositionen.map { OffenePosition(herkunft: .hand($0)) }
+        let konto = waehrung
+        let hand = offeneHandpositionen.map { OffenePosition(herkunft: .hand($0), kontowaehrung: konto) }
         return mt4 + kaeufe + hand
     }
 
@@ -936,20 +937,29 @@ final class AppModell {
     /// den Filter: „Trades je Tag“ und „Tagesverlust“ zählen den ganzen Tag, nicht nur ein Instrument. Trades ohne
     /// EZB-Kurs zählen bei den Zählregeln mit, ihre Beträge nicht (G1, TradingCore 0.22.0).
     /// Seit 0.29.0 mit den Setup-Grenzen der Karten (E4, E5) und den offenen Positionen (E5, E6).
-    var verstoesse: [Regelverstoss] {
+    var verstoesse: [Regelverstoss] { regelverstoesse(jetzt: Date()) }
+
+    /// Wie `verstoesse` zu einem gegebenen Zeitpunkt: Die App nimmt die Uhr, ein Test einen festen Zeitpunkt. Ein
+    /// Eintrag mit Uhrzeit nach `jetzt` ist noch kein Einstieg und zählt nicht (Tim 28.12.2026, Doc 02 Nr. 115).
+    func regelverstoesse(jetzt: Date) -> [Regelverstoss] {
         Regelpruefung.pruefe(angleich, regeln: regeln, zeitzone: zeitzone, manuell: manuellVerletzt,
-                             setups: setupsJeTicket, playbook: playbook, offene: offeneRegelpositionen, jetzt: Date())
+                             setups: setupsJeTicket, playbook: playbook, offene: offeneRegelpositionen, jetzt: jetzt)
     }
 
     /// Der letzte Handelstag im gewählten Zeitraum, Grundlage der Regel-Ampel: der letzte Tag mit eigenem Einstieg
     /// oder Schluss. Einen Tagesstand, den es nur wegen eines Verstoßes an einer Sparplan-Ausführung oder Gutschrift
     /// gibt, überspringt der Kern (`Regelpruefung.letzterHandelstag`). Vorher nahm die Ampel den letzten Stand und
     /// zeigte einen solchen Tag mit 0 Trades statt des Handelstags davor (vierte ChatGPT-Prüfung 24.12.2026, E8).
-    var letzterTagesstand: Regelpruefung.Tagesstand? {
+    var letzterTagesstand: Regelpruefung.Tagesstand? { tagesstand(jetzt: Date()) }
+
+    /// Wie `letzterTagesstand` zu einem gegebenen Zeitpunkt. Der Tageskopf und die Lampe „Trades am Tag“ zählen
+    /// damit nur Einträge, deren Zeit da ist; vorher zählte ein Eintrag mit Uhrzeit in der Zukunft (aus einem
+    /// Import oder aus dem Altbestand) schon mit (Tim 28.12.2026, Doc 02 Nr. 115).
+    func tagesstand(jetzt: Date) -> Regelpruefung.Tagesstand? {
         let kalender = self.kalender
         let staende = Regelpruefung.tagesstaende(angleich, regeln: regeln, zeitzone: zeitzone, manuell: manuellVerletzt,
                                                  setups: setupsJeTicket, playbook: playbook,
-                                                 offene: offeneRegelpositionen, jetzt: Date())
+                                                 offene: offeneRegelpositionen, jetzt: jetzt)
         return Regelpruefung.letzterHandelstag(staende) { stand in
             if case .monat(let monat) = zeitraum { return monatsanfang(stand.tag, kalender) == monat }
             return true
@@ -1048,8 +1058,9 @@ final class AppModell {
     /// Kontowährung wie die Grenzen der Regeln (Dritter Gegencheck G12: die Risiko-Ampel las sonst Fremdwährung als
     /// Kontowährung). Der Kern nennt den Tag (`Regelpruefung.jeTradeGeprueft`): der früheste Kauf des Trades, nicht
     /// immer seine gespeicherte Eröffnung. Trades ohne Wechselkurs fehlen, wie in der Prüfung.
-    func tradesJeTradeGeprueft(am tag: Date) -> [Trade] {
-        Regelpruefung.jeTradeGeprueft(angleich.trades, am: tag, zeitzone: zeitzone)
+    /// Ein Trade, dessen Einstieg nach `jetzt` liegt, fehlt wie in der Prüfung (Doc 02 Nr. 115).
+    func tradesJeTradeGeprueft(am tag: Date, jetzt: Date = Date()) -> [Trade] {
+        Regelpruefung.jeTradeGeprueft(angleich.trades, am: tag, zeitzone: zeitzone, jetzt: jetzt)
     }
 
     /// Trades mit Verstoß gegen eigene oder Prop-Firm-Regeln, dieselbe Quelle wie Disziplin und Monatsbericht.
@@ -1301,6 +1312,9 @@ struct OffenePosition: Identifiable {
     }
 
     let herkunft: Herkunft
+    /// Währung des Kontos, in dem die Position liegt; `nil`, wenn der Aufrufer sie nicht mitgibt. Für einen
+    /// Hand-Trade wählt sie das Kurspaar (`kursschluessel`, Doc 02 Nr. 113).
+    var kontowaehrung: String?
 
     var id: String {
         switch herkunft {
