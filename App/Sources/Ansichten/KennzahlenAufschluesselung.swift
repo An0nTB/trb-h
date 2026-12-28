@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 import TradingCore
 
@@ -142,8 +141,12 @@ struct Gruppenzeile: Identifiable {
     }
 }
 
-/// Aufschlüsselung mit Umschalter (Doc 10, Reihe 4): Netto je Gruppe als Balken links und rechts der Nulllinie,
-/// daneben die Tabelle mit Trades, Trefferquote, Netto, Erwartung und R. Setup kommt aus dem Journal.
+/// Aufschlüsselung mit Umschalter (Doc 10, Reihe 4): eine Tabelle je Gruppe mit Trades, Trefferquote, Netto und
+/// Erwartung in R; unter dem Namen steht das Netto als Balken links und rechts einer gemeinsamen Nulllinie
+/// (`Nullbalken`). Setup kommt aus dem Journal.
+/// Bis 0.4.0 stand links ein Diagramm mit den Namen als Achsbeschriftung und rechts die Tabelle mit denselben Namen.
+/// Bei langen Namen (Hebelprodukte) liefen sie in die Balken und saßen nicht auf Höhe ihres Balkens; jetzt steht
+/// jeder Name einmal und sein Balken in derselben Zeile (Tim 28.12.2026, Doc 02 Nr. 120).
 struct AufschluesselungKarte: View {
     @Environment(AppModell.self) private var modell
     @Environment(\.thema) private var thema
@@ -162,16 +165,7 @@ struct AufschluesselungKarte: View {
                     .font(Schrift.beschriftung)
                     .foregroundStyle(thema.textSchwach)
             } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: Abstand.kachelAbstand) {
-                        balken(zeilen).frame(maxWidth: .infinity)
-                        tabelle(zeilen).frame(maxWidth: .infinity)
-                    }
-                    VStack(alignment: .leading, spacing: Abstand.kachelAbstand) {
-                        balken(zeilen)
-                        tabelle(zeilen)
-                    }
-                }
+                tabelle(zeilen)
             }
             Text("Netto nach Kosten je Gruppe im gewählten Zeitraum. Wochentag und Stunde nach der Eröffnung in deiner Zeitzone. Unter \(Kennzahlen.mindestanzahl) Trades je Gruppe beschreibt die Zahl nur.")
                 .font(Schrift.beschriftung)
@@ -188,30 +182,10 @@ struct AufschluesselungKarte: View {
         return Gruppenzeile.nachSetup(modell.angeglicheneTrades, setups: Auswertungsquelle.setups(modell))
     }
 
-    private func balken(_ zeilen: [Gruppenzeile]) -> some View {
-        Chart(zeilen) { zeile in
-            BarMark(x: .value("Netto", Format.double(zeile.kennzahlen.netto)), y: .value("Gruppe", zeile.name))
-                .foregroundStyle(zeile.kennzahlen.netto < 0 ? thema.verlust : thema.gewinn)
-                .cornerRadius(Diagramm.balkenEndeRadius)
-            RuleMark(x: .value("Null", 0.0))
-                .foregroundStyle(thema.linie)
-        }
-        .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 3)) { _ in
-                AxisGridLine().foregroundStyle(thema.linie)
-                AxisValueLabel().foregroundStyle(thema.textSchwach)
-            }
-        }
-        .chartYAxis {
-            AxisMarks { _ in
-                AxisValueLabel().foregroundStyle(thema.text)
-            }
-        }
-        .frame(height: max(120, CGFloat(zeilen.count) * (Diagramm.balkenMax + Abstand.raster)))
-    }
-
+    /// Die Balken aller Zeilen teilen sich eine Spanne (`Balkenspanne`): So liegt die Nulllinie überall gleich.
     private func tabelle(_ zeilen: [Gruppenzeile]) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: Abstand.kachelAbstand, verticalSpacing: Abstand.raster) {
+        let spanne = Balkenspanne(zeilen.map { Format.double($0.kennzahlen.netto) })
+        return Grid(alignment: .leading, horizontalSpacing: Abstand.kachelAbstand, verticalSpacing: Abstand.raster) {
             GridRow {
                 Text("Gruppe")
                 Text("Trades").gridColumnAlignment(.trailing)
@@ -222,7 +196,8 @@ struct AufschluesselungKarte: View {
             .font(Schrift.beschriftung)
             .foregroundStyle(thema.textSchwach)
             ForEach(zeilen) { zeile in
-                Kennzahlenzeile(name: zeile.name, kennzahlen: zeile.kennzahlen, waehrung: modell.summenwaehrung)
+                Kennzahlenzeile(name: zeile.name, kennzahlen: zeile.kennzahlen, waehrung: modell.summenwaehrung,
+                                spanne: spanne)
             }
         }
     }
@@ -233,13 +208,25 @@ struct Kennzahlenzeile: View {
     let name: String
     let kennzahlen: Kennzahlen
     let waehrung: String
+    /// Spanne der Netto-Werte aller Zeilen der Tabelle. Mit ihr steht unter dem Namen der Balken zum Netto der
+    /// Zeile; er macht die Spalte des Namens so breit, wie Platz ist. Ohne Angabe bleibt die Zeile, wie sie war.
+    var spanne: Balkenspanne?
     @Environment(\.thema) private var thema
 
     var body: some View {
-        GridRow {
-            Text(verbatim: name)
-                .foregroundStyle(thema.text)
-                .lineLimit(1)
+        // Mit Balken ist die erste Zelle zwei Zeilen hoch: Die Zahlen stehen dann auf der Zeile des Namens.
+        let ausrichtung: VerticalAlignment? = spanne == nil ? nil : .firstTextBaseline
+        GridRow(alignment: ausrichtung) {
+            VStack(alignment: .leading, spacing: Abstand.raster) {
+                // Ein gekürzter Name steht ganz im Hinweis unter dem Mauszeiger.
+                Text(verbatim: name)
+                    .foregroundStyle(thema.text)
+                    .lineLimit(1)
+                    .help(Text(verbatim: name))
+                if let spanne {
+                    Nullbalken(wert: Format.double(kennzahlen.netto), spanne: spanne)
+                }
+            }
             Text(verbatim: "\(kennzahlen.anzahl)")
                 .font(Schrift.tabelle)
                 .foregroundStyle(kennzahlen.genugDaten ? thema.text : thema.textSchwach)
