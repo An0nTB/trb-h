@@ -57,4 +57,22 @@ public struct Waehrungsangleich: Sendable, Equatable {
         self.ohneKurs = ohneKurs
         fremdwaehrungen = fremd.sorted()
     }
+
+    /// Die übergebenen Trades so, dass ihr R stimmt, in derselben Reihenfolge: Grundlage für alles, was je Trade in R
+    /// rechnet und nicht summiert (Best-Exit). Ein Trade in Kontowährung und ein Trade mit Risiko aus einem Stop
+    /// bleiben, wie sie sind; dort ist R ein Verhältnis in einer Währung. Ein Trade in fremder Währung ohne Risiko aus
+    /// einem Stop kommt in der Fassung nach dem Angleich, weil sein geplantes Risiko in Kontowährung steht; ohne Kurs
+    /// am Schlusstag bleibt er roh und verliert das geplante Risiko, statt ein R aus zwei Währungen zu tragen
+    /// (sechste ChatGPT-Prüfung 27.12.2026, G9). Trades, die dieser Angleich nicht kennt, bleiben unverändert;
+    /// gedacht ist der Aufruf mit Trades aus der Menge, die der Angleich bekam. Ein fremder Trade in einer dritten
+    /// Währung trüge sonst weiter ein R aus zwei Währungen.
+    public func fuerR(_ roh: [Trade]) -> [Trade] {
+        let angeglichen = Dictionary(trades.map { ($0.id, $0) }, uniquingKeysWith: { erster, _ in erster })
+        let ohne = ohneKursIDs
+        return roh.map { t in
+            if t.stopRisiko != nil { return t }
+            if umgerechnet.contains(t.id), let u = angeglichen[t.id] { return u }
+            return ohne.contains(t.id) ? t.mitGeplantemRisiko(nil) : t
+        }
+    }
 }

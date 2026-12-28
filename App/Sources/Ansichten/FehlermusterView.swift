@@ -82,8 +82,9 @@ struct BefundTrades: View {
                             Text(verbatim: "\(trade.symbol) · \(Format.richtung(trade)) · \(Format.lots(trade.lots)) Lots")
                                 .foregroundStyle(thema.text)
                             Spacer()
-                            if trade.rMultiple != nil {
-                                Text(verbatim: Format.r(trade.rMultiple))
+                            // R wie Trade-Liste und Musterkopf, auch nach dem Währungsangleich (G19).
+                            if let r = modell.r(trade) {
+                                Text(verbatim: Format.r(r))
                                     .font(Schrift.tabelle)
                                     .foregroundStyle(thema.textSchwach)
                             }

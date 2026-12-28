@@ -3709,6 +3709,16 @@
         }
       }
     },
+    "Bei %lld Trades fehlt der Abstand für 1 R: Ohne Kursbewegung lässt er sich aus dem geplanten Risiko nicht bestimmen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For %lld trades the distance for 1 R is missing: without a price move it cannot be derived from the planned risk."
+          }
+        }
+      }
+    },
     "bei %lld Trades mit R, davon %lld angenommen" : {
       "localizations" : {
         "en" : {
