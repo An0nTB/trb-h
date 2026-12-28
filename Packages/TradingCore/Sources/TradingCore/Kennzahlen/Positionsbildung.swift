@@ -154,6 +154,8 @@ public enum Positionsbildung {
             .map { (stelle: $0.element.stelle, offset: $0.offset, ereignis: $0.element) }
             .sorted { ($0.stelle.zeit, $0.stelle.stufe, $0.offset) < ($1.stelle.zeit, $1.stelle.stufe, $1.offset) }
             .map(\.ereignis)
+        // Gebuchter Betrag je Kauf: Ein Los trägt davon seinen Anteil (`Einstiegslos.buchungen`).
+        let gebucht = Dictionary(ausfuehrungen.filter { $0.seite == .buy }.map { ($0.id, $0.betrag) }, uniquingKeysWith: +)
         var bestand: [Bestand: [Ausfuehrung]] = [:]
         // Je Bestand: So viele der ältesten Käufe sind Rest einer unter der Schwelle geschlossenen Position.
         var restlose: [Bestand: Int] = [:]
@@ -200,7 +202,8 @@ public enum Positionsbildung {
                 bestand[s] = kaeufe
                 var verkauft: Int?
                 if rest < a.menge {
-                    trades.append(trade(verkauf: rest == 0 ? a : anteil(a, a.menge - rest), lose: lose, phase: phasen[s]))
+                    let verkauf = rest == 0 ? a : anteil(a, a.menge - rest)
+                    trades.append(trade(verkauf: verkauf, lose: lose, phase: phasen[s], gebucht: gebucht))
                     phasen[s]?.verkaeufe.append(trades.count - 1)
                     verkauft = trades.count - 1
                 }
@@ -215,7 +218,7 @@ public enum Positionsbildung {
                     phasen[s]?.zu = true
                     restlose[s] = kaeufe.count
                     if let verkauft {
-                        trades[verkauft].rest = einstiegslose(kaeufe, imTrade: trades[verkauft].nurDatum)
+                        trades[verkauft].rest = einstiegslose(kaeufe, imTrade: trades[verkauft].nurDatum, gebucht: gebucht)
                     }
                 }
                 if rest > 0 { ohneBestand.append(anteil(a, rest)) }
@@ -295,7 +298,7 @@ public enum Positionsbildung {
     }
 
     private static func trade(verkauf v: Ausfuehrung, lose: [(kauf: Ausfuehrung, menge: Decimal)],
-                              phase: Haltephase?) -> Trade {
+                              phase: Haltephase?, gebucht: [String: Decimal]) -> Trade {
         let anteile = lose.map { anteil($0.kauf, $0.menge) }
         let einstand = anteile.map(\.betrag).reduce(0, +)
         let art = v.produktart != .unbekannt ? v.produktart : anteile.first?.produktart ?? .unbekannt
@@ -324,7 +327,7 @@ public enum Positionsbildung {
         if let phase, phase.beginn != trade.openTime { trade.positionsbeginn = phase.beginn }
         // Die Position war schon unter der Restschwelle zu: Dieser Verkauf nimmt nur aus ihrem Rest.
         if phase?.zu == true { trade.ausRest = true }
-        trade.lose = einstiegslose(anteile, imTrade: trade.nurDatum)
+        trade.lose = einstiegslose(anteile, imTrade: trade.nurDatum, gebucht: gebucht)
         return trade
     }
 
@@ -333,13 +336,25 @@ public enum Positionsbildung {
     /// blieben (`Trade.rest`). Ein Kauf nur mit Datum und einer mit Uhrzeit zur selben Zeit bleiben zwei Käufe,
     /// ebenso eine Sparplan-Ausführung oder Gutschrift neben einem gewöhnlichen Kauf: Nur der gewöhnliche ist ein
     /// Einstieg.
-    /// - Parameter nurDatum: `Trade.nurDatum` des Trades, an dem die Käufe stehen.
-    private static func einstiegslose(_ stuecke: [Ausfuehrung], imTrade nurDatum: Bool) -> [Einstiegslos] {
-        var jeKauf: [Kaufstelle: (menge: Decimal, einstand: Decimal)] = [:]
+    ///
+    /// Jedes Los trägt, wie viele gebuchte Kaufbeträge anteilig hinter seinem Einstand stehen
+    /// (`Einstiegslos.buchungen`): der Betrag seiner Stücke durch den gebuchten Betrag ihres Kaufs. Der Betrag teilt
+    /// sich mit den Stücken und bleibt bei einem Split, wie er ist; der Anteil hängt so nicht daran, wie die Verkäufe
+    /// den Kauf später unter sich aufteilen. Fällt ein Kauf bei einer Zusammenlegung auf null Stück, trägt ein anderer
+    /// seinen Betrag (`ohneNullstuecke`) und mit ihm dessen Anteil im Verhältnis der Beträge: eine Näherung.
+    /// - Parameters:
+    ///   - nurDatum: `Trade.nurDatum` des Trades, an dem die Käufe stehen.
+    ///   - gebucht: gebuchter Betrag je Kauf nach `Ausfuehrung.id`.
+    private static func einstiegslose(_ stuecke: [Ausfuehrung], imTrade nurDatum: Bool,
+                                      gebucht: [String: Decimal]) -> [Einstiegslos] {
+        var jeKauf: [Kaufstelle: (menge: Decimal, einstand: Decimal, buchungen: Decimal)] = [:]
         for teil in stuecke {
             let stelle = Kaufstelle(zeit: teil.zeit, nurDatum: teil.nurDatum, automatisch: teil.automatisch)
-            let bisher = jeKauf[stelle] ?? (menge: 0, einstand: 0)
-            jeKauf[stelle] = (menge: bisher.menge + teil.menge, einstand: bisher.einstand - teil.betrag)
+            let bisher = jeKauf[stelle] ?? (menge: 0, einstand: 0, buchungen: 0)
+            // Ohne gebuchten Betrag (Gutschrift zu 0) gibt es nichts, was gerundet sein könnte.
+            let ganz = gebucht[teil.id] ?? 0
+            jeKauf[stelle] = (menge: bisher.menge + teil.menge, einstand: bisher.einstand - teil.betrag,
+                              buchungen: bisher.buchungen + (ganz != 0 ? teil.betrag / ganz : 0))
         }
         let nachZeit = jeKauf.sorted { ($0.key.zeit, $0.key.stufe) < ($1.key.zeit, $1.key.stufe) }
         return nachZeit.map { stelle, kauf in
@@ -348,7 +363,8 @@ public enum Positionsbildung {
             return Einstiegslos(zeit: stelle.zeit, menge: kauf.menge,
                                 preis: kauf.menge > 0 ? kauf.einstand / kauf.menge : nil,
                                 nurDatum: stelle.nurDatum == nachRegel ? nil : stelle.nurDatum,
-                                automatisch: stelle.automatisch ? true : nil)
+                                automatisch: stelle.automatisch ? true : nil,
+                                buchungen: kauf.buchungen == 1 ? nil : kauf.buchungen)
         }
     }
 

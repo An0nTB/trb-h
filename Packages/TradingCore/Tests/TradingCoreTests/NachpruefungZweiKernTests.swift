@@ -321,8 +321,11 @@ private func ticket(_ id: String, von: String, bis: String, ergebnis: Decimal, s
     // Der Beginn steht nur dort, wo er nicht die eigene Eröffnung ist; der Faktor nur am Verkauf vor dem Split.
     #expect(bildung.trades.map(\.positionsbeginn) == [nil, beginn])
     #expect(bildung.trades.map(\.splitfaktor) == [2, nil])
+    // Hinter S2 stehen 15 der 20 neuen Stücke des Nachkaufs: drei Viertel seines gebuchten Betrags
+    // (`Einstiegslos.buchungen`, Kern 0.66.0).
+    let dreiViertel = Decimal(string: "0.75")!
     #expect(bildung.trades.map(\.lose) == [[Einstiegslos(zeit: beginn, menge: 10, preis: 100)],
-                                           [Einstiegslos(zeit: nachkauf, menge: 15, preis: 55)]])
+                                           [Einstiegslos(zeit: nachkauf, menge: 15, preis: 55, buchungen: dreiViertel)]])
     #expect(Set(bildung.trades.map(\.positionsschluessel)).count == 1)
     #expect(bildung.offen.map(\.menge) == [5])
     #expect(bildung.offeneKaeufe.map(\.positionsbeginn) == [beginn] && bildung.offeneKaeufe.map(\.symbol) == ["SAP"])
@@ -334,7 +337,7 @@ private func ticket(_ id: String, von: String, bis: String, ergebnis: Decimal, s
     let daten = try JSONEncoder().encode(bildung.trades[1])
     var objekt = try #require(try JSONSerialization.jsonObject(with: daten) as? [String: Any])
     objekt["positionsbeginn"] = nil
-    objekt["lose"] = (objekt["lose"] as? [[String: Any]])?.map { $0.filter { $0.key != "preis" } }
+    objekt["lose"] = (objekt["lose"] as? [[String: Any]])?.map { $0.filter { !["preis", "buchungen"].contains($0.key) } }
     let alt = try JSONDecoder().decode(Trade.self, from: try JSONSerialization.data(withJSONObject: objekt))
     #expect(alt.positionsbeginn == nil && alt.splitfaktor == nil)
     #expect(alt.lose == [Einstiegslos(zeit: nachkauf, menge: 15)])

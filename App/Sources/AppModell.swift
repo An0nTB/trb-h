@@ -1477,7 +1477,7 @@ extension Fehlermuster {
         case .stopNichtEingehalten: String(localized: "Verlust größer als 1,2 R.")
         case .gewinneZuFrueh: String(localized: "Gewinner, die weniger als die Hälfte des Wegs zum Ziel mitgenommen haben.")
         case .verliererLaufenLassen: String(localized: "Verlierer im Schnitt mehr als 1,5-mal so lange gehalten wie Gewinner.")
-        case .verbilligen: String(localized: "Nachkauf in gleicher Richtung zu schlechterem Kurs, während die erste Position offen ist.")
+        case .verbilligen: String(localized: "Kauf in gleicher Richtung zu schlechterem Kurs als der Einstand des noch offenen Bestands.")
         case .ohneStop: String(localized: "Trade ohne Stop-Loss.")
         case .schwankendeGroesse: String(localized: "Risiko je Trade stark gestreut (Variationskoeffizient über 0,5).")
         case .groesseNachGewinnserie: String(localized: "Nach zwei Gewinnen in Folge mehr als 1,5-mal das übliche Risiko.")

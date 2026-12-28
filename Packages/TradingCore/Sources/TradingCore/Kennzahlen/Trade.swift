@@ -401,14 +401,22 @@ public struct Einstiegslos: Sendable, Equatable {
     /// 23.12.2026, Doc 02 Nr. 88). `nil` heißt nein, so auch in Dateien einer App vor 0.43.0; dort zählt jeder Kauf
     /// wie bisher, bis die App neu exportiert. Im Export nur, wenn wahr.
     public var automatisch: Bool?
+    /// So viele gebuchte Kaufbeträge stehen hinter dem Einstand dieser Stücke, anteilig: `nil` heißt einer (der
+    /// ganze Kauf hinter diesem Trade), 0,25 ein Viertel der Stücke eines Kaufs, 2 zwei ganze Käufe zur selben
+    /// Zeit, 0 eine Gutschrift ohne Betrag. Ein Broker rundet den Betrag eines Kaufs auf ganze Cent; das Los trägt
+    /// davon seinen Anteil, gleich wie die Verkäufe den Kauf später unter sich aufteilen. Daraus kommt, wie weit
+    /// zwei Kurse nur durch diese Rundung auseinanderliegen können (`Fehlermuster.Einstiege.centrundung`, Doc 02
+    /// Nr. 114). `nil` auch in Dateien einer App vor 0.66.0; im Export nur, wenn nicht eins.
+    public var buchungen: Decimal?
 
     public init(zeit: Date, menge: Decimal, preis: Decimal? = nil, nurDatum: Bool? = nil,
-                automatisch: Bool? = nil) {
+                automatisch: Bool? = nil, buchungen: Decimal? = nil) {
         self.zeit = zeit
         self.menge = menge
         self.preis = preis
         self.nurDatum = nurDatum
         self.automatisch = automatisch
+        self.buchungen = buchungen
     }
 }
 

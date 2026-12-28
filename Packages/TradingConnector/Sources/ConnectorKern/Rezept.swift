@@ -240,8 +240,8 @@ extension Fehlermuster {
         case .gewinneZuFrueh: "Gewinner, die weniger als die Hälfte des Wegs zum Ziel mitgenommen haben"
         case .verliererLaufenLassen: "Verlierer im Schnitt mehr als 1,5-mal so lange gehalten wie Gewinner"
         case .verbilligen:
-            "Nachkauf in gleicher Richtung zu schlechterem Kurs, während die erste Position offen ist (nicht durch "
-                + "Sparplan oder Gutschrift)"
+            "Kauf in gleicher Richtung zu schlechterem Kurs als der Einstand des noch offenen Bestands (Durchschnitt "
+                + "je Position, bei Tickets je Ticket; jeder Kauf zählt, nicht aber Sparplan oder Gutschrift)"
         case .ohneStop: "Trade ohne Stop-Loss"
         case .schwankendeGroesse: "Risiko je Trade stark gestreut (Variationskoeffizient über 0,5)"
         case .groesseNachGewinnserie: "nach zwei Gewinnen in Folge mehr als 1,5-mal das übliche Risiko"
