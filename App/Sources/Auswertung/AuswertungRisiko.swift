@@ -296,8 +296,9 @@ struct BestExitKarte: View {
     private func rechne(_ trades: [Trade], dienst: Ausstiegsdienst, waehrung: String) async -> BestExitAuswertung {
         await dienst.ladeBestand()
         var kerzen: [String: [Zeitkerze]] = [:]
-        for trade in trades where trade.risk != nil && !trade.nurDatum && dienst.hatKerzen(trade.symbol) {
-            kerzen[trade.id] = await dienst.chartkerzen(trade)
+        for trade in trades where trade.risk != nil && !trade.nurDatum
+            && dienst.hatKerzen(trade.kerzenschluessel(kontowaehrung: waehrung)) {
+            kerzen[trade.id] = await dienst.chartkerzen(trade, kontowaehrung: waehrung)
             if Task.isCancelled { break }
         }
         let waehrungen = Set(trades.map { $0.waehrung(kontowaehrung: waehrung).uppercased() })

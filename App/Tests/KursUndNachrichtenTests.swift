@@ -85,13 +85,16 @@ private struct Testeinstellungen {
     }
 
     /// Minutenkerzen nur bei eingeschalteten Kursen; Fenster noch nicht vorbei → später; ohne Minutenquelle → gezählt.
-    /// In keinem Fall geht ein Abruf hinaus.
+    /// In keinem Fall geht ein Abruf hinaus. Die Zuordnung steht unter dem Schlüssel des Trades („ETH/USD“), unter dem
+    /// der Minutenweg sucht (siebte ChatGPT-Prüfung 28.12.2026, H1).
     @Test func minutenkerzenOhneAbruf() async throws {
         let trade = try krakenTrade()
         let einstellungen = Testeinstellungen()
         defer { einstellungen.aufraeumen() }
         let d = dienst(einstellungen)
-        d.setzeZuordnung(Kurszuordnung(journalSymbol: trade.symbol, quelle: "alpaca", quellSymbol: "APPT"))
+        let schluessel = trade.kerzenschluessel(kontowaehrung: "EUR")
+        #expect(schluessel == "ETH/USD")
+        d.setzeZuordnung(Kurszuordnung(journalSymbol: schluessel, quelle: "alpaca", quellSymbol: "APPT"))
         let aus = await d.ladeMinutenkerzen(fuer: [trade], jetzt: trade.closeTime)
         #expect(aus == Minutenabruf())
 
@@ -100,7 +103,7 @@ private struct Testeinstellungen {
         #expect(offen.nochOffen == 1)
         #expect(offen.geladen == 0)
 
-        d.setzeZuordnung(Kurszuordnung(journalSymbol: trade.symbol, quelle: "appt-ohne-minuten", quellSymbol: "APPT"))
+        d.setzeZuordnung(Kurszuordnung(journalSymbol: schluessel, quelle: "appt-ohne-minuten", quellSymbol: "APPT"))
         let ohne = await d.ladeMinutenkerzen(fuer: [trade], jetzt: trade.closeTime.addingTimeInterval(86_400))
         #expect(ohne.ohneQuelle == 1)
         #expect(ohne.fehler.isEmpty)

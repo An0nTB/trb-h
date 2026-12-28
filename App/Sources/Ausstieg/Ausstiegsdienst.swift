@@ -37,6 +37,7 @@ final class Ausstiegsdienst {
         bestand = await Task.detached { speicher.bestand() }.value
     }
 
+    /// Gibt es Kerzen unter diesem Schlüssel? Für einen Trade ist das `Trade.kerzenschluessel`, nicht sein Symbol.
     func hatKerzen(_ symbol: String) -> Bool { bestand.contains { $0.symbol == symbol } }
 
     /// Schnittstelle für den Kursabruf (Paket B2) und den MT4-Import: Kerzen eines Journal-Symbols für ein
@@ -74,17 +75,18 @@ final class Ausstiegsdienst {
     }
 
     /// Analyse eines Trades; `nil` ohne Uhrzeit oder ohne Kerze in der Haltedauer.
-    func analyse(_ trade: Trade) async -> Ausstiegsanalyse? {
+    func analyse(_ trade: Trade, kontowaehrung: String? = nil) async -> Ausstiegsanalyse? {
         guard !trade.nurDatum else { return nil }
-        return await analysen([trade])[trade.id]
+        return await analysen([trade], kontowaehrung: kontowaehrung)[trade.id]
     }
 
     /// Kerzen für den Chart eines Trades (F8): Haltedauer, davor ein Viertel der Haltedauer (mindestens 30 Minuten),
     /// danach mindestens der Nachlauf. Leer ohne Uhrzeit oder ohne gespeicherte Kurse.
-    func chartkerzen(_ trade: Trade) async -> [Zeitkerze] {
-        guard !trade.nurDatum, hatKerzen(trade.symbol) else { return [] }
+    /// Gelesen wird unter `Trade.kerzenschluessel`; `kontowaehrung` wählt dort für einen Hand-Trade das Paar.
+    func chartkerzen(_ trade: Trade, kontowaehrung: String? = nil) async -> [Zeitkerze] {
+        let symbol = trade.kerzenschluessel(kontowaehrung: kontowaehrung)
+        guard !trade.nurDatum, hatKerzen(symbol) else { return [] }
         let speicher = self.speicher
-        let symbol = trade.symbol
         let rand = max(trade.holdingTime / 4, 1_800)
         let von = trade.openTime.addingTimeInterval(-rand)
         let bis = max(trade.openTime, trade.closeTime).addingTimeInterval(max(rand, Self.nachlauf))
@@ -92,30 +94,37 @@ final class Ausstiegsdienst {
     }
 
     /// Analysen mehrerer Trades nach Trade-ID. Liest je Symbol nur die Monate der Trades.
-    func analysen(_ trades: [Trade]) async -> [String: Ausstiegsanalyse] {
-        await analysen(trades, angeglichen: []).original
+    func analysen(_ trades: [Trade], kontowaehrung: String? = nil) async -> [String: Ausstiegsanalyse] {
+        await analysen(trades, angeglichen: [], kontowaehrung: kontowaehrung).original
     }
 
     /// Wie `analysen(_:)`, dazu dieselbe Rechnung für die in die Kontowährung angeglichenen Trades
     /// (`Waehrungsangleich.trades`, gleiche IDs und Kurse), damit `liegengelassen` sich summieren lässt (Doc 40 W2).
     /// Die Kerzen werden dafür nur einmal gelesen.
-    func analysen(_ trades: [Trade], angeglichen: [Trade])
+    func analysen(_ trades: [Trade], angeglichen: [Trade], kontowaehrung: String? = nil)
         async -> (original: [String: Ausstiegsanalyse], angeglichen: [String: Ausstiegsanalyse]) {
         let speicher = self.speicher
         let symbole = Set(bestand.map(\.symbol))
-        let passend = trades.filter { !$0.nurDatum && symbole.contains($0.symbol) }
+        let passend = trades.filter {
+            !$0.nurDatum && symbole.contains($0.kerzenschluessel(kontowaehrung: kontowaehrung))
+        }
         guard !passend.isEmpty else { return ([:], [:]) }
         let varianten = Dictionary(angeglichen.map { ($0.id, $0) }, uniquingKeysWith: { erste, _ in erste })
-        return await Task.detached { Self.rechne(passend, varianten: varianten, speicher: speicher) }.value
+        return await Task.detached {
+            Self.rechne(passend, varianten: varianten, speicher: speicher, kontowaehrung: kontowaehrung)
+        }.value
     }
 
-    /// Je Symbol in zeitlicher Reihenfolge; jede Monatsdatei wird einmal gelesen und verworfen, sobald kein
-    /// späterer Trade sie mehr braucht. So liegen nie alle Monate eines Symbols auf einmal im Speicher.
-    nonisolated private static func rechne(_ trades: [Trade], varianten: [String: Trade], speicher: Zeitkerzenspeicher)
+    /// Je Kerzenschlüssel (`Trade.kerzenschluessel`) in zeitlicher Reihenfolge; jede Monatsdatei wird einmal gelesen
+    /// und verworfen, sobald kein späterer Trade sie mehr braucht. So liegen nie alle Monate eines Symbols auf einmal
+    /// im Speicher.
+    nonisolated private static func rechne(_ trades: [Trade], varianten: [String: Trade], speicher: Zeitkerzenspeicher,
+                                           kontowaehrung: String?)
         -> (original: [String: Ausstiegsanalyse], angeglichen: [String: Ausstiegsanalyse]) {
         var ergebnis: [String: Ausstiegsanalyse] = [:]
         var angeglichen: [String: Ausstiegsanalyse] = [:]
-        for (symbol, gruppe) in Dictionary(grouping: trades, by: \.symbol) {
+        let gruppen = Dictionary(grouping: trades) { $0.kerzenschluessel(kontowaehrung: kontowaehrung) }
+        for (symbol, gruppe) in gruppen {
             var geladen: [String: [Zeitkerze]] = [:]
             for trade in gruppe.sorted(by: { $0.openTime < $1.openTime }) {
                 let bis = max(trade.openTime, trade.closeTime).addingTimeInterval(nachlauf)
