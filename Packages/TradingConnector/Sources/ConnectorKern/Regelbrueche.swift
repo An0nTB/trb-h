@@ -122,6 +122,16 @@ extension Anfrage {
         return kontoverstoesse.filter { ids.contains($0.trade) }
     }
 
+    /// Satz einer Teilantwort darüber, wie vielen Trades im Zeitraum der EZB-Kurs am Schlusstag fehlt: unter den
+    /// Trades der Antwort und unter denen, die sie nicht zeigt. `nil` ohne solche Trades und wenn die Antwort das
+    /// ganze Konto in Kontowährung zeigt. Der Satz steht im Abschnitt der Regeln und, wenn der entfällt, in der
+    /// Datenlage: Vorher fehlte er einem Konto ohne Regeln ganz (sechste ChatGPT-Prüfung 27.12.2026, G12).
+    func kursluecke(_ trades: [Trade]) -> String? {
+        let hier = ohneKursGezeigt(trades).count, sonst = ohneKursNichtGezeigt
+        guard hier + sonst > 0 else { return nil }
+        return "Ohne EZB-Kurs am Schlusstag im Zeitraum: \(hier) Trades dieser Antwort, \(sonst) weitere im Konto."
+    }
+
     /// Abschnitt „Eigene Handelsregeln“; leer, wenn weder Regeln noch Journal-Verstöße vorliegen.
     /// Trades ohne EZB-Kurs (`ohneKurs`) im Zeitraum zählen wie in App und PDF bei Anzahl und Verstößen mit
     /// (Tim 02.10.2026), ihre Beträge nicht.
@@ -200,11 +210,9 @@ extension Anfrage {
             t.append(weitere + (mitFirma ? " Gezählt sind die eigenen Regeln; die Zeile zu den Prop-Firm-Regeln zählt "
                 + "getrennt." : ""))
         }
-        let ohneKursHier = ohneKursGezeigt(trades).count, ohneKursSonst = ohneKursNichtGezeigt
-        if ohneKursHier + ohneKursSonst > 0 {
-            t.append("Ohne EZB-Kurs am Schlusstag im Zeitraum: \(ohneKursHier) Trades dieser Antwort, "
-                + "\(ohneKursSonst) weitere im Konto. Sie zählen bei Anzahl und Verstößen mit; ihre Beträge fehlen an "
-                + "den Betragsgrenzen, etwa im Tagesverlust.")
+        if let luecke = kursluecke(trades) {
+            t.append(luecke + " Sie zählen bei Anzahl und Verstößen mit; ihre Beträge fehlen an den Betragsgrenzen, "
+                + "etwa im Tagesverlust.")
         }
         if let hinweis = hinweisOhneEinstieg(trades + ohneKurs) { t.append(hinweis) }
         if let jetztOffen = jetztOffenSatz() { t.append(jetztOffen) }
