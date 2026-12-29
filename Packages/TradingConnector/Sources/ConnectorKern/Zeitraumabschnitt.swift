@@ -75,6 +75,18 @@ extension Anfrage {
             return "Prop-Firm-Regeln: nicht geprüft. Kein Trade dieser Antwort hat einen EZB-Kurs am Schlusstag; "
                 + "die Grenzen der Firma lauten auf \(waehrungOhneAngabe)." + weitere
         }
+        // Antwort über das ganze Konto: Die Trades ohne Kurs stehen nicht unter den gezeigten, sondern in
+        // `self.ohneKurs`. Fehlt jedem Trade des Zeitraums der Kurs, ist nichts geprüft. Vorher stand hier „kein
+        // Verstoß im Zeitraum (0 Trades geprüft)“, wo die Challenge-Karte der App „Nicht geprüft“ zeigt (siebte
+        // ChatGPT-Prüfung 28.12.2026, H22). Ein Zeitraum ganz ohne Trades behält den Satz darunter.
+        if gezeigt.isEmpty {
+            let kalender = kalender
+            let luecke = self.ohneKurs.filter { zeitraum.enthaelt($0, kalender: kalender) }.count
+            if luecke > 0 {
+                return "Prop-Firm-Regeln: nicht geprüft. Kein Trade im Zeitraum hat einen EZB-Kurs am Schlusstag "
+                    + "(\(luecke) Trades ohne Kurs); die Grenzen der Firma lauten auf \(waehrungOhneAngabe)."
+            }
+        }
         let ohneKursSonst = ohneKursNichtGezeigt
         let ungeprueft = ohneKurs + ohneKursSonst == 0 ? ""
             : " Ohne EZB-Kurs am Schlusstag nicht geprüft: \(ohneKurs) Trades dieser Antwort, \(ohneKursSonst) "

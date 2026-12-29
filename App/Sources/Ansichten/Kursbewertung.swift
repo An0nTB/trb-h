@@ -98,3 +98,55 @@ enum Kurssperrtext {
         }
     }
 }
+
+/// Texte der Karte „Offene Positionen“ für eine Position, die einen Kurs hat, aber keinen Wert je Kurspunkt: ein
+/// Ticket, dessen Auszugskurs auf dem Einstieg steht oder dessen Auszugsergebnis 0 ist, und ein Schein von Hand.
+/// Vorher stand dort das Ergebnis des Auszugs neben dem neuen Kurs, ohne ein Wort, und die Fußzeile nannte als
+/// Grund der fehlenden Summe die Währung (siebte ChatGPT-Prüfung 28.12.2026, H16). Als Funktionen ohne Ansicht,
+/// damit die Tests sie rufen können.
+enum Kurszeilentext {
+    /// Warum die Summe der offenen Positionen fehlt.
+    enum Summenluecke: Equatable {
+        /// Die Summe steht da, oder es gibt noch kein einziges Ergebnis: kein Hinweis.
+        case keine
+        /// Einer Position fehlt der Kurs, er darf nicht bewerten, oder die Ergebnisse lauten auf mehrere Währungen.
+        case kurs
+        /// Jede Position hat einen Kurs in ihrer Währung, aber nicht jede einen Wert je Kurspunkt.
+        case wertJePunkt
+    }
+
+    /// Hat die Position einen Kurs, der bewerten darf, aber keinen Wert je Kurspunkt? Dann gibt es ein Ergebnis
+    /// ohne Betrag (`OffeneBewertung.Ergebnis.netto == nil`).
+    static func ohneWertJePunkt(_ lage: Kursbewertung) -> Bool {
+        guard let ergebnis = lage.ergebnis else { return false }
+        return ergebnis.netto == nil
+    }
+
+    /// Zusatz im Untertitel der Zeile; leer, wenn die Position bewertet ist oder keinen Kurs hat.
+    /// - Parameter lautAuszug: Rechts in der Zeile steht dann das Ergebnis des Auszugs (Ticket aus MetaTrader).
+    static func zusatzOhneWert(_ lage: Kursbewertung, lautAuszug: Bool) -> [String] {
+        guard ohneWertJePunkt(lage) else { return [] }
+        let grund = String(localized: "ohne Wert je Kurspunkt keine Bewertung")
+        return lautAuszug ? [grund, String(localized: "Ergebnis laut Auszug")] : [grund]
+    }
+
+    static func summenluecke(_ lagen: [Kursbewertung], kontowaehrung: String) -> Summenluecke {
+        let ergebnisse = lagen.compactMap(\.ergebnis)
+        guard !ergebnisse.isEmpty else { return .keine }
+        let waehrungen = Set(ergebnisse.map { $0.waehrung ?? kontowaehrung })
+        if ergebnisse.count < lagen.count || waehrungen.count > 1 { return .kurs }
+        return ergebnisse.contains { $0.netto == nil } ? .wertJePunkt : .keine
+    }
+
+    /// Hinweis der Fußzeile statt der Summe; `nil`, wenn die Summe dasteht oder noch kein Ergebnis da ist.
+    static func summenhinweis(_ lagen: [Kursbewertung], kontowaehrung: String) -> String? {
+        switch summenluecke(lagen, kontowaehrung: kontowaehrung) {
+        case .keine:
+            return nil
+        case .kurs:
+            return String(localized: "Summe unvollständig: nicht jede Position hat einen Kurs in derselben Währung.")
+        case .wertJePunkt:
+            return String(localized: "Summe unvollständig: nicht jede Position hat einen Wert je Kurspunkt.")
+        }
+    }
+}

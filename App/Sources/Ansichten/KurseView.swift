@@ -109,6 +109,9 @@ struct KurseKarte: View {
             if let umrechnung = lage.umrechnung, let kurs = umrechnung.kurs {
                 teile.append(umrechnungstext(umrechnung, kurs: kurs))
             }
+            // Kurs da, aber kein Wert je Kurspunkt: Die Zeile sagt, warum rechts kein neues Ergebnis steht (siebte
+            // ChatGPT-Prüfung 28.12.2026, H16).
+            teile.append(contentsOf: Kurszeilentext.zusatzOhneWert(lage, lautAuszug: p.ergebnisLautAuszug != nil))
         } else if let grund = modell.kurse.stand.ohneQuelle[p.kursschluessel] ?? wahl.grund {
             teile.append(grund.uebersetzt)
         } else if lage.sperre == nil, let auszugskurs = p.auszugskurs {
@@ -163,8 +166,10 @@ struct KurseKarte: View {
                 if umgerechnet {
                     Kapsel(text: String(localized: "Näherung"), betont: true)
                 }
-            } else if !bewertungen.isEmpty {
-                Text("Summe unvollständig: nicht jede Position hat einen Kurs in derselben Währung.")
+            } else if let luecke = Kurszeilentext.summenhinweis(lagen, kontowaehrung: modell.waehrung) {
+                // Der Hinweis nennt den Grund, der zutrifft: Kurs oder Währung, sonst der Wert je Kurspunkt
+                // (siebte ChatGPT-Prüfung 28.12.2026, H16).
+                Text(verbatim: luecke)
                     .font(Schrift.beschriftung)
                     .foregroundStyle(thema.textSchwach)
             }

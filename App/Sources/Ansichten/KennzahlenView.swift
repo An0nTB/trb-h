@@ -137,12 +137,15 @@ struct UeberblickReiter: View {
 }
 
 extension Kennzahlen {
-    /// Worauf der Erwartungswert in R beruht: „bei 12 Trades mit Stop“. Stammt ein Teil der R-Werte aus dem
-    /// geplanten Risiko statt aus einem Stop, steht das dabei; vorher hieß alles „mit Stop“ (ChatGPT-Gegenprüfung
-    /// 22.12.2026, Befund 05). Für die Übersicht und den Monatsbericht.
+    /// Worauf der Erwartungswert in R beruht: „bei 12 Trades mit Risiko aus einem Stop“. Stammt ein Teil der R-Werte
+    /// aus dem geplanten Risiko statt aus einem Stop, steht das dabei; vorher hieß alles „mit Stop“
+    /// (ChatGPT-Gegenprüfung 22.12.2026, Befund 05). Für die Übersicht und den Monatsbericht.
+    /// Gezählt sind die Trades mit R, nicht die mit Stop: Ein Stop auf dem Einstieg oder in der Gewinnzone ergibt
+    /// kein Risiko und damit kein R. „Bei 1 Trades mit Stop“ stand deshalb auch da, wo zwei Trades einen Stop
+    /// trugen (siebte ChatGPT-Prüfung 28.12.2026, H24).
     var rGrundlage: String {
         anzahlRAngenommen > 0
             ? String(localized: "bei \(anzahlMitR) Trades mit R, davon \(anzahlRAngenommen) angenommen")
-            : String(localized: "bei \(anzahlMitR) Trades mit Stop")
+            : String(localized: "bei \(anzahlMitR) Trades mit Risiko aus einem Stop")
     }
 }

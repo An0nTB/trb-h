@@ -277,8 +277,7 @@ struct BestExitKarte: View {
             } else if berechnung.rechnet {
                 ProgressView().controlSize(.small)
             } else {
-                Erklaerung(String(localized: "Für Best-Exit braucht es Trades mit Stop oder geplantem Risiko und Minutenkurse. Kurse holt oder importiert die Seite „Ausstieg“."))
-                Button("Zur Seite Ausstieg") { modell.bereich = .ausstieg }
+                ohneAuswertung(berechnung.ergebnis(fuer: schluessel))
             }
             Erklaerung(String(localized: "Rückblick auf vergangene Kurse, Kerze für Kerze ohne Schlupf. Berührt eine Kerze Stop und Ziel, zählt der Stop. Die Obergrenze ist der Ausstieg genau am besten Kurs; den kennt man im Voraus nicht."))
         }
@@ -305,32 +304,32 @@ struct BestExitKarte: View {
         return BestExitAuswertung(trades: trades, kerzenJeTrade: kerzen, gleicheWaehrung: waehrungen.count <= 1)
     }
 
+    /// Ohne ausgewerteten Trade: die Zahl der ausgelassenen Trades je Grund, sobald ein Ergebnis vorliegt, und der
+    /// Weg zu den Voraussetzungen, wenn eine davon fehlt (`BestExitText`; siebte ChatGPT-Prüfung 28.12.2026, H19).
+    @ViewBuilder private func ohneAuswertung(_ ergebnis: BestExitAuswertung?) -> some View {
+        ForEach(BestExitText.zaehlzeilen(ergebnis), id: \.self) { zeile in
+            Erklaerung(zeile)
+        }
+        if BestExitText.zeigtVoraussetzungen(ergebnis) {
+            Erklaerung(String(localized: "Für Best-Exit braucht es Trades mit Stop oder geplantem Risiko und Minutenkurse. Kurse holt oder importiert die Seite „Ausstieg“."))
+            Button("Zur Seite Ausstieg") { modell.bereich = .ausstieg }
+        }
+    }
+
     private func inhalt(_ ergebnis: BestExitAuswertung) -> some View {
         VStack(alignment: .leading, spacing: Abstand.kachelAbstand) {
-            Text(verbatim: satz(ergebnis))
+            Text(verbatim: BestExitText.satz(ergebnis))
                 .font(Schrift.fliesstext)
                 .foregroundStyle(thema.text)
                 .fixedSize(horizontal: false, vertical: true)
             diagramm(ergebnis)
             tabelle(ergebnis)
-            Erklaerung(String(localized: "\(ergebnis.anzahl) Trades ausgewertet, \(ergebnis.ohneRisiko) ohne Risiko, \(ergebnis.ohneKerzen) ohne Kurse."))
-            if ergebnis.ohneAbstand > 0 {
-                Erklaerung(String(localized: "Bei \(ergebnis.ohneAbstand) Trades fehlt der Abstand für 1 R: Ohne Kursbewegung lässt er sich aus dem geplanten Risiko nicht bestimmen."))
+            // Zählzeilen aus einer Stelle, mit der Zahl der Trades mit angenommenem Risiko (siebte ChatGPT-Prüfung
+            // 28.12.2026, H18).
+            ForEach(BestExitText.zaehlzeilen(ergebnis), id: \.self) { zeile in
+                Erklaerung(zeile)
             }
         }
-    }
-
-    private func satz(_ ergebnis: BestExitAuswertung) -> String {
-        let tatsaechlich = Format.r(ergebnis.summeTatsaechlichR)
-        guard let beste = ergebnis.besteStufe,
-              let stufe = ergebnis.stufen.first(where: { $0.ziel == beste }) else {
-            return String(localized: "Tatsächlich: \(tatsaechlich).")
-        }
-        let ziel = Format.zahl(beste, stellen: 1)
-        if stufe.differenzR > 0 {
-            return String(localized: "Ein festes Ziel bei \(ziel) R hätte \(Format.r(stufe.summeR)) gebracht statt \(tatsaechlich), also \(Format.r(stufe.differenzR)) mehr.")
-        }
-        return String(localized: "Dein tatsächlicher Ausstieg mit \(tatsaechlich) war besser als jedes feste Ziel; das beste wäre \(ziel) R mit \(Format.r(stufe.summeR)).")
     }
 
     private func diagramm(_ ergebnis: BestExitAuswertung) -> some View {

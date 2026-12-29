@@ -72,9 +72,13 @@ private func zeilen(_ text: String, mit wort: String) -> String {
     #expect(text.contains("1 Trades mit angenommenem Risiko"), "\(zeilen(text, mit: "Ausgelassen"))")
     #expect(!text.contains("ohne Kursbewegung"))
 
-    // Mit `waehrung=USD` fehlt B der Plan (er lautet auf EUR): kein R, also kein Best-Exit in dieser Antwort.
+    // Mit `waehrung=USD` fehlt B der Plan (er lautet auf EUR): kein R, also kein Best-Exit in dieser Antwort. Der
+    // Abschnitt steht seit der siebten ChatGPT-Prüfung (28.12.2026, H19) trotzdem da und nennt den Grund, ohne
+    // Tabelle; vorher fehlte er ganz.
     let usd = Ausgabe.tiefenanalyse(try Anfrage.lies(["monat": "2026-12", "waehrung": "USD"], export: export))
-    #expect(!usd.contains("## Best-Exit"))
+    #expect(usd.contains("Kein Trade des Zeitraums ausgewertet. Ausgelassen: 1 ohne R, 0 ohne Minutenkerzen."),
+            "\(zeilen(usd, mit: "Ausgelassen"))")
+    #expect(!usd.contains("| Ziel | Trades |"))
 }
 
 /// Kontrolle: C mit Stop in USD. Best-Exit rechnet roh, 1 R steht in USD: ausgewertet, aber ohne Beträge.

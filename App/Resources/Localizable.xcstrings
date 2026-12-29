@@ -3741,6 +3741,16 @@
         }
       }
     },
+    "Bei %lld Trades ist das Risiko angenommen: 1 R ist dort der Kursabstand, der dem geplanten Risiko entspricht, kein echter Stop." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For %lld trades the risk is assumed: there 1 R is the price distance that matches the planned risk, not a real stop."
+          }
+        }
+      }
+    },
     "bei %lld Trades mit R, davon %lld angenommen" : {
       "localizations" : {
         "en" : {
@@ -3751,7 +3761,18 @@
         }
       }
     },
+    "bei %lld Trades mit Risiko aus einem Stop" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "for %lld trades with risk from a stop"
+          }
+        }
+      }
+    },
     "bei %lld Trades mit Stop" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7219,6 +7240,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Result per trade = price result + commission + swap, without withheld taxes; year of sale by German time. Since the Annual Tax Act 2024 there is no separate pot for futures transactions (BMF letter of 14 May 2025). Stock losses can only be offset against stock gains (§ 20 (6) sentence 4 EStG, BVerfG 2 BvL 3/21 pending)."
+          }
+        }
+      }
+    },
+    "Ergebnis laut Auszug" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Result per statement"
           }
         }
       }
@@ -11760,6 +11791,16 @@
         }
       }
     },
+    "Kein festes Ziel hätte mehr gebracht als dein tatsächlicher Ausstieg mit %@; bei %@ R wäre es gleich viel gewesen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No fixed target would have made more than your actual exit at %1$@; at %2$@ R it would have been the same."
+          }
+        }
+      }
+    },
     "Kein Halten über den Tageswechsel" : {
       "localizations" : {
         "en" : {
@@ -12054,6 +12095,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No trade selected"
+          }
+        }
+      }
+    },
+    "Kein Trade im gewählten Zeitraum steht in den Summen: Allen fehlt der EZB-Kurs am Schlusstag." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No trade in the selected period is in the totals: all of them lack the ECB rate on the closing day."
           }
         }
       }
@@ -15413,6 +15464,16 @@
         }
       }
     },
+    "Näherung: Tagesverlust und Gesamtgrenze sind auf Schlusssalden geprüft, ohne Equity zwischen den Trades. Mit den fehlenden Ergebnissen kann ein Verstoß an Tagesverlust oder Gesamtgrenze entfallen oder dazukommen. Handelstag der Firma ab %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Approximation: daily loss and overall limit are checked on closing balances, without equity between trades. With the missing results, a violation of the daily loss or overall limit may disappear or be added. Firm’s trading day starts at %@."
+          }
+        }
+      }
+    },
     "Name" : {
       "localizations" : {
         "en" : {
@@ -17211,6 +17272,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Without violation"
+          }
+        }
+      }
+    },
+    "ohne Wert je Kurspunkt keine Bewertung" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no valuation without a value per price point"
           }
         }
       }
@@ -20074,6 +20145,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Total incomplete: not every position has a price in the same currency."
+          }
+        }
+      }
+    },
+    "Summe unvollständig: nicht jede Position hat einen Wert je Kurspunkt." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Total incomplete: not every position has a value per price point."
           }
         }
       }
