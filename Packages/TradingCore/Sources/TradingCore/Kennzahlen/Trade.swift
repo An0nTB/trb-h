@@ -85,6 +85,14 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// dort stehen seine Käufe als Einstiege. Der Rest zählt bei den Regeln nicht als offen, auch nicht für die
     /// Haltedauer einer Karte (E2). `nil` heißt nein, so auch in Dateien einer App vor 0.46.0. Kein init-Parameter.
     public var ausRest: Bool?
+    /// Bestand, aus dem der Trade stammt, wenn er aus Ausführungen gebildet wurde: Kennung und Währung mit „|“
+    /// dazwischen, wie die Positionsbildung ihre Bestände trennt (`Positionsbildung.bestandskennung`; USDT wie USD).
+    /// Nur für `positionsschluessel`: Zwei Wertpapiere mit gleichem Namen, deren Positionen in derselben Sekunde
+    /// beginnen, sind zwei Positionen, ebenso derselbe Wert in zwei Währungen. Vorher trugen sie einen Schlüssel:
+    /// „Verbilligen“ mittelte beide Bestände zu einem, und die Regelprüfung sah eine Position statt zwei (siebte
+    /// ChatGPT-Prüfung 28.12.2026, H5). `nil` bei Tickets, Hand-Trades und in Dateien einer App vor 0.69.0: Der
+    /// Schlüssel bleibt dann, wie er war. Kein init-Parameter.
+    public var bestandskennung: String?
 
     public init(id: String, symbol: String, side: Side, lots: Decimal, openTime: Date, closeTime: Date,
                 openPrice: Decimal, closePrice: Decimal, stopLoss: Decimal? = nil, takeProfit: Decimal? = nil,
@@ -143,10 +151,11 @@ public struct Trade: Sendable, Equatable, Identifiable {
     /// selben Tag zusammen (Näherung).
     /// Tickets eines Brokers und Hand-Trades tragen dazu den Einstiegskurs: Eine Teilschließung behält ihn, zwei
     /// eigene Tickets zur selben Sekunde mit anderem Kurs sind zwei Positionen (ChatGPT-Gegenprüfung 22.12.2026,
-    /// Befund 10). Trades aus Ausführungen (`lose`) nicht, ihr Einstiegskurs ist ein Durchschnitt je Verkauf.
+    /// Befund 10). Trades aus Ausführungen (`lose`) nicht, ihr Einstiegskurs ist ein Durchschnitt je Verkauf. Sie
+    /// tragen dafür ihren Bestand (`bestandskennung`): Der Name allein trennt zwei Wertpapiere nicht (H5).
     var positionsschluessel: String {
         Self.positionsschluessel(symbol: symbol, side: side, openTime: positionsbeginn ?? openTime,
-                                 einstiegskurs: lose == nil ? openPrice : nil)
+                                 einstiegskurs: lose == nil ? openPrice : nil, bestand: bestandskennung)
     }
 
     /// Erster Einstieg des Trades: seine Position und seine Eröffnung. Teilverkäufe desselben Kaufs tragen denselben
@@ -234,9 +243,12 @@ public struct Trade: Sendable, Equatable, Identifiable {
             }
     }
 
+    /// - Parameter bestand: `Trade.bestandskennung` der Position, bei offenen Käufen die ihres Kaufs
+    ///   (`OffenerTrade.sammle`); ohne sie bleibt der Schlüssel, wie er vor dem Feld war.
     static func positionsschluessel(symbol: String, side: Side, openTime: Date,
-                                    einstiegskurs: Decimal? = nil) -> String {
-        let eroeffnung = "\(symbol)|\(side)|\(openTime.timeIntervalSinceReferenceDate)"
+                                    einstiegskurs: Decimal? = nil, bestand: String? = nil) -> String {
+        var eroeffnung = "\(symbol)|\(side)|\(openTime.timeIntervalSinceReferenceDate)"
+        if let bestand { eroeffnung += "|\(bestand)" }
         guard let einstiegskurs else { return eroeffnung }
         // Über `Double`, damit 100 und 100,0 gleich geschrieben sind; für den Vergleich reicht die Genauigkeit.
         return "\(eroeffnung)|\(NSDecimalNumber(decimal: einstiegskurs).doubleValue)"

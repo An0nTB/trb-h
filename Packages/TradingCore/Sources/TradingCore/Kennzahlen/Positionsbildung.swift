@@ -145,6 +145,9 @@ public enum Positionsbildung {
         }
     }
 
+    /// Bestand einer Ausführung als Text, Kennung und Währung: für den Positionsschlüssel (`Trade.bestandskennung`).
+    static func bestandskennung(_ a: Ausfuehrung) -> String { "\(Bestand(a).kennung)|\(Bestand(a).waehrung)" }
+
     /// - Parameter rest: Restschwelle; `.keine` lässt eine Position erst mit leerem Bestand enden.
     public static func bilde(_ ausfuehrungen: [Ausfuehrung], kapitalmassnahmen: [Kapitalmassnahme] = [],
                              rest regel: Restregel = .standard) -> Ergebnis {
@@ -327,6 +330,8 @@ public enum Positionsbildung {
         if let phase, phase.beginn != trade.openTime { trade.positionsbeginn = phase.beginn }
         // Die Position war schon unter der Restschwelle zu: Dieser Verkauf nimmt nur aus ihrem Rest.
         if phase?.zu == true { trade.ausRest = true }
+        // Der Name trennt zwei Wertpapiere nicht: je Bestand eine Position (siebte ChatGPT-Prüfung 28.12.2026, H5).
+        trade.bestandskennung = bestandskennung(v)
         trade.lose = einstiegslose(anteile, imTrade: trade.nurDatum, gebucht: gebucht)
         return trade
     }
