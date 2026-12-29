@@ -116,7 +116,7 @@ private func konto(_ journal: Journal, _ nummer: String = "100001") throws -> Ko
     try alt.close()
 
     let journal = try Journal(pfad: pfad, jetzt: jetzt, zeitzone: TimeZone(secondsFromGMT: 0)!)
-    #expect(try journal.angewandteMigrationen().last == "v14 Kontoart und Regeln je Setup")
+    #expect(try journal.angewandteMigrationen().last == "v15 Reihenfolge in der Sekunde")
     let k = try #require(try journal.konten().first)
     #expect(k.kontoname == "Alt" && k.kontonummer == "4711")
     #expect(k.kontoart == .echt)

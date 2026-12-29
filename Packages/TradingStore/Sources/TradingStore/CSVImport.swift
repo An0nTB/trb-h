@@ -11,6 +11,8 @@ struct AusfuehrungZeile: Codable, FetchableRecord, PersistableRecord {
     var importlaufId: Int64
     var vorgangId: String
     var zeit: Date
+    /// Sekundenbruchteil in Nanosekunden (Migration v15); `nil` bei Zeilen, die eine App vor 0.75.0 importiert hat.
+    var bruchteil: Int?
     var nurDatum: Bool
     var kennung: String
     var name: String
@@ -30,6 +32,7 @@ struct AusfuehrungZeile: Codable, FetchableRecord, PersistableRecord {
         self.importlaufId = importlaufId
         vorgangId = a.id
         zeit = a.zeit
+        bruchteil = a.bruchteil
         nurDatum = a.nurDatum
         kennung = a.kennung
         name = a.name
@@ -47,20 +50,21 @@ struct AusfuehrungZeile: Codable, FetchableRecord, PersistableRecord {
 
     func modell() throws -> Ausfuehrung {
         guard let s = Side(rawValue: seite) else { throw SpeicherFehler.unbekannterWert(seite) }
-        return Ausfuehrung(id: vorgangId, zeit: zeit, nurDatum: nurDatum, kennung: kennung, name: name, seite: s,
-                           menge: menge, preis: preis, betrag: betrag, gebuehr: gebuehr, steuer: steuer,
+        return Ausfuehrung(id: vorgangId, zeit: zeit, bruchteil: bruchteil ?? 0, nurDatum: nurDatum, kennung: kennung,
+                           name: name, seite: s, menge: menge, preis: preis, betrag: betrag, gebuehr: gebuehr, steuer: steuer,
                            waehrung: waehrung, sparplan: sparplan, produktart: try art(produktart),
                            rohzeile: rohzeile)
     }
 
-    /// Ausführungen eines Kontos nach Zeit, Eingabe für `Positionsbildung.bilde`. Käufe aus Erträgen (Staking,
+    /// Ausführungen eines Kontos nach Zeit, in derselben Sekunde nach dem Bruchteil der Quelle (Zeilen ohne ihn
+    /// zuerst), dann nach der Kennung; Eingabe für `Positionsbildung.bilde`. Käufe aus Erträgen (Staking,
     /// Belohnung) tragen `Ausfuehrung.ertrag`: Die Tabelle hat dafür keine Spalte, das Merkmal kommt aus der
     /// Geldbewegung, die der Importer daneben gebucht hat (`Kontobewegungen.kennzeichneErtraege`). So gilt es auch
     /// für Daten, die eine ältere App importiert hat, und überall gleich, wo Positionen gebildet werden: hinter den
     /// geschlossenen Trades (`tradeBestand`) wie bei den offenen Käufen (`kontobewegungen`; Doc 02 Nr. 88).
     static func desKontos(_ db: Database, kontoId: Int64) throws -> [Ausfuehrung] {
         var ausfuehrungen = try filter(Column("kontoId") == kontoId)
-            .order(Column("zeit"), Column("vorgangId")).fetchAll(db).map { try $0.modell() }
+            .order(Column("zeit"), Column("bruchteil"), Column("vorgangId")).fetchAll(db).map { try $0.modell() }
         let gutschriften = try String.fetchAll(db, sql: "SELECT vorgangId FROM geldbewegung WHERE kontoId = ?",
                                                arguments: [kontoId])
         Kontobewegungen.kennzeichneErtraege(&ausfuehrungen, gutschriften: Set(gutschriften))
@@ -300,10 +304,17 @@ extension Journal {
                     vergleich.rohzeile = a.rohzeile
                     vergleich.zeit = gleicheZeit(vergleich.zeit, a.zeit)
                     vergleich.produktart = a.produktart
+                    // Der Bruchteil ordnet nur, er ist nie eine Abweichung: Fehlt er (vor 0.75.0 importiert oder die
+                    // frühere Datei nannte keinen), wird er unten nachgetragen, sonst bleibt der gespeicherte (HÜ1).
+                    vergleich.bruchteil = a.bruchteil
                     // Kein Feld der Tabelle: Der Ertrag steht an der Geldbewegung daneben (`kennzeichneErtraege`).
                     vergleich.ertrag = a.ertrag
                     if vergleich == a {
                         zaehler.ausfuehrungenBekannt += 1
+                        if (alt.bruchteil ?? 0) == 0, alt.bruchteil != a.bruchteil {
+                            try AusfuehrungZeile.filter(Column("kontoId") == kontoId && Column("vorgangId") == a.id)
+                                .updateAll(db, Column("bruchteil").set(to: a.bruchteil))
+                        }
                         if produktart.rawValue != alt.produktart {
                             try AusfuehrungZeile.filter(Column("kontoId") == kontoId && Column("vorgangId") == a.id)
                                 .updateAll(db, Column("produktart").set(to: produktart.rawValue))

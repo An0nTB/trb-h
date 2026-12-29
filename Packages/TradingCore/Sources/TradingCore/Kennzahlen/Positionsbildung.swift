@@ -110,6 +110,14 @@ public enum Positionsbildung {
             case .kauf(let a), .verkauf(let a): a.stelle
             }
         }
+
+        /// Sekundenbruchteil laut Quelle (`Ausfuehrung.bruchteil`); ein Split trägt keinen.
+        var bruchteil: Int {
+            switch self {
+            case .split: 0
+            case .kauf(let a), .verkauf(let a): a.bruchteil
+            }
+        }
     }
 
     /// Ende des Buchungstags einer Buchung nur mit Datum: die nächste Mitternacht in der Zone, in der das Datum
@@ -160,9 +168,15 @@ public enum Positionsbildung {
                              rest regel: Restregel = .standard) -> Ergebnis {
         let splits = kapitalmassnahmen.filter { $0.art == .split }.map { Ereignis.split($0) }
         let handel = ausfuehrungen.map { $0.seite == .buy ? Ereignis.kauf($0) : Ereignis.verkauf($0) }
+        // Innerhalb einer Sekunde gilt zuerst der Bruchteil der Quelle, dann die Stufe (Kauf vor Verkauf), dann die
+        // Reihenfolge der Eingabe. Nennt die Quelle keinen Bruchteil, sind alle null und es bleibt bei Stufe und
+        // Eingabe wie zuvor (siebte ChatGPT-Prüfung 28.12.2026, HÜ1).
         let ereignisse = (splits + handel).enumerated()
-            .map { (stelle: $0.element.stelle, offset: $0.offset, ereignis: $0.element) }
-            .sorted { ($0.stelle.zeit, $0.stelle.stufe, $0.offset) < ($1.stelle.zeit, $1.stelle.stufe, $1.offset) }
+            .map { (stelle: $0.element.stelle, bruchteil: $0.element.bruchteil, offset: $0.offset, ereignis: $0.element) }
+            .sorted {
+                ($0.stelle.zeit, $0.bruchteil, $0.stelle.stufe, $0.offset)
+                    < ($1.stelle.zeit, $1.bruchteil, $1.stelle.stufe, $1.offset)
+            }
             .map(\.ereignis)
         // Gebuchter Betrag je Kauf: Ein Los trägt davon seinen Anteil (`Einstiegslos.buchungen`).
         let gebucht = Dictionary(ausfuehrungen.filter { $0.seite == .buy }.map { ($0.id, $0.betrag) }, uniquingKeysWith: +)
@@ -244,7 +258,7 @@ public enum Positionsbildung {
                             symbol: kauf.name.isEmpty ? phasen[s]?.symbol ?? kauf.kennung : kauf.name,
                             reststuecke: stelle == 0 ? reststuecke : 0)
             }
-        }.sorted { ($0.kauf.zeit, $0.kauf.id) < ($1.kauf.zeit, $1.kauf.id) }
+        }.sorted { ($0.kauf.zeit, $0.kauf.bruchteil, $0.kauf.id) < ($1.kauf.zeit, $1.kauf.bruchteil, $1.kauf.id) }
         let reste = bestand.flatMap { s, kaeufe in kaeufe.prefix(restlose[s] ?? 0) }
             .sorted { ($0.zeit, $0.id) < ($1.zeit, $1.id) }
         return Ergebnis(trades: trades, offeneKaeufe: offen, ohneBestand: ohneBestand, reste: reste)

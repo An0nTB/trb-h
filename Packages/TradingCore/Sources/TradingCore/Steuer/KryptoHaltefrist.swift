@@ -80,12 +80,16 @@ public enum KryptoHaltefrist {
                             zeitzone: TimeZone = Steuerorientierung.deutscheZeit,
                             kurse: Referenzkurse? = nil) -> Jahr {
         let k = Steuerorientierung.kalender(in: zeitzone)
-        // Reihenfolge wie beim Bilden der Positionen (`Ausfuehrung.stelle`): bei gleicher Zeit erst Käufe, dann
-        // Verkäufe, sonst Reihenfolge der Datei; ein Verkauf nur mit Datum nach den Käufen seines Buchungstags (D3).
+        // Reihenfolge wie beim Bilden der Positionen (`Ausfuehrung.stelle`): in derselben Sekunde zuerst nach dem
+        // Bruchteil der Quelle (`Ausfuehrung.bruchteil`), dann erst Käufe, dann Verkäufe, sonst Reihenfolge der
+        // Datei; ein Verkauf nur mit Datum nach den Käufen seines Buchungstags (D3).
         let nummeriert = ausfuehrungen.filter { $0.produktart == .krypto }.enumerated()
             .map { (stelle: $0.element.stelle, offset: $0.offset, ausfuehrung: $0.element) }
         let krypto: [Ausfuehrung] = nummeriert
-            .sorted { ($0.stelle.zeit, $0.stelle.stufe, $0.offset) < ($1.stelle.zeit, $1.stelle.stufe, $1.offset) }
+            .sorted {
+                ($0.stelle.zeit, $0.ausfuehrung.bruchteil, $0.stelle.stufe, $0.offset)
+                    < ($1.stelle.zeit, $1.ausfuehrung.bruchteil, $1.stelle.stufe, $1.offset)
+            }
             .map(\.ausfuehrung)
         var bestand: [String: [Kauf]] = [:]
         var lose: [Los] = []

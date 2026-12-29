@@ -479,6 +479,17 @@ enum Schema {
             try neu("setup", [("maxTradesJeTag", .integer), ("haltedauer", .text), ("pruefungNachTrades", .integer)])
         }
 
+        migrator.registerMigration("v15 Reihenfolge in der Sekunde") { db in
+            // Siebte ChatGPT-Prüfung 28.12.2026, HÜ1: Sekundenbruchteil der Ausführung in Nanosekunden
+            // (`Ausfuehrung.bruchteil`), damit zwei Käufe derselben Sekunde in der Reihenfolge der Börse abgehen.
+            // Nur eine neue Spalte, ohne Pflicht: Alte Zeilen bleiben, wie sie sind, und tragen NULL („beim Import
+            // nicht gelesen“); sie laden als 0 und stehen damit wie bisher. Ein späterer Import derselben Vorgänge
+            // trägt den Wert nach (`importiereCSV`).
+            if try !db.columns(in: "ausfuehrung").contains(where: { $0.name == "bruchteil" }) {
+                try db.alter(table: "ausfuehrung") { t in t.add(column: "bruchteil", .integer) }
+            }
+        }
+
         return migrator
     }
 }
