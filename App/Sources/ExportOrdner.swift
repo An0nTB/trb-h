@@ -42,7 +42,10 @@ enum ExportOrdner {
     /// (mehr nur, wenn zwei Konten desselben Brokers auf dieselben vier Stellen enden). `anzeigewaehrung` ist die
     /// Anzeigewährung der Einstellungen, damit Claude die Summen der App nennen kann (Vierter Gegencheck H21).
     /// `kerzenquellen` nennt je Journal-Symbol die Herkunft der Minutenkerzen („MT4“, „Binance“); sie geht mit
-    /// einem Hinweis zu Bid oder USDT an jede Ausstiegsanalyse (Doc 59 B9). Das Beispielkonto trägt `beispiel`,
+    /// einem Hinweis zu Bid oder USDT an jede Ausstiegsanalyse (Doc 59 B9); `kerzenwaehrungen` nennt je Schlüssel
+    /// die Währungen der geladenen Kerzen, damit der Hinweis das Paar nennt, aus dem geladen wurde (achte
+    /// ChatGPT-Prüfung 29.12.2026, I7; `kerzenhinweis` in ExportOrdner+Kerzen.swift). Das Beispielkonto trägt
+    /// `beispiel`,
     /// damit der Connector seine erfundenen Trades nicht neben echte Kurse stellt (Doc 59 B2). Playbook-Karten und
     /// abgehakte Kriterien je Trade gehen mit, damit der Review prüfen kann, ob ein Trade nach Plan lief; dazu je
     /// Konto Echtgeld oder Demo (E1) und je Karte Standard-Risiko (E8) und Stand des Kill-Kriteriums (E7).
@@ -52,6 +55,7 @@ enum ExportOrdner {
                        ausstieg: [String: [String: Ausstiegsanalyse]] = [:],
                        bestExit: [String: [String: BestExit]] = [:],
                        kerzenquellen: [String: String] = [:],
+                       kerzenwaehrungen: [String: [String]] = [:],
                        anzeigewaehrung: String? = nil,
                        scoreRichtwerte: Leistungsscore.Richtwerte? = nil) throws -> JournalExport {
         let alle = try journal.konten()
@@ -82,9 +86,9 @@ enum ExportOrdner {
                         // Herkunft und Hinweis unter dem Schlüssel, unter dem die Kerzen des Trades liegen (H1).
                         let schluessel = t.kerzenschluessel(kontowaehrung: konto.waehrung)
                         let quelle = kerzenquellen[schluessel]
-                        return JournalExport.Ausstieg(a, quelle: quelle,
-                                                      hinweis: quelle.flatMap { kerzenhinweis(symbol: schluessel, quelle: $0) },
-                                                      bestExit: besteAusstiege[t.id])
+                        let geladen = kerzenwaehrungen[schluessel] ?? []
+                        let hinweis = quelle.flatMap { kerzenhinweis(symbol: schluessel, quelle: $0, waehrungen: geladen) }
+                        return JournalExport.Ausstieg(a, quelle: quelle, hinweis: hinweis, bestExit: besteAusstiege[t.id])
                     }
                 },
                 beispiel: Beispieldaten.istBeispiel(konto),
@@ -146,19 +150,6 @@ enum ExportOrdner {
                                                 anzeigewaehrung: anzeigewaehrung)
     }
 
-    /// Was an den Minutenkerzen anders ist als an den Fills, wie die Seite „Ausstieg“ es nennt: MetaTrader liefert den
-    /// Geldkurs (Bid) des Brokers, Binance führt kein USD und rechnet in USDT (Doc 59 B9). `nil`, wenn nichts zu sagen ist.
-    static func kerzenhinweis(symbol: String, quelle: String) -> String? {
-        var teile: [String] = []
-        if quelle.contains("MT4") {
-            teile.append("MetaTrader-Kurse des eigenen Brokers, Geldkurs (Bid); Abweichung um den Spread möglich.")
-        }
-        if quelle.localizedCaseInsensitiveContains("binance"), let naeherung = Minutenlader.zuordnung(fuer: symbol)?.naeherung {
-            teile.append(naeherung)
-        }
-        return teile.isEmpty ? nil : teile.joined(separator: " ")
-    }
-
     /// Tageskerzen aus dem Zwischenspeicher der Kurse (TradingQuotes, A1) unter dem Journal-Symbol, für
     /// `hole_kursanalyse` im Connector. Die laufende Kerze kommt mit `laufend` mit. Ohne Speicher keine Reihen.
     private static func kursverlauf() -> [JournalExport.Kursreihe] {
@@ -218,8 +209,9 @@ enum ExportOrdner {
             let anzeige = UserDefaults.standard.string(forKey: AppModell.anzeigewaehrungSchluessel)
             let quellen = Dictionary(Ausstiegsdienst.geteilt.bestand.map { ($0.symbol, $0.quellen.joined(separator: ", ")) },
                                      uniquingKeysWith: { erste, _ in erste })
+            let geladen = waehrungenJeSchluessel(Ausstiegsdienst.geteilt.bestand)
             let voll = try export(journal, zeitzone: zeitzone, ausstieg: ausstieg, bestExit: bestExit,
-                                  kerzenquellen: quellen, anzeigewaehrung: anzeige,
+                                  kerzenquellen: quellen, kerzenwaehrungen: geladen, anzeigewaehrung: anzeige,
                                   scoreRichtwerte: ScoreRichtwerteAblage.lies())
             // Analysen des letzten Laufs nur, wo er zum Journal und zu den Kerzen von jetzt passt; die übrigen trägt
             // der Lauf unten mit dem zweiten Schreiben nach (siebte ChatGPT-Prüfung 28.12.2026, H15).
@@ -353,7 +345,8 @@ enum ExportOrdner {
     /// Best-Exit der Trades mit R aus den gespeicherten Minutenkerzen (Tradezella-Vergleich, Doc 02 Nr. 65),
     /// nach Trade-ID. Je Kerzenschlüssel (`Trade.kerzenschluessel`) in zeitlicher Reihenfolge wie `Ausstiegsdienst`:
     /// Jede Monatsdatei wird einmal gelesen und verworfen, sobald kein späterer Trade sie braucht. Ohne R, ohne
-    /// Uhrzeit oder ohne Kerze fehlt der Trade.
+    /// Uhrzeit oder ohne Kerze fehlt der Trade; ebenso, wenn die Kerzen unter seinem Schlüssel laut Bestand auf eine
+    /// andere Währung lauten als er (`Trade.kerzenLesbar`; achte ChatGPT-Prüfung 29.12.2026, I1).
     /// - Parameter kurse: EZB-Kurse der Export-Datei, mit denen auch die Erweiterung angleicht. Ohne Vorgabewert:
     ///   Kämen sie beim Aufruf nicht an, fehlten die Trades in fremder Währung im Export wieder still.
     static func bestExits(_ trades: [Trade], kontowaehrung: String, kurse: Referenzkurse?,
@@ -370,9 +363,10 @@ enum ExportOrdner {
         // Euro-Kerzen (siebte ChatGPT-Prüfung 28.12.2026, H1). `passend` trägt die Währung nach dem Angleich als
         // `kurswaehrung`.
         let gruppen = Dictionary(grouping: passend) { $0.kerzenschluessel(kontowaehrung: konto) }
+        let waehrungen = waehrungenJeSchluessel(speicher.bestand())
         for (symbol, gruppe) in gruppen {
             var geladen: [String: [Zeitkerze]] = [:]
-            for trade in gruppe.sorted(by: { $0.openTime < $1.openTime }) {
+            for trade in gruppe.sorted(by: { $0.openTime < $1.openTime }) where trade.kerzenLesbar(waehrungen[symbol]) {
                 let bis = max(trade.openTime, trade.closeTime)
                 let monate = Zeitkerzenspeicher.monate(von: trade.openTime.addingTimeInterval(-86_400), bis: bis)
                 guard let erster = monate.first else { continue }

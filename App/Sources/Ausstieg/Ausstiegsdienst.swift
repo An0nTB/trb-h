@@ -40,14 +40,33 @@ final class Ausstiegsdienst {
     /// Gibt es Kerzen unter diesem Schlüssel? Für einen Trade ist das `Trade.kerzenschluessel`, nicht sein Symbol.
     func hatKerzen(_ symbol: String) -> Bool { bestand.contains { $0.symbol == symbol } }
 
+    /// Gibt es unter dem Schlüssel des Trades Kerzen, die er lesen darf? Kerzen, die laut Bestand auf eine andere
+    /// Währung lauten als der Trade, zählen nicht (`Trade.kerzenLesbar`; achte ChatGPT-Prüfung 29.12.2026, I1): Für
+    /// die Anzeige ist das wie „keine Minutenkurse gespeichert“.
+    func hatKerzen(fuer trade: Trade, kontowaehrung: String? = nil) -> Bool {
+        let schluessel = trade.kerzenschluessel(kontowaehrung: kontowaehrung)
+        return hatKerzen(schluessel) && trade.kerzenLesbar(waehrungen(schluessel))
+    }
+
+    /// Währungen, auf die die Kerzen unter einem Schlüssel laut Bestand lauten; `nil` ohne Angabe und ohne Kerzen
+    /// (`Kerzenbestand.waehrungen`).
+    func waehrungen(_ schluessel: String) -> [String]? {
+        bestand.first { $0.symbol == schluessel }?.waehrungen
+    }
+
     /// Schnittstelle für den Kursabruf (Paket B2) und den MT4-Import: Kerzen eines Journal-Symbols für ein
     /// Zeitfenster übernehmen. Gespeicherte Kerzen, die im Fenster beginnen, ersetzt der neue Stand;
     /// ohne Fenster gilt die Spanne der Kerzen.
-    /// - Parameter quelle: Herkunft für die Anzeige, z. B. „MT4“, „Alpaca“, „Binance“.
-    func uebernimm(_ kerzen: [Zeitkerze], symbol: String, quelle: String, fenster: DateInterval? = nil) async throws {
+    /// - Parameters:
+    ///   - quelle: Herkunft für die Anzeige, z. B. „MT4“, „Alpaca“, „Binance“.
+    ///   - waehrung: Währung, auf die die Kerzen lauten, wenn der Abruf sie kennt; der Speicher merkt sie sich je
+    ///     Schlüssel, und ein Trade in anderer Währung liest diese Kerzen nicht (achte ChatGPT-Prüfung 29.12.2026,
+    ///     I1). `nil` beim MT4-Import: Kerzen ohne Angabe liest jeder Trade unter dem Schlüssel.
+    func uebernimm(_ kerzen: [Zeitkerze], symbol: String, quelle: String, fenster: DateInterval? = nil,
+                   waehrung: String? = nil) async throws {
         let speicher = self.speicher
         let neu = try await nacheinander {
-            try speicher.speichere(kerzen, symbol: symbol, quelle: quelle, fenster: fenster)
+            try speicher.speichere(kerzen, symbol: symbol, quelle: quelle, fenster: fenster, waehrung: waehrung)
         }
         bestand.removeAll { $0.symbol == symbol }
         if let neu { bestand.append(neu) }
@@ -83,9 +102,10 @@ final class Ausstiegsdienst {
     /// Kerzen für den Chart eines Trades (F8): Haltedauer, davor ein Viertel der Haltedauer (mindestens 30 Minuten),
     /// danach mindestens der Nachlauf. Leer ohne Uhrzeit oder ohne gespeicherte Kurse.
     /// Gelesen wird unter `Trade.kerzenschluessel`; `kontowaehrung` wählt dort für einen Hand-Trade das Paar.
+    /// Leer auch, wenn die Kerzen dort auf eine andere Währung lauten als der Trade (`hatKerzen(fuer:)`, I1).
     func chartkerzen(_ trade: Trade, kontowaehrung: String? = nil) async -> [Zeitkerze] {
         let symbol = trade.kerzenschluessel(kontowaehrung: kontowaehrung)
-        guard !trade.nurDatum, hatKerzen(symbol) else { return [] }
+        guard !trade.nurDatum, hatKerzen(fuer: trade, kontowaehrung: kontowaehrung) else { return [] }
         let speicher = self.speicher
         let rand = max(trade.holdingTime / 4, 1_800)
         let von = trade.openTime.addingTimeInterval(-rand)
@@ -100,13 +120,18 @@ final class Ausstiegsdienst {
 
     /// Wie `analysen(_:)`, dazu dieselbe Rechnung für die in die Kontowährung angeglichenen Trades
     /// (`Waehrungsangleich.trades`, gleiche IDs und Kurse), damit `liegengelassen` sich summieren lässt (Doc 40 W2).
-    /// Die Kerzen werden dafür nur einmal gelesen.
+    /// Die Kerzen werden dafür nur einmal gelesen. Ein Trade, dessen Währung nicht zu der der Kerzen unter seinem
+    /// Schlüssel passt, bleibt ohne Analyse, wie ein Trade ohne Kerzen (`Trade.kerzenLesbar`; achte ChatGPT-Prüfung
+    /// 29.12.2026, I1).
     func analysen(_ trades: [Trade], angeglichen: [Trade], kontowaehrung: String? = nil)
         async -> (original: [String: Ausstiegsanalyse], angeglichen: [String: Ausstiegsanalyse]) {
         let speicher = self.speicher
-        let symbole = Set(bestand.map(\.symbol))
-        let passend = trades.filter {
-            !$0.nurDatum && symbole.contains($0.kerzenschluessel(kontowaehrung: kontowaehrung))
+        let waehrungen: [String: [String]] = Dictionary(bestand.map { ($0.symbol, $0.waehrungen ?? []) },
+                                                        uniquingKeysWith: { erste, _ in erste })
+        let passend = trades.filter { trade in
+            guard !trade.nurDatum,
+                  let kerzen = waehrungen[trade.kerzenschluessel(kontowaehrung: kontowaehrung)] else { return false }
+            return trade.kerzenLesbar(kerzen)
         }
         guard !passend.isEmpty else { return ([:], [:]) }
         let varianten = Dictionary(angeglichen.map { ($0.id, $0) }, uniquingKeysWith: { erste, _ in erste })

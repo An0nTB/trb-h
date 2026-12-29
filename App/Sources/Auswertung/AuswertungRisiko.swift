@@ -291,12 +291,14 @@ struct BestExitKarte: View {
 
     private var istBeispiel: Bool { modell.konto.map(Beispieldaten.istBeispiel) ?? false }
 
-    /// Kerzen je Trade mit Risiko aus dem Speicher; die Auswahl auf die Haltedauer macht der Kern.
+    /// Kerzen je Trade mit Risiko aus dem Speicher; die Auswahl auf die Haltedauer macht der Kern. Kerzen in einer
+    /// anderen Währung als der des Trades zählen nicht, der Trade steht dann bei „ohne Minutenkerzen“
+    /// (`Ausstiegsdienst.hatKerzen(fuer:)`; achte ChatGPT-Prüfung 29.12.2026, I1).
     private func rechne(_ trades: [Trade], dienst: Ausstiegsdienst, waehrung: String) async -> BestExitAuswertung {
         await dienst.ladeBestand()
         var kerzen: [String: [Zeitkerze]] = [:]
         for trade in trades where trade.risk != nil && !trade.nurDatum
-            && dienst.hatKerzen(trade.kerzenschluessel(kontowaehrung: waehrung)) {
+            && dienst.hatKerzen(fuer: trade, kontowaehrung: waehrung) {
             kerzen[trade.id] = await dienst.chartkerzen(trade, kontowaehrung: waehrung)
             if Task.isCancelled { break }
         }

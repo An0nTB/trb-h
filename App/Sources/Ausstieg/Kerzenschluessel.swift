@@ -10,6 +10,10 @@ import TradingQuotes
 /// USDT bekam deshalb Kerzen in Euro: Best-Exit verglich einen Stop in USDT mit Kursen in Euro und endete bei jedem
 /// Kauf gegen US-Dollar, USDT oder USDC mit „Stop zuerst“, die Ausstiegsanalyse zeigte den Abstand der beiden
 /// Währungen als Bewegung gegen den Trade (siebte ChatGPT-Prüfung 28.12.2026, H1).
+///
+/// Wo der Schlüssel die Währung nicht trägt (Aktien und alles außerhalb der Krypto-Liste), merkt sich der
+/// Kerzenspeicher die Währung des Abrufs, und `kerzenLesbar` prüft sie beim Lesen (achte ChatGPT-Prüfung
+/// 29.12.2026, I1).
 extension Trade {
     /// Währung, auf die die Kurse des Trades lauten, soweit der Trade sie trägt: nach dem Währungsangleich
     /// `kurswaehrung`, sonst `waehrung`. `nil` bei einem Ticket aus einem Auszug und bei einem Hand-Trade; deren
@@ -41,6 +45,21 @@ extension Trade {
         guard let eigene = kerzenwaehrung?.trimmingCharacters(in: .whitespaces), !eigene.isEmpty else { return true }
         guard let kerzen = ziel.waehrung else { return false }
         return Self.gleichgesetzt(kerzen) == Self.gleichgesetzt(eigene)
+    }
+
+    /// Darf der Trade gespeicherte Kerzen lesen, die laut Bestand auf `waehrungen` lauten
+    /// (`Kerzenbestand.waehrungen`)? Dieselbe Regel wie `kerzenPassen` beim Abruf, jetzt auch beim Lesen: Eine Aktie
+    /// behält in jeder Währung ihr Kürzel als Schlüssel, und ein Trade in Euro las die Dollar-Kerzen, die für einen
+    /// Dollar-Trade unter demselben Schlüssel geladen wurden; Ausstiegsanalyse und Best-Exit zeigten dann den
+    /// Abstand der beiden Währungen als Kursbewegung (achte ChatGPT-Prüfung 29.12.2026, I1). Trägt der Trade keine
+    /// Währung, gibt es nichts zu vergleichen. Ist zu den Kerzen keine Währung gespeichert (MT4-Import, Bestand aus
+    /// der Zeit vor diesem Feld), liest der Trade sie wie bisher. Die Währung gilt je Schlüssel: Liegen dort Kerzen
+    /// in zwei Währungen, passt eine davon nicht, und ein Trade mit eigener Währung liest keine; Kerzen in der
+    /// falschen Währung sind schlechter als keine.
+    func kerzenLesbar(_ waehrungen: [String]?) -> Bool {
+        guard let eigene = kerzenwaehrung?.trimmingCharacters(in: .whitespaces), !eigene.isEmpty else { return true }
+        let bekannt = (waehrungen ?? []).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return bekannt.allSatisfy { Self.gleichgesetzt($0) == Self.gleichgesetzt(eigene) }
     }
 
     private static func gleichgesetzt(_ waehrung: String) -> String {

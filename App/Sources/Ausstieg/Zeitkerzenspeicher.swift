@@ -11,6 +11,12 @@ struct Kerzenbestand: Sendable, Equatable, Codable, Identifiable {
     var kerzenDauer: Int
     /// Herkunft der Kerzen, z. B. „MT4“, „Alpaca“, „Binance“; mehrere bei gemischtem Bestand.
     var quellen: [String]
+    /// Währungen, auf die die Kerzen laut Abruf lauten („USD“, „USDT“), in Großbuchstaben. `nil` ohne Angabe: beim
+    /// MT4-Import und bei allem, was gespeichert wurde, bevor es das Feld gab; solche Kerzen liest jeder Trade wie
+    /// bisher. Ein Trade mit eigener Währung liest die Kerzen eines Schlüssels nur, wenn jede bekannte Währung zu
+    /// seiner passt (`Trade.kerzenLesbar`; achte ChatGPT-Prüfung 29.12.2026, I1). Der Export bildet daraus den
+    /// Hinweis zum geladenen Paar (I7).
+    var waehrungen: [String]?
     var id: String { symbol }
 }
 
@@ -24,6 +30,10 @@ struct Kerzenbestand: Sendable, Equatable, Codable, Identifiable {
 /// Zeiten ISO 8601 in UTC, Kurse als Text wie in `Zeitkerze` (nie als JSON-Zahl). Symbole sind die Symbole
 /// des Journals (`Trade.symbol`); Zeichen außer Buchstaben, Ziffern, Punkt, Minus und Unterstrich stehen im
 /// Ordnernamen als `~` mit zwei Hex-Ziffern je Byte (`BTC/EUR` → `BTC~2FEUR`), damit kein Name doppelt vorkommt.
+///
+/// Seit der achten ChatGPT-Prüfung (29.12.2026, I1) trägt eine Monatsdatei dazu `"waehrungen":["USD"]`, wenn ein
+/// Abruf die Währung seiner Kerzen kennt. Das Feld darf fehlen: Das Format bleibt 1, ältere Dateien lesen sich wie
+/// bisher, und eine ältere App überliest das Feld. Keine Datei wird deswegen umgeschrieben oder gelöscht.
 struct Zeitkerzenspeicher: Sendable {
     let ordner: URL
 
@@ -47,6 +57,8 @@ struct Zeitkerzenspeicher: Sendable {
         var monat: String
         var quellen: [String]
         var kerzen: [Zeitkerze]
+        /// Währungen der Abrufe, deren Kerzen in diesem Monat liegen; fehlt ohne Angabe (`Kerzenbestand.waehrungen`).
+        var waehrungen: [String]?
     }
 
     private struct Bestandsdatei: Codable {
@@ -94,9 +106,12 @@ struct Zeitkerzenspeicher: Sendable {
     /// liefert); außerhalb bleibt alles stehen. Ohne `fenster` gilt die Spanne der neuen Kerzen.
     /// Bei gleichem Beginn gilt die neue Kerze. Feinere gespeicherte Kerzen bleiben stehen: Ein Stundenexport
     /// über Monate mit Minutenkursen ersetzt diese nicht, seine Kerzen fallen dort weg, wo Minutenkerzen liegen.
+    /// - Parameter waehrung: Währung, auf die die neuen Kerzen lauten, wenn der Abruf sie kennt
+    ///   (`Kurszuordnung.waehrung`); `nil` beim MT4-Import. Sie kommt zu den Währungen des Monats.
     /// - Returns: der neue Stand des Symbols, `nil`, wenn danach keine Kerze mehr gespeichert ist.
     @discardableResult
-    func speichere(_ neue: [Zeitkerze], symbol: String, quelle: String, fenster: DateInterval? = nil) throws -> Kerzenbestand? {
+    func speichere(_ neue: [Zeitkerze], symbol: String, quelle: String, fenster: DateInterval? = nil,
+                   waehrung: String? = nil) throws -> Kerzenbestand? {
         let gueltig = neue.filter { $0.dauer > 0 }
         let spanne: DateInterval
         if let fenster {
@@ -126,6 +141,9 @@ struct Zeitkerzenspeicher: Sendable {
                 }
             }
             let dazu = (jeMonat[monat] ?? []).filter { !Self.ueberdeckt($0, von: feiner) }
+            // Bleibt keine alte Kerze stehen, gelten auch ihre Währungen nicht mehr (I1).
+            var waehrungen: [String] = jeBeginn.isEmpty ? [] : (alt?.waehrungen ?? [])
+            if !dazu.isEmpty, let neu = Self.gross(waehrung), !waehrungen.contains(neu) { waehrungen.append(neu) }
             for kerze in dazu { jeBeginn[kerze.beginn] = kerze }
             let datei = monatsdatei(symbol: symbol, monat: monat)
             guard !jeBeginn.isEmpty else {
@@ -135,10 +153,17 @@ struct Zeitkerzenspeicher: Sendable {
             var quellen = alt?.quellen ?? []
             if !dazu.isEmpty, !quellen.contains(quelle) { quellen.append(quelle) }
             let inhalt = Monatsdatei(format: Self.format, symbol: symbol, monat: monat, quellen: quellen,
-                                     kerzen: jeBeginn.values.sorted { $0.beginn < $1.beginn })
+                                     kerzen: jeBeginn.values.sorted { $0.beginn < $1.beginn },
+                                     waehrungen: waehrungen.isEmpty ? nil : waehrungen)
             try Self.encoder.encode(inhalt).write(to: datei, options: .atomic)
         }
         return try aktualisiereBestand(symbol: symbol)
+    }
+
+    /// Währung in Großbuchstaben ohne Leerraum; `nil` ohne Angabe.
+    private static func gross(_ waehrung: String?) -> String? {
+        guard let text = waehrung?.trimmingCharacters(in: .whitespaces).uppercased(), !text.isEmpty else { return nil }
+        return text
     }
 
     /// Ob eine Kerze eine der feineren (aufsteigend sortierten) Kerzen zeitlich berührt.
@@ -180,10 +205,15 @@ struct Zeitkerzenspeicher: Sendable {
                 stand.bis = max(stand.bis, letzte.ende)
                 stand.kerzenDauer = min(stand.kerzenDauer, dauer)
                 for q in datei.quellen where !stand.quellen.contains(q) { stand.quellen.append(q) }
+                var waehrungen = stand.waehrungen ?? []
+                for w in datei.waehrungen ?? [] where !waehrungen.contains(w) { waehrungen.append(w) }
+                stand.waehrungen = waehrungen.isEmpty ? nil : waehrungen
                 neu = stand
             } else {
+                let waehrungen = datei.waehrungen ?? []
                 neu = Kerzenbestand(symbol: symbol, anzahl: datei.kerzen.count, von: erste.beginn, bis: letzte.ende,
-                                    kerzenDauer: dauer, quellen: datei.quellen)
+                                    kerzenDauer: dauer, quellen: datei.quellen,
+                                    waehrungen: waehrungen.isEmpty ? nil : waehrungen)
             }
         }
         if let neu { symbole.append(neu) }
