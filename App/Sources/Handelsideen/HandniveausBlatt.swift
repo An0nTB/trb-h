@@ -104,7 +104,7 @@ struct HandniveausBlatt: View {
     }
 }
 
-/// Schalter der Funktion in den Einstellungen, Reiter Claude (Doc 02 Nr. 96: für alle, Vorgabe an).
+/// Schalter der Funktion in den Einstellungen, Reiter Claude (Doc 02 Nr. 96 und 130: für alle, ab Werk aus).
 struct HandelsideenSchalter: View {
     @Environment(AppModell.self) private var modell
     @Environment(\.thema) private var thema
