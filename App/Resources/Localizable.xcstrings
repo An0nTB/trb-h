@@ -12074,7 +12074,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No trade %1 is in the statistics. Without an ECB rate on the closing day: %2 trades."
+            "value" : "No trade %1$@ is in the statistics. Without an ECB rate on the closing day: %2$lld trades."
           }
         }
       }
