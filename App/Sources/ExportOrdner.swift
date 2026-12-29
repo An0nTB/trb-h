@@ -199,8 +199,9 @@ enum ExportOrdner {
 
     /// Schreibt `trading-buddy-export.json` in den gewählten Ordner, nach jedem Import und beim Start.
     /// Gibt den Stand als Text für die Einstellungen zurück.
-    /// Die Ausstiegsanalysen kommen aus dem letzten Lauf von `aktualisiereAusstieg`; ändern sie sich, schreibt
-    /// dieser Lauf die Datei ein zweites Mal.
+    /// Die Ausstiegsanalysen kommen aus dem letzten Lauf von `aktualisiereAusstieg`, im ersten Schreiben nur für
+    /// Trades, zu denen dieser Lauf noch passt (`ohneUeberholteAnalysen`); ändern sie sich oder fehlte eine, schreibt
+    /// der neue Lauf die Datei ein zweites Mal.
     @discardableResult @MainActor
     static func schreibe(_ journal: Journal?, zeitzone: TimeZone = .current) -> String {
         guard let journal else { return String(localized: "Export: Journal nicht geöffnet") }
@@ -217,21 +218,61 @@ enum ExportOrdner {
             let anzeige = UserDefaults.standard.string(forKey: AppModell.anzeigewaehrungSchluessel)
             let quellen = Dictionary(Ausstiegsdienst.geteilt.bestand.map { ($0.symbol, $0.quellen.joined(separator: ", ")) },
                                      uniquingKeysWith: { erste, _ in erste })
-            let daten = try export(journal, zeitzone: zeitzone, ausstieg: ausstieg, bestExit: bestExit,
-                                   kerzenquellen: quellen, anzeigewaehrung: anzeige,
-                                   scoreRichtwerte: ScoreRichtwerteAblage.lies())
+            let voll = try export(journal, zeitzone: zeitzone, ausstieg: ausstieg, bestExit: bestExit,
+                                  kerzenquellen: quellen, anzeigewaehrung: anzeige,
+                                  scoreRichtwerte: ScoreRichtwerteAblage.lies())
+            // Analysen des letzten Laufs nur, wo er zum Journal und zu den Kerzen von jetzt passt; die übrigen trägt
+            // der Lauf unten mit dem zweiten Schreiben nach (siebte ChatGPT-Prüfung 28.12.2026, H15).
+            let dienst = Ausstiegsdienst.geteilt
+            let stand = ausstiegStand
+            let daten = ohneUeberholteAnalysen(
+                voll, letzterLauf: stand?.trades ?? [:],
+                kerzenGleich: stand?.kerzen == dienst.stand && stand?.bestand == dienst.bestand,
+                kurseGleich: stand?.kurse == voll.angleichskurse)
+            if daten == voll { nachtraegeInFolge = 0 }
             try daten.json().write(to: ordner.appending(path: JournalExport.dateiname), options: .atomic)
             let jeKonto = Dictionary(daten.konten.map { (ausstiegskonto($0.broker, $0.kontonummer), $0.trades) },
                                      uniquingKeysWith: { erste, _ in erste })
             let waehrungen = Dictionary(daten.konten.map { (ausstiegskonto($0.broker, $0.kontonummer), $0.waehrung) },
                                         uniquingKeysWith: { erste, _ in erste })
             aktualisiereAusstieg(jeKonto, waehrungen: waehrungen, kurse: daten.angleichskurse, journal: journal,
-                                 zeitzone: zeitzone)
+                                 zeitzone: zeitzone, nachtragen: daten != voll)
             let trades = daten.konten.reduce(0) { $0 + $1.trades.count }
             return String(localized: "Export: \(trades) Trades aus \(daten.konten.count) Konten, \(Date.now.formatted(date: .omitted, time: .shortened))")
         } catch {
             return String(localized: "Export: Fehler \(error.localizedDescription)")
         }
+    }
+
+    /// Die Datei für das erste Schreiben eines Anstoßes: `daten` ohne Ausstiegsanalyse und Best-Exit der Trades, zu
+    /// denen der letzte Lauf nicht mehr passt. Vorher stand ein Trade mit neuem Plan oder neuem Stop bis zum zweiten
+    /// Schreiben neben Best-Exit und Analyse zum alten, etwa 1 R am Trade neben 2 R im Best-Exit (siebte
+    /// ChatGPT-Prüfung 28.12.2026, H15). Ein Eintrag bleibt, wenn der Trade dem des letzten Laufs gleicht
+    /// (`letzterLauf`: Schlüssel `ausstiegskonto` → Trades), die Kerzen dieselben sind und, bei einem Trade in fremder
+    /// Währung ohne Risiko aus einem Stop, auch die EZB-Kurse: Nur ihn rechnet `bestExits` nach dem Angleich. Ein
+    /// fehlender Eintrag liest sich in der Erweiterung wie ein Trade ohne Kerzen, bis das zweite Schreiben ihn bringt.
+    static func ohneUeberholteAnalysen(_ daten: JournalExport, letzterLauf: [String: [Trade]],
+                                       kerzenGleich: Bool, kurseGleich: Bool) -> JournalExport {
+        var ergebnis = daten
+        for i in ergebnis.konten.indices {
+            let konto = ergebnis.konten[i]
+            guard let eintraege = konto.ausstieg else { continue }
+            // Je ID alle Trades: Gleiche Listen geben so immer gleiche Gruppen, auch in anderer Reihenfolge der IDs.
+            let lauf = letzterLauf[ausstiegskonto(konto.broker, konto.kontonummer)] ?? []
+            let vorher = Dictionary(grouping: lauf) { $0.id }
+            let jetzt = Dictionary(grouping: konto.trades) { $0.id }
+            let waehrung = konto.waehrung.uppercased()
+            let bleibt = eintraege.filter { eintrag in
+                guard kerzenGleich, let trades = jetzt[eintrag.tradeID], vorher[eintrag.tradeID] == trades else {
+                    return false
+                }
+                return kurseGleich || trades.allSatisfy {
+                    $0.stopRisiko != nil || $0.waehrung(kontowaehrung: waehrung) == waehrung
+                }
+            }
+            ergebnis.konten[i].ausstieg = bleibt.isEmpty ? nil : bleibt
+        }
+        return ergebnis
     }
 
     /// Ausstiegsanalysen (Doc 39, B4) zum Stand `ausstiegStand`, für den nächsten Export; je Konto, weil
@@ -247,6 +288,10 @@ enum ExportOrdner {
     @MainActor private static var ausstiegLaeuft = false
     /// Während eines Laufs kam ein neuer Export: danach noch einmal mit dessen Trades rechnen.
     @MainActor private static var ausstiegNachlauf = false
+    /// Wie oft in Folge ein Lauf nur geschrieben hat, um weggelassene Analysen nachzutragen (`nachtragen`). Mehr als
+    /// einmal heißt: Zwei Exporte desselben Journals tragen nicht dieselben Trades, kein Lauf passt je zu seinem
+    /// eigenen zweiten Schreiben. Dann hört der Nachtrag auf, statt dass Schreiben und Rechnen sich endlos anstoßen.
+    @MainActor private static var nachtraegeInFolge = 0
 
     /// Wozu die Analysen passen: Kerzenspeicher, Trades und die EZB-Kurse der Datei (Best-Exit rechnet einen Trade
     /// in fremder Währung mit geplantem Risiko nach dem Angleich). Gleich bleibt gleich, dann rechnet nichts neu.
@@ -260,9 +305,12 @@ enum ExportOrdner {
     /// Rechnet die Ausstiegsanalysen im Hintergrund wie die Seite „Ausstieg“ (`Ausstiegsdienst`, Minutenkerzen
     /// auf dem Mac) und schreibt den Export neu, wenn sich etwas geändert hat. Liest die Kerzen nur, wenn sich
     /// Speicher oder Trades seit dem letzten Lauf geändert haben, nicht bei jedem Nachrichtenabruf.
+    /// - Parameter nachtragen: Das erste Schreiben hat Analysen weggelassen (`ohneUeberholteAnalysen`): Dann schreibt
+    ///   der Lauf auch, wenn er dieselben Analysen wie der letzte ergibt, sonst fehlten sie der Datei weiter (H15).
     @MainActor
     private static func aktualisiereAusstieg(_ trades: [String: [Trade]], waehrungen: [String: String],
-                                             kurse: Referenzkurse?, journal: Journal, zeitzone: TimeZone) {
+                                             kurse: Referenzkurse?, journal: Journal, zeitzone: TimeZone,
+                                             nachtragen: Bool) {
         guard !ausstiegLaeuft else {
             ausstiegNachlauf = true
             return
@@ -292,7 +340,9 @@ enum ExportOrdner {
             }
             ausstiegStand = stand
             ausstiegLaeuft = false
-            if neu != ausstieg || neuBest != bestExit || ausstiegNachlauf {
+            let geaendert = neu != ausstieg || neuBest != bestExit || ausstiegNachlauf
+            if geaendert || (nachtragen && nachtraegeInFolge < 1) {
+                nachtraegeInFolge = geaendert ? 0 : nachtraegeInFolge + 1
                 ausstieg = neu
                 bestExit = neuBest
                 schreibe(journal, zeitzone: zeitzone)
