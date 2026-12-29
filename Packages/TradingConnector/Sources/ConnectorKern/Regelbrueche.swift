@@ -155,8 +155,8 @@ extension Anfrage {
         // Kern ihn nicht. Der Satz zählte trotzdem alle Trades des Zeitraums: „Kein Verstoß (2 Trades geprüft)“,
         // wo um 12:00 nur der Trade von 09:00 geprüft war (siebte ChatGPT-Prüfung 28.12.2026, H10).
         let gekommen = Regelpruefung.mitEinstieg(bis: export.erstellt, trades, zeitzone: zeitzone)
-        let geprueft = gekommen.count
-            + Regelpruefung.mitEinstieg(bis: export.erstellt, ohneKurs, zeitzone: zeitzone).count
+        let ohneKursGekommen = Regelpruefung.mitEinstieg(bis: export.erstellt, ohneKurs, zeitzone: zeitzone)
+        let geprueft = gekommen.count + ohneKursGekommen.count
         let spaeter = trades.count + ohneKurs.count - geprueft
         // Grenzen der Playbookkarten sind Regeln wie die des Kontos: Ohne Verstoß entfiele sonst der Abschnitt und die
         // Antwort meldete „keine Regeln eingetragen“ (ChatGPT-Gegenprüfung 22.12.2026, Befund 26).
@@ -219,9 +219,12 @@ extension Anfrage {
             t.append("Noch nicht geprüft: \(spaeter) Trades mit Einstieg nach dem Stand des Exports "
                 + "(\(Format.datum(export.erstellt, zeitzone, mitZeit: true))). Sie zählen, sobald ihre Zeit da ist.")
         }
-        if !ohneKurs.isEmpty {
-            let mitVerstoss = Set(verstoesse.map(\.trade)).intersection(ohneKurs.map(\.id)).count
-            t.append("Mitgezählt wie in der App: \(ohneKurs.count) Trades in anderer Währung ohne EZB-Kurs am "
+        // Mitgezählt ist ein Trade ohne Kurs erst, wenn sein Einstieg zum Stand des Exports da ist: Vorher steht er
+        // unter „Noch nicht geprüft“. Der Satz nahm alle Trades ohne Kurs des Zeitraums und nannte denselben Trade
+        // „mitgezählt“, der in der Zahl der geprüften fehlte (achte ChatGPT-Prüfung 29.12.2026, I12).
+        if !ohneKursGekommen.isEmpty {
+            let mitVerstoss = Set(verstoesse.map(\.trade)).intersection(ohneKursGekommen.map(\.id)).count
+            t.append("Mitgezählt wie in der App: \(ohneKursGekommen.count) Trades in anderer Währung ohne EZB-Kurs am "
                 + "Schlusstag, davon \(mitVerstoss) mit Verstoß. Sie zählen bei Anzahl und Verstößen, ihre Beträge "
                 + "fehlen in Netto, Erwartungswert und Tagesverlust.")
         }

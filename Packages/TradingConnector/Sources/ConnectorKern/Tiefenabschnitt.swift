@@ -254,8 +254,10 @@ extension Ausgabe {
         }
         t.append(hinweis)
         // Gilt nur eine Betragsgrenze und fehlt der Kurs, ist kein Trade messbar; die Regeltreue stünde ohne den
-        // Satz als geprüft da.
-        let ohneKurs = anfrage.ohneKursGezeigt(trades).count
+        // Satz als geprüft da. Gezählt sind nur Trades der Disziplin-Kurve: Einen Trade, dessen Einstieg zum Stand
+        // des Exports noch nicht gekommen ist, zählt die Regeltreue nicht (achte ChatGPT-Prüfung 29.12.2026, I4).
+        let inDerKurve = Set(b.disziplin.punkte.map(\.trade))
+        let ohneKurs = anfrage.ohneKursGezeigt(trades).filter { inDerKurve.contains($0.id) }.count
         if regeltreue != nil, ohneKurs > 0 {
             t.append("\(ohneKurs) Trades dieser Antwort ohne EZB-Kurs am Schlusstag sind an Betragsgrenzen nicht "
                 + "geprüft; die Regeltreue zählt sie wie in der App als regeltreu, solange sie keine andere Regel "

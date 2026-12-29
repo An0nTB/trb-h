@@ -168,6 +168,19 @@ public enum PropFirmPruefung {
                         bestanden: bestanden, tage: staende)
     }
 
+    /// Die Prüfung zum Stand von `jetzt`: nur mit Trades, deren Schluss bis dahin gekommen ist
+    /// (`Regelpruefung.geschlossenBis`, dieselbe Regel wie in `Regelpruefung.pruefe`). Ein Trade mit Schluss in der
+    /// Zukunft, aus einem Import mit verschobener Serverzeit, ist noch nicht realisiert: Er steht in keinem Saldo,
+    /// an keinem Handelstag und trägt noch keinen Verstoß. Challenge-Karte und Tagesverlust-Balken der App, das PDF
+    /// und die Firmenzeile der Erweiterung fragen so, mit demselben Zeitpunkt wie ihre Regelprüfung. Vorher
+    /// rechneten sie mit allen importierten Trades: Ein Verkauf von 14:30 mit 20 Verlust stand schon um 12:00 als
+    /// Tagesverlust mit dem Zusatz „sicher“ da, während die eigenen Regeln den Trade noch nicht prüften (achte
+    /// ChatGPT-Prüfung 29.12.2026, I3). Ohne Trades mit Schluss nach `jetzt` dasselbe Ergebnis wie ohne Zeitpunkt.
+    /// - Parameter zeitzone: Zeitzone des Nutzers, wie oben; ein Schluss nur mit Datum zählt mit seinem Tag dort.
+    public static func pruefe(_ trades: [Trade], regeln: PropFirmRegeln, zeitzone: TimeZone, jetzt: Date) -> Ergebnis {
+        pruefe(Regelpruefung.geschlossenBis(jetzt, trades, zeitzone: zeitzone), regeln: regeln, zeitzone: zeitzone)
+    }
+
     /// Liegt ein Samstag 00:00 Ortszeit der Firma zwischen Eröffnung und Schluss?
     static func ueberSamstag(von: Date, bis: Date, _ kalender: Calendar) -> Bool {
         var tag = kalender.startOfDay(for: von)

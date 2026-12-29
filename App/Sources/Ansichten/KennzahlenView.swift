@@ -85,10 +85,13 @@ struct UeberblickReiter: View {
         let waehrung = modell.summenwaehrung
         // Regelverstöße wie in Disziplin und Monatsbericht, nicht Fehlermuster (Codex-Review B1). Gezählt über alle
         // gefilterten Trades, auch ohne EZB-Kurs; die Beträge nur, wo es einen Kurs gibt.
-        let verletzt = modell.verletzteTrades
+        // „Ohne Regelbrüche“ über dieselben Trades wie die Disziplin: nur die, deren Einstieg gekommen ist. Vorher
+        // stand hier das Ergebnis eines noch nicht geprüften Trades (achte ChatGPT-Prüfung 29.12.2026, I4).
+        let jetzt = Date()
+        let verletzt = modell.verletzteTradeIDs(jetzt: jetzt)
         let anzahlRegelbruch = modell.trades.filter { verletzt.contains($0.id) }.count
         let mitRegelbruch = modell.angeglicheneTrades.filter { verletzt.contains($0.id) }
-        let ohneRegelbruch = modell.angeglicheneTrades.filter { !verletzt.contains($0.id) }
+        let ohneRegelbruch = modell.tradesOhneRegelbruch(verletzt, jetzt: jetzt)
         return LazyVGrid(columns: Raster.kacheln, spacing: Abstand.kachelAbstand) {
             Kachel(titel: "Netto",
                    wert: Format.geld(kennzahlen.netto, waehrung),

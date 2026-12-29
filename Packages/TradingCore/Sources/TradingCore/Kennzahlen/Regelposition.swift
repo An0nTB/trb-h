@@ -46,7 +46,7 @@ struct Regelposition {
         /// Positionen (`Ausfuehrung.stelle`): Am selben Tag zählt der Kauf vor dem Verkauf.
         var tagesende: Date?
         /// Risiko aus dem Stop für den ganzen Teil in Kontowährung (Ticket, offene Position, Trade ohne Einstand je
-        /// Kauf).
+        /// Kauf). 0: ein Stop, aus dem sich kein Betrag ergibt. `nil`: kein Stop, oder ein Trade ohne Wechselkurs.
         var ausStop: Decimal?
         /// Geplantes Risiko des Tickets in Kontowährung, auch neben einem Risiko aus dem Stop: Der Plan gilt je
         /// Position und steht den übrigen Stücken zu (ChatGPT-Prüfung 23.12.2026, D6).
@@ -89,9 +89,16 @@ struct Regelposition {
             menge = (t.lots + stueckeImRest) * (t.splitfaktor ?? 1)
             lose = kaeufe
             // Ohne Einstand je Kauf tragen die Stücke im Rest je Stück dasselbe Risiko wie die verkauften.
-            ausStop = ohneBetrag ? nil : t.stopRisiko.map { risiko in
+            let betragAusStop = t.stopRisiko.map { risiko in
                 stueckeImRest > 0 && t.lots > 0 ? risiko * (t.lots + stueckeImRest) / t.lots : risiko
             }
+            // Ein Stop ohne Betrag daraus (am Einstand, im Gewinn, ohne Wert je Kurspunkt) ist eine Angabe: 0 wie
+            // beim offenen Ticket (`OffenerTrade.stopRisiko`), nicht `nil` wie ohne Stop. Vorher stand ein
+            // geschlossen importiertes Ticket mit Stop am Einstand, dessen Schluss erst nach „jetzt“ lag, unter
+            // „ohne Stop und Risiko“ (achte ChatGPT-Prüfung 29.12.2026, I8). Für die Summe ändert sich nichts:
+            // `stopRisiko(bis:)` lässt 0 fallen, der Plan gilt weiter.
+            let stopOhneBetrag: Decimal? = t.stopLoss == nil ? nil : 0
+            ausStop = ohneBetrag ? nil : betragAusStop ?? stopOhneBetrag
             geplant = t.geplantesRisiko.flatMap { $0 > 0 ? $0 : nil }
             stoprisiken = ohneBetrag ? nil : Self.stoprisiken(t)
         }
@@ -161,13 +168,14 @@ struct Regelposition {
             return bisher > 0 ? bisher : nil
         }
 
-        /// Fehlt dem Teil an `stelle` jede Angabe aus dem Stop? Ein Stop am Einstand oder im Gewinn eines offenen
-        /// Tickets ist eine Angabe (Risiko 0), ebenso ein Stop, zu dem der Auszug keinen Betrag hergibt
-        /// (`OffenerTrade.stopRisiko`, F12): Ohne Plan trägt das Ticket 0 und steht nicht unter „ohne Stop und
-        /// Risiko“, denn einen Stop hat es.
-        func ohneStop(bis stelle: Kaufstelle) -> Bool {
-            stoprisiken == nil ? ausStop == nil : stopRisiko(bis: stelle) == nil
-        }
+        /// Fehlt dem Teil jede Angabe aus dem Stop? Ein Stop am Einstand oder im Gewinn ist eine Angabe (Risiko 0),
+        /// ebenso ein Stop, zu dem sich kein Betrag ergibt (`OffenerTrade.stopRisiko`, F12): Ohne Plan trägt der
+        /// Teil 0 und steht nicht unter „ohne Stop und Risiko“, denn einen Stop hat er. Das gilt für jeden Trade mit
+        /// Stop, offen wie geschlossen, Ticket wie Trade aus Ausführungen. Vorher fragte ein Trade mit Einstand je
+        /// Kauf nach dem Betrag bis zur Stelle: Mit einem im Journal nachgetragenen Stop am Einstand galt er als
+        /// stopplos (achte ChatGPT-Prüfung 29.12.2026, I8). Ohne Wechselkurs bleibt `ausStop` leer: Der Betrag in
+        /// fremder Währung ist unbekannt, nicht 0.
+        var ohneStop: Bool { ausStop == nil }
 
         /// Hat den Teil ein Kauf ohne eigene Entscheidung eröffnet: Steht an seinem Beginn nur eine
         /// Sparplan-Ausführung oder Gutschrift (`Einstiegslos.automatisch`)? Dann hängt an dieser Eröffnung kein
@@ -296,7 +304,7 @@ struct Regelposition {
     /// Sein Betrag fehlt dann in `risiko(bei:)`. Der Plan gilt je Position: Mit ihm trägt jeder Teil seinen Anteil.
     func ohneRisiko(bei stelle: Kaufstelle) -> Bool {
         guard plan == nil else { return false }
-        return teile.contains { $0.offen(bei: stelle, eigene: false) && $0.ohneStop(bis: stelle) }
+        return teile.contains { $0.offen(bei: stelle, eigene: false) && $0.ohneStop }
     }
 
     /// Käufe nach der Eröffnung in ihrer Reihenfolge: von verkauften Teilen und vom offenen Rest. Ein Kauf mit

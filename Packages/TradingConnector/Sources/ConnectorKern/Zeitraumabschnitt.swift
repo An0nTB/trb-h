@@ -57,6 +57,7 @@ extension Anfrage {
     /// das. Trades ohne EZB-Kurs lassen sich an den Grenzen der Firma nicht messen; sie sind wie in der App nicht
     /// geprüft, und die Zeile nennt ihre Zahl. Vorher fehlte die Zeile in fremder Währung, während die Regeltreue
     /// derselben Antwort Verstöße zählte, gemessen an fremden Beträgen (vierte ChatGPT-Prüfung 24.12.2026, E14).
+    /// Geprüft ist zum Stand des Exports (`export.erstellt`): Ein Trade mit Schluss danach zählt noch nicht (I3).
     func propFirmzeile(_ b: Zeitraumbericht) -> String? {
         guard let firma = konto.regeln?.propFirm else { return nil }
         let gezeigt = b.auswertung.trades
@@ -67,7 +68,8 @@ extension Anfrage {
         // steht an einem Trade; zeigt die Antwort ihn nicht, hieße „kein Verstoß“ sonst: keiner im Konto.
         var weitere = ""
         if teilantwort {
-            let imKonto = PropFirmPruefung.pruefe(regelkonto.trades, regeln: firma, zeitzone: zeitzone).verstoesse
+            let imKonto = PropFirmPruefung.pruefe(regelkonto.trades, regeln: firma, zeitzone: zeitzone,
+                                                  jetzt: export.erstellt).verstoesse
             let satz = ausserhalb(imKonto.map { (trade: $0.trade, art: $0.art) }, name: \.bezeichnung)
             if !satz.isEmpty { weitere = " " + satz }
         }
@@ -88,11 +90,21 @@ extension Anfrage {
             }
         }
         let ohneKursSonst = ohneKursNichtGezeigt
-        let ungeprueft = ohneKurs + ohneKursSonst == 0 ? ""
+        var ungeprueft = ohneKurs + ohneKursSonst == 0 ? ""
             : " Ohne EZB-Kurs am Schlusstag nicht geprüft: \(ohneKurs) Trades dieser Antwort, \(ohneKursSonst) "
                 + "weitere im Konto; ihre Ergebnisse fehlen in den Salden."
+        // Die Firma rechnet nur mit Trades, deren Schluss zum Stand des Exports gekommen ist, wie die eigenen Regeln
+        // (`PropFirmPruefung.pruefe` mit `jetzt`). Vorher meldete die Zeile den Tagesverlust eines Verkaufs von
+        // 14:30 schon um 12:00, unter dem Satz „Noch nicht geprüft“ der eigenen Regeln (achte ChatGPT-Prüfung
+        // 29.12.2026, I3). Die Zahl der geprüften Trades und der Satz dazu folgen derselben Menge.
+        let geschlossen = Regelpruefung.geschlossenBis(export.erstellt, gezeigt, zeitzone: zeitzone)
+        let geprueft = geschlossen.count - ohneKursGezeigt(geschlossen).count
+        let spaeter = gezeigt.count - ohneKurs - geprueft
+        if spaeter > 0 {
+            ungeprueft += " Noch nicht geprüft: \(spaeter) Trades mit Schluss nach dem Stand des Exports "
+                + "(\(Format.datum(export.erstellt, zeitzone, mitZeit: true))). Sie zählen, sobald ihre Zeit da ist."
+        }
         guard !b.propFirmVerstoesse.isEmpty else {
-            let geprueft = gezeigt.count - ohneKurs
             let kein = teilantwort ? "kein Verstoß an den \(geprueft) geprüften Trades dieser Antwort."
                                    : "kein Verstoß im Zeitraum (\(geprueft) Trades geprüft)."
             return "Prop-Firm-Regeln: " + kein + pruefweg + weitere + ungeprueft

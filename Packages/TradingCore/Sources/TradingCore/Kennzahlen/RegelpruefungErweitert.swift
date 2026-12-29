@@ -324,10 +324,10 @@ extension Regelpruefung {
     }
 
     /// Jetzt offene Positionen, bei denen ein offener Teil weder eine Angabe aus dem Stop noch einen Plan trägt
-    /// (`Regelposition.ohneRisiko`): Ihr Betrag fehlt in `offenesRisiko`. Ein Ticket mit Stop zählt hier nie, auch
-    /// wenn sich aus dem Stop kein Betrag ergibt (`OffenerTrade.stopRisiko`). Gezählt werden Positionen wie dort,
-    /// nicht offene Käufe; ein Plan am verkauften Teil gilt für den Rest (D2). Im Kalender des Nutzers wie
-    /// `offenesRisiko`.
+    /// (`Regelposition.ohneRisiko`): Ihr Betrag fehlt in `offenesRisiko`. Ein Ticket oder Trade mit Stop zählt hier
+    /// nie, auch wenn sich aus dem Stop kein Betrag ergibt (`OffenerTrade.stopRisiko`; achte ChatGPT-Prüfung
+    /// 29.12.2026, I8). Gezählt werden Positionen wie dort, nicht offene Käufe; ein Plan am verkauften Teil gilt
+    /// für den Rest (D2). Im Kalender des Nutzers wie `offenesRisiko`.
     public static func offeneOhneRisiko(_ trades: [Trade], offene: [OffenerTrade], ohneBetrag: Set<String> = [],
                                         zeitzone: TimeZone, jetzt: Date = Date()) -> Int {
         let kalender = Tiefenanalyse.kalender(zeitzone)
