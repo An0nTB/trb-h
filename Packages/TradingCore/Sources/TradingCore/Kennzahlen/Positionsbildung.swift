@@ -128,12 +128,19 @@ public enum Positionsbildung {
     /// Ein Bestand je Kennung und Währung. Gleichgesetzte Währungen (`Referenzkurse.gleichgesetzt`, USDT wie USD)
     /// sind derselbe Bestand: ETH über ETH/USD gekauft und über ETH/USDT verkauft schließt die Position
     /// (ChatGPT-Gegenprüfung 22.12.2026, Befund 16). Krypto-Paare tragen die Gegenwährung auch in der Kennung.
+    /// Fehlt die Kennung (leeres ISIN-Feld), führt der Name den Bestand: Sonst lägen alle Werte ohne Kennung in
+    /// einem Bestand, und der Verkauf des einen verbrauchte den Kauf des anderen (achte ChatGPT-Prüfung
+    /// 29.12.2026, I17). Das Fragezeichen davor hält den Namen von jeder echten Kennung getrennt.
     private struct Bestand: Hashable {
         var kennung: String
         var waehrung: String
         init(_ a: Ausfuehrung) {
             waehrung = Referenzkurse.code(a.waehrung)
-            kennung = Self.kennung(a.kennung)
+            if a.kennung.trimmingCharacters(in: .whitespaces).isEmpty {
+                kennung = "?" + a.name.trimmingCharacters(in: .whitespaces).lowercased()
+            } else {
+                kennung = Self.kennung(a.kennung)
+            }
         }
 
         /// Kennung eines Paars mit gleichgesetzter Gegenwährung als die ihres Ziels: „ETH/USDT“ wird „ETH/USD“.
