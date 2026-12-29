@@ -126,7 +126,8 @@ public enum CoinbaseCSV {
         let zeit = try r.zeit()
         func ausfuehrung(_ id: String, _ basis: String, _ seite: Side, menge: Decimal, preis: Decimal,
                          betrag: Decimal, gebuehr: Decimal, ertrag: Bool = false) -> Ausfuehrung {
-            Ausfuehrung(id: id, zeit: zeit, kennung: KryptoWerte.kennung(basis, gegen), name: basis, seite: seite,
+            Ausfuehrung(id: id, zeit: zeit, bruchteil: CSVWerte.bruchteil(zeitpunkt: r.feld("zeit")),
+                        kennung: KryptoWerte.kennung(basis, gegen), name: basis, seite: seite,
                         menge: menge, preis: preis, betrag: betrag, gebuehr: gebuehr, waehrung: gegen,
                         ertrag: ertrag, produktart: .krypto, rohzeile: r.z)
         }

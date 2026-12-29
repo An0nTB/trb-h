@@ -105,7 +105,8 @@ enum CSVWerte {
         return wert
     }
 
-    /// „2026-03-02“ und „10:01:15“ (Sekundenbruchteile werden ignoriert) in der Zeitzone der Quelle.
+    /// „2026-03-02“ und „10:01:15“ in der Zeitzone der Quelle. Sekundenbruchteile fallen hier weg; die Importer
+    /// reichen sie als `Ausfuehrung.bruchteil` weiter (`bruchteil(uhrzeit:)`).
     static func zeit(datum: String, uhrzeit: String, zeitzone: TimeZone, zeile: Int) throws -> Date {
         let d = datum.split(separator: "-").map { Int($0) }
         let u = uhrzeit.prefix(8).split(separator: ":").map { Int($0) }
@@ -116,6 +117,21 @@ enum CSVWerte {
                                                             hour: u[0], minute: u[1], second: u[2]))
         else { throw CSVImportFehler.ungueltigeZeit(zeile: zeile, text: "\(datum) \(uhrzeit)") }
         return zeit
+    }
+
+    /// Sekundenbruchteil einer Uhrzeit in Nanosekunden: „10:01:15.1234“ ergibt 123.400.000, „10:01:15“ ergibt 0.
+    /// Punkt oder Komma, höchstens neun Stellen, weitere fallen weg. Für `Ausfuehrung.bruchteil`.
+    static func bruchteil(uhrzeit: String) -> Int {
+        let rest = uhrzeit.dropFirst(8)
+        guard rest.first == "." || rest.first == "," else { return 0 }
+        let ziffern = rest.dropFirst().prefix { $0.isASCII && $0.isNumber }.prefix(9)
+        return Int(ziffern + String(repeating: "0", count: 9 - ziffern.count)) ?? 0
+    }
+
+    /// Sekundenbruchteil eines Zeitpunkts „2026-03-02 10:01:15.1234“ oder „2026-03-02T10:01:15.123Z“ (Datum mit
+    /// zehn Zeichen, ein Trennzeichen, dann die Uhrzeit), in Nanosekunden.
+    static func bruchteil(zeitpunkt: String) -> Int {
+        bruchteil(uhrzeit: String(zeitpunkt.trimmingCharacters(in: .whitespaces).dropFirst(11)))
     }
 
     /// Mitternacht UTC: So schreiben Broker Buchungen, die nur ein Datum haben.

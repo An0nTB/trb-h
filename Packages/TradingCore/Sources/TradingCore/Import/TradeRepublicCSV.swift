@@ -59,8 +59,8 @@ public enum TradeRepublicCSV {
                 let preis = try zahl("price")
                 let beschreibung = feld("description")
                 return Ausfuehrung(
-                    id: feld("transaction_id"), zeit: zeit, nurDatum: nurDatum, kennung: feld("symbol"),
-                    name: feld("name"), seite: seite, menge: menge,
+                    id: feld("transaction_id"), zeit: zeit, bruchteil: CSVWerte.bruchteil(zeitpunkt: feld("datetime")),
+                    nurDatum: nurDatum, kennung: feld("symbol"), name: feld("name"), seite: seite, menge: menge,
                     preis: preis != 0 || menge == 0 ? preis : abs(betrag) / menge, betrag: betrag,
                     gebuehr: try zahl("fee"), steuer: try zahl("tax"), waehrung: feld("currency"),
                     sparplan: beschreibung.hasPrefix("Savings plan") || beschreibung.contains("Sparplan"),
