@@ -140,7 +140,7 @@ struct BerichtUeberblick: View {
         VStack(alignment: .leading, spacing: BerichtMass.abschnittAbstand) {
             BerichtAbschnitt(titel: "Kennzahlen", untertitel: untertitel) {
                 if auswertung.trades.isEmpty {
-                    BerichtHinweis(String(localized: "Kein Trade geschlossen \(kontext.inDerSpanne)."))
+                    BerichtHinweis(Self.leerText(ohneKurs: bericht.ohneKurs, inDerSpanne: kontext.inDerSpanne))
                 } else {
                     BerichtKennzahlen(auswertung: auswertung, waehrung: kontext.waehrung, vergleichsname: kontext.vergleichsname)
                 }
@@ -165,6 +165,19 @@ struct BerichtUeberblick: View {
             }
             .frame(width: BerichtMass.breite, alignment: .leading)
         }
+    }
+
+    /// Satz unter „Kennzahlen“, wenn kein Trade der Spanne in den Summen steht. Sind Trades geschlossen und fehlt
+    /// jedem der EZB-Kurs am Schlusstag, nennt er die Kurslücke mit ihrer Zahl. Vorher stand auch dann „Kein Trade
+    /// geschlossen“, und der Hinweis kam erst auf Seite 3 (achte ChatGPT-Prüfung 29.12.2026, I11).
+    /// - Parameters:
+    ///   - ohneKurs: Trades der Spanne ohne EZB-Kurs (`Zeitraumbericht.ohneKurs`).
+    ///   - inDerSpanne: `BerichtKontext.inDerSpanne`, etwa „in diesem Monat“.
+    static func leerText(ohneKurs: Int, inDerSpanne: String) -> String {
+        if ohneKurs > 0 {
+            return String(localized: "Kein Trade \(inDerSpanne) steht in den Kennzahlen. Ohne EZB-Kurs am Schlusstag: \(ohneKurs) Trades.")
+        }
+        return String(localized: "Kein Trade geschlossen \(inDerSpanne).")
     }
 
     private var untertitel: String {

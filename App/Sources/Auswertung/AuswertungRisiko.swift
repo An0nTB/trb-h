@@ -37,8 +37,10 @@ struct VerteilungKarte: View {
             .labelsHidden()
             .fixedSize()
             if klassen.isEmpty {
-                Erklaerung(inR ? String(localized: "Kein Trade mit bekanntem Risiko. Ohne Risiko aus einem Stop und ohne geplantes Risiko gibt es kein R.")
-                               : String(localized: "Keine Trades im gewählten Zeitraum."))
+                // Fehlt allen Trades der EZB-Kurs, sagt die Karte das (achte ChatGPT-Prüfung 29.12.2026, I11).
+                let leer = inR ? String(localized: "Kein Trade mit bekanntem Risiko. Ohne Risiko aus einem Stop und ohne geplantes Risiko gibt es kein R.")
+                               : String(localized: "Keine Trades im gewählten Zeitraum.")
+                Erklaerung(modell.leerMeldung(leer))
             } else {
                 histogramm(klassen)
             }

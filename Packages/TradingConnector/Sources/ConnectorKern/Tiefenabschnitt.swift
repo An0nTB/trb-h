@@ -13,7 +13,10 @@ extension Ausgabe {
         var t = ["# Henry · Tiefenanalyse \(Format.zeitraum(a.zeitraum, zone))", kopf(anfrage)]
         if let hinweis = anfrage.vorgabe { t.append(hinweis) }
         guard !trades.isEmpty else {
-            t.append("Keine Trades im Zeitraum.")
+            // Fehlt allen Trades des Zeitraums der EZB-Kurs, nennt der Satz die Kurslücke, und Best-Exit rechnet sie
+            // in R wie die App (achte ChatGPT-Prüfung 29.12.2026, Nebenbeobachtung zu I11 und I2).
+            t.append(anfrage.keineTradesSatz)
+            t.append(contentsOf: anfrage.bestExitAbschnittFuerR(trades))
             return t.joined(separator: "\n")
         }
         t.append(contentsOf: rAbschnitt(anfrage, trades))
@@ -23,7 +26,7 @@ extension Ausgabe {
         t.append(contentsOf: musterkostenAbschnitt(a))
         t.append(contentsOf: drawdownAbschnitt(trades, zone))
         t.append(contentsOf: scoreAbschnitt(anfrage, b))
-        t.append(contentsOf: anfrage.bestExitAbschnitt(trades))
+        t.append(contentsOf: anfrage.bestExitAbschnittFuerR(trades))
 
         t.append("\n## Datenlage")
         let k = a.kennzahlen
@@ -298,14 +301,17 @@ extension Ausgabe {
 
 extension Anfrage {
     /// Best-Exit der Trades mit R (`BestExitAuswertung`) aus den Analysen der App, auch mit angenommenem Risiko
-    /// (Kern 0.26.0); leer, wenn die App für keinen Trade des Zeitraums Minutenkerzen hat. Warum ein Trade fehlt,
-    /// sagt der Kern (`BestExit.ausschluss`), nicht die Differenz der Anzahlen: Ein Trade ohne Kursbewegung hat
-    /// Kerzen und stand vorher als „ohne Minutenkerzen“ (sechste ChatGPT-Prüfung 27.12.2026, GÜ1).
+    /// (Kern 0.26.0); leer, wenn das Konto keine Ausstiegsdaten führt (wer keine Minutenkerzen nutzt) oder der
+    /// Zeitraum keinen Trade hat. Warum ein Trade fehlt, sagt der Kern (`BestExit.ausschluss`), nicht die Differenz
+    /// der Anzahlen: Ein Trade ohne Kursbewegung hat Kerzen und stand vorher als „ohne Minutenkerzen“ (sechste
+    /// ChatGPT-Prüfung 27.12.2026, GÜ1).
     /// Scheiden alle Trades aus, steht der Abschnitt mit den Gründen da, ohne Tabelle. Vorher fehlte er dann ganz:
     /// Ein Trade mit Plan und Minutenkerzen, aber ohne Kursbewegung, blieb ohne ein Wort (siebte ChatGPT-Prüfung
-    /// 28.12.2026, H19).
+    /// 28.12.2026, H19). Das gilt auch, wenn die App für keinen Trade des Zeitraums Minutenkerzen hat: Der Grund
+    /// „ohne Minutenkerzen“ steht dann mit seiner Zahl da wie auf der Karte der App. Vorher blieb der Abschnitt in
+    /// dieser Lage weg, etwa für jeden Monat vor dem automatischen Abruf (achte ChatGPT-Prüfung 29.12.2026, I10).
     func bestExitAbschnitt(_ trades: [Trade]) -> [String] {
-        guard konto.ausstieg != nil else { return [] }
+        guard konto.ausstieg != nil, !trades.isEmpty else { return [] }
         let jeTrade = konto.ausstiegJeTrade
         let gruende = trades.map(BestExit.ausschluss)
         let moeglich = zip(trades, gruende).filter { $0.1 == nil }.map(\.0)
@@ -314,9 +320,6 @@ extension Anfrage {
         let ohneAbstand = gruende.filter { $0 == .ohneAbstand }.count
         let titel = "\n## Best-Exit (feste Ziele in R gegen den tatsächlichen Ausstieg)"
         guard !einzeln.isEmpty else {
-            // Nur wenn die App für mindestens einen Trade des Zeitraums Kerzen geschrieben hat: Wer keine
-            // Minutenkerzen nutzt, bekommt den Abschnitt weiter nicht.
-            guard trades.contains(where: { jeTrade[$0.id] != nil }) else { return [] }
             return [titel, "Kein Trade des Zeitraums ausgewertet. "
                 + Self.bestExitAusgelassen(ohneRisiko: ohneRisiko, ohneKerzen: moeglich.count, ohneAbstand: ohneAbstand)]
         }

@@ -12069,6 +12069,26 @@
         }
       }
     },
+    "Kein Trade %@ steht in den Kennzahlen. Ohne EZB-Kurs am Schlusstag: %lld Trades." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No trade %1 is in the statistics. Without an ECB rate on the closing day: %2 trades."
+          }
+        }
+      }
+    },
+    "Kein Trade des gewählten Kontos steht in den Summen. Ohne EZB-Kurs am Schlusstag: %lld Trades in Fremdwährung." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No trade in the selected account is in the totals. Without an ECB rate on the closing day: %lld trades in foreign currency."
+          }
+        }
+      }
+    },
     "Kein Trade dieses Kontos trägt das Setup. Die Karte und ihre Kriterien verschwinden." : {
       "localizations" : {
         "en" : {

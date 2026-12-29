@@ -82,6 +82,8 @@ public struct Anfrage: Sendable {
         // gegen die Beträge dieser Antwort. Vorher fielen hier die Betragsgrenzen weg, die Prop-Firm-Grenze blieb
         // und maß an fremden Beträgen (vierte ChatGPT-Prüfung 24.12.2026, E13 und E14).
         if waehrung != kontowaehrung { konto.ziele = [] }
+        // In Kontowährung ohne Wahl sind die übrigen Trades genau die ohne Kurs, mit oder ohne Kurse in der Datei.
+        let ohneKurs = wunsch.isEmpty && waehrung == kontowaehrung ? andere.values.flatMap { $0 } : []
         let zone = export.nutzerZeitzone
         let kalender = Self.kalender(zone)
         var vorgabe: String?
@@ -115,14 +117,15 @@ public struct Anfrage: Sendable {
                                   bis: Zeitspanne.monat(mit: letzter, zeitzone: zone).bis)
             vorgabe = "Kein Zeitraum angegeben, daher die Monate der gesuchten Tickets."
         } else {
+            // Fehlt jedem Trade des Kontos der EZB-Kurs, nennt die Meldung die Kurslücke, nicht „keine Trades“
+            // (achte ChatGPT-Prüfung 29.12.2026, Nebenbeobachtung zu I11).
             guard let letzter = konto.trades.map({ $0.schlussImKalender(kalender) }).max() else {
-                throw AnfrageFehler.keineTrades(export.bezeichnung(konto))
+                throw AnfrageFehler.ohneTrades(export.bezeichnung(konto), ohneKurs: ohneKurs,
+                                               kontowaehrung: kontowaehrung)
             }
             zeitraum = Zeitspanne.monat(mit: letzter, zeitzone: zone)
             vorgabe = "Kein Zeitraum angegeben, daher der letzte Monat mit Trades."
         }
-        // In Kontowährung ohne Wahl sind die übrigen Trades genau die ohne Kurs, mit oder ohne Kurse in der Datei.
-        let ohneKurs = wunsch.isEmpty && waehrung == kontowaehrung ? andere.values.flatMap { $0 } : []
         return Anfrage(export: export, konto: konto, zeitraum: zeitraum, vorgabe: vorgabe,
                        kontowaehrung: kontowaehrung, andereWaehrungen: andere, ohneKurs: ohneKurs,
                        umgerechnet: umgerechnet, alleTrades: alleTrades, angleichskurse: angleichskurse,
@@ -272,6 +275,9 @@ public enum AnfrageFehler: Error, Equatable, Sendable {
     case vonOhneBis
     case bisVorVon(String, String)
     case keineTrades(String)
+    /// Konto, Zahl der Trades ohne EZB-Kurs am Schlusstag, Kontowährung, Währungen dieser Trades: Das Konto hat
+    /// Trades, aber keinen in den Summen (`AnfrageFehler.ohneTrades`).
+    case keinTradeMitKurs(String, Int, String, [String])
     case waehrungUnbekannt(String, [String])
 
     /// Meldung für Claude, mit dem, was stattdessen geht.
@@ -300,6 +306,10 @@ public enum AnfrageFehler: Error, Equatable, Sendable {
             "ZEITRAUM UNGÜLTIG: \(von) bis \(bis). Gültige Tage angeben, `bis` nicht vor `von`."
         case let .keineTrades(konto):
             "KEINE TRADES: Für \(konto) sind noch keine abgeschlossenen Trades exportiert."
+        case let .keinTradeMitKurs(konto, anzahl, kontowaehrung, waehrungen):
+            "KEIN TRADE MIT EZB-KURS: Für \(konto) sind \(anzahl) abgeschlossene Trades exportiert, aber keiner hat "
+                + "einen EZB-Kurs am Schlusstag. Sie lassen sich nicht in \(kontowaehrung) umrechnen und stehen in "
+                + "keiner Summe. " + Anfrage.waehrungsweg(waehrungen)
         case let .waehrungUnbekannt(wunsch, vorhanden):
             "WÄHRUNG UNBEKANNT: „\(wunsch)“ kommt in diesem Konto nicht vor. "
                 + "Vorhanden: \(vorhanden.joined(separator: ", "))."

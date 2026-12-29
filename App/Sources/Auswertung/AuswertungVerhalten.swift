@@ -56,7 +56,8 @@ struct TagesverlaufKarte: View {
                     Erklaerung(String(localized: "\(verlauf.ohneUhrzeit.count) Trades ohne Uhrzeit zählen im Tagesergebnis, fehlen im Zeitstrahl."))
                 }
             } else {
-                Erklaerung(String(localized: "Keine Trades im gewählten Zeitraum."))
+                // Fehlt allen Trades der EZB-Kurs, sagt die Karte das (achte ChatGPT-Prüfung 29.12.2026, I11).
+                Erklaerung(modell.leerMeldung(String(localized: "Keine Trades im gewählten Zeitraum.")))
             }
             Erklaerung(String(localized: "Linie: laufende Summe des Tages nach jedem Schluss. Orange hinterlegt: Revanche-Trade nach einem Verlust. Rot hinterlegt: Überhandeln, mehr Trades als an üblichen Tagen."))
         }
