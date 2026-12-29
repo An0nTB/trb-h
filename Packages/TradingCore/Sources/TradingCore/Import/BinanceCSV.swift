@@ -77,6 +77,7 @@ public enum BinanceCSV {
             let id = vergeben[roh]! == 1 ? roh : "\(roh)#\(vergeben[roh]!)"
             ergebnis.ausfuehrungen.append(Ausfuehrung(
                 id: id, zeit: try KryptoWerte.utc(feld("Date(UTC)"), zeile: zeile),
+                bruchteil: CSVWerte.bruchteil(zeitpunkt: feld("Date(UTC)")),
                 kennung: KryptoWerte.kennung(basis, gegen), name: basis, seite: kauf ? .buy : .sell,
                 menge: menge, preis: preis, betrag: kasse, gebuehr: gebuehr, waehrung: gegen,
                 produktart: .krypto, rohzeile: z))

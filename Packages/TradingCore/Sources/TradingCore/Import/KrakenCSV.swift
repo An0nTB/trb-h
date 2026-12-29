@@ -65,6 +65,7 @@ public enum KrakenCSV {
             let kosten = try zahl("cost")
             ergebnis.ausfuehrungen.append(Ausfuehrung(
                 id: feld("txid"), zeit: try KryptoWerte.utc(feld("time"), zeile: zeile),
+                bruchteil: CSVWerte.bruchteil(zeitpunkt: feld("time")),
                 kennung: KryptoWerte.kennung(paar.basis, paar.gegen), name: paar.basis,
                 seite: typ == "buy" ? .buy : .sell, menge: try zahl("vol"), preis: try zahl("price"),
                 betrag: typ == "buy" ? -kosten : kosten, gebuehr: -abs(try zahl("fee")),

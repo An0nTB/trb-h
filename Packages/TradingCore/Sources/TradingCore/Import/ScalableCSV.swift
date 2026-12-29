@@ -74,7 +74,8 @@ public enum ScalableCSV {
                 // außer der Name zeigt ein Hebelprodukt („… Short 8.000,00 Turbo Open End …“).
                 let preis = try zahl("price")
                 ergebnis.ausfuehrungen.append(Ausfuehrung(
-                    id: feld("reference"), zeit: zeit, nurDatum: nurDatum, kennung: isin, name: feld("description"),
+                    id: feld("reference"), zeit: zeit, bruchteil: CSVWerte.bruchteil(uhrzeit: feld("time")),
+                    nurDatum: nurDatum, kennung: isin, name: feld("description"),
                     seite: art == .kauf ? .buy : .sell, menge: menge,
                     preis: preis != 0 || menge == 0 ? preis : abs(betrag) / menge, betrag: betrag,
                     gebuehr: gebuehr, steuer: try zahl("tax"), waehrung: feld("currency"),

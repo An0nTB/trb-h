@@ -50,6 +50,7 @@ public enum BitpandaCSV {
             let fiat = feld("Fiat").uppercased()
             let asset = feld("Asset").uppercased()
             let zeit = try KryptoWerte.iso(feld("Timestamp"), zeile: zeile)
+            let bruchteil = CSVWerte.bruchteil(zeitpunkt: feld("Timestamp"))
             let betragFiat = try zahl("Amount Fiat")
             let fee = try zahl("Fee")
 
@@ -73,7 +74,7 @@ public enum BitpandaCSV {
                 let gebuehr = gebuehrInFiat ? -abs(fee) : 0
                 let kauf = typ == "buy"
                 ergebnis.ausfuehrungen.append(Ausfuehrung(
-                    id: id, zeit: zeit, kennung: KryptoWerte.kennung(asset, fiat), name: asset,
+                    id: id, zeit: zeit, bruchteil: bruchteil, kennung: KryptoWerte.kennung(asset, fiat), name: asset,
                     seite: kauf ? .buy : .sell, menge: try zahl("Amount Asset"),
                     preis: try zahl("Asset market price"),
                     betrag: kauf ? -(betragFiat + gebuehr) : betragFiat - gebuehr, gebuehr: gebuehr,
@@ -83,8 +84,8 @@ public enum BitpandaCSV {
                 }
             } else if (typ == "reward" || typ == "rewards") && geld && betragFiat > 0 {
                 ergebnis.ausfuehrungen.append(Ausfuehrung(
-                    id: id, zeit: zeit, kennung: KryptoWerte.kennung(asset, fiat), name: asset, seite: .buy,
-                    menge: try zahl("Amount Asset"), preis: try zahl("Asset market price"),
+                    id: id, zeit: zeit, bruchteil: bruchteil, kennung: KryptoWerte.kennung(asset, fiat), name: asset,
+                    seite: .buy, menge: try zahl("Amount Asset"), preis: try zahl("Asset market price"),
                     betrag: -betragFiat, waehrung: fiat, ertrag: true, produktart: art, rohzeile: z))
                 ergebnis.geldbewegungen.append(Geldbewegung(
                     id: Kontobewegungen.ertragskennung(id), zeit: zeit, art: .zinsen, betrag: betragFiat, waehrung: fiat,

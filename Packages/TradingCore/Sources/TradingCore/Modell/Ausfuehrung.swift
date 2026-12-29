@@ -7,6 +7,11 @@ public struct Ausfuehrung: Sendable, Equatable {
     /// Kennung des Brokers für den Vorgang (transaction_id, reference).
     public var id: String
     public var zeit: Date
+    /// Sekundenbruchteil der Zeit laut Quelle in Nanosekunden (0 bis 999.999.999); 0, wenn die Quelle keinen nennt.
+    /// Nur Merkmal der Reihenfolge: `zeit` bleibt auf der ganzen Sekunde, damit zwei Käufe derselben Sekunde ein
+    /// Einstieg bleiben. Die Positionsbildung ordnet gleiche Sekunden danach (siebte ChatGPT-Prüfung 28.12.2026,
+    /// HÜ1: Zwei Käufe derselben Sekunde gingen sonst nach der Kennung des Vorgangs ab statt nach der Börsenzeit).
+    public var bruchteil: Int
     /// Broker liefert nur das Datum (Uhrzeit 00:00:00); zählt nicht für Auswertungen nach Uhrzeit.
     public var nurDatum: Bool
     /// ISIN oder Symbol; Käufe und Verkäufe werden darüber zusammengeführt.
@@ -34,12 +39,14 @@ public struct Ausfuehrung: Sendable, Equatable {
     /// Zelltexte der Originalzeile (Regel 9: Rohzeile aufbewahren).
     public var rohzeile: [String]
 
-    public init(id: String, zeit: Date, nurDatum: Bool = false, kennung: String, name: String, seite: Side,
+    public init(id: String, zeit: Date, bruchteil: Int = 0, nurDatum: Bool = false, kennung: String, name: String,
+                seite: Side,
                 menge: Decimal, preis: Decimal, betrag: Decimal, gebuehr: Decimal = 0, steuer: Decimal = 0,
                 waehrung: String, sparplan: Bool = false, ertrag: Bool = false, produktart: Produktart = .unbekannt,
                 rohzeile: [String] = []) {
         self.id = id
         self.zeit = zeit
+        self.bruchteil = bruchteil
         self.nurDatum = nurDatum
         self.kennung = kennung
         self.name = name
