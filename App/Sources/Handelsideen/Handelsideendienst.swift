@@ -25,7 +25,7 @@ final class Handelsideendienst {
     }
 
     private let speicher: UserDefaults
-    /// Schalter in den Einstellungen (Doc 02 Nr. 96), Vorgabe an.
+    /// Schalter in den Einstellungen, ab Werk aus (Doc 02 Nr. 130).
     private(set) var eingeschaltet: Bool
     /// `nil`, solange der Nutzer keine Liste angelegt hat; dann bietet der Reiter den Vorschlag an.
     private(set) var werte: [Ideenwert]?
@@ -48,7 +48,10 @@ final class Handelsideendienst {
 
     init(speicher: UserDefaults = .standard) {
         self.speicher = speicher
-        eingeschaltet = speicher.object(forKey: Self.schluesselAn) as? Bool ?? true
+        // Ohne eigene Wahl aus. Bis 0.4.2 war die Vorgabe an: Wer damals schon eine Werteliste angelegt hat, nutzt die
+        // Handelsideen, und eine laufende Probe endet nicht still mit dem Update.
+        eingeschaltet = speicher.object(forKey: Self.schluesselAn) as? Bool
+            ?? (speicher.data(forKey: Self.schluesselWerte) != nil)
         let gespeichert = speicher.data(forKey: Self.schluesselWerte)
             .flatMap { try? JSONDecoder().decode([Ideenwert].self, from: $0) }
         hand = speicher.data(forKey: Self.schluesselHand)
