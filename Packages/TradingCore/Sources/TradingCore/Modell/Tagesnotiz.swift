@@ -98,11 +98,28 @@ public struct Tagesnotiz: Sendable, Equatable {
         self.geaendert = geaendert ?? erstellt
     }
 
-    /// Plan mit Inhalt, der vor `zeit` gespeichert war.
+    /// Plan mit Inhalt, der nicht nach `zeit` gespeichert war. Verglichen wird in ganzen Sekunden: Die Importer
+    /// lesen Käufe und Verkäufe auf die Sekunde, der Speicher hält den Plan auf die Millisekunde, und die
+    /// Exportdatei schreibt ganze Sekunden. Dieselbe Sekunde zählt als „vor“ (V6); ohne das Abrunden gälte ein
+    /// Plan von 08:00:00,500 vor einem Kauf von 08:00:00,800 (gelesen als 08:00:00) als zu spät, und App und
+    /// Erweiterung urteilten verschieden (achte ChatGPT-Prüfung 29.12.2026, I13).
     public func hatPlan(vor zeit: Date) -> Bool {
-        guard let erstellt = planErstellt else { return false }
-        return !plan.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && erstellt <= zeit
+        guard let erstellt = planErstellt, hatPlantext else { return false }
+        return Self.sekunde(erstellt) <= Self.sekunde(zeit)
     }
+
+    /// Plan mit Inhalt, der vor der Sekunde von `zeit` gespeichert war; die Sekunde selbst zählt nicht mehr.
+    /// Für das Ende eines Tages: Ein Plan vom ersten Augenblick des Folgetags stammt nicht mehr aus dem Lauf des
+    /// Tages (I14).
+    public func hatPlan(strengVor zeit: Date) -> Bool {
+        guard let erstellt = planErstellt, hatPlantext else { return false }
+        return Self.sekunde(erstellt) < Self.sekunde(zeit)
+    }
+
+    private var hatPlantext: Bool { !plan.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Abgerundet auf die ganze Sekunde, wie `Trade.sicherGeschlossen` vergleicht.
+    private static func sekunde(_ zeit: Date) -> TimeInterval { zeit.timeIntervalSinceReferenceDate.rounded(.down) }
 }
 
 /// Verweis auf ein Bild (Screenshot) im Bilderordner der App. Die Bilddaten selbst liegen nie im Speicher

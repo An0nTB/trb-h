@@ -157,11 +157,13 @@ extension Planwirkung {
             // H11: Ein Plan nach der Schranke eines Kaufs nur mit Datum ist sicher kein Plan vor dem ersten Trade.
             if let schranke = spaetestens[tag], notiz?.hatPlan(vor: schranke) != true { return .ohnePlan }
             if let zeit = erster[tag] { return notiz?.hatPlan(vor: zeit) == true ? .mitPlan : .ohnePlan }
-            // Ohne Uhrzeit: sicher vor dem ersten Trade ist nur ein Plan von vor Tagesbeginn.
+            // Ohne Uhrzeit: sicher vor dem ersten Trade ist nur ein Plan von vor Tagesbeginn; die Sekunde des
+            // Tagesbeginns zählt wie beim Kauf als „vor“. Ein Plan aus der ersten Sekunde des Folgetags entstand
+            // nach dem Tag und ist kein Plan aus seinem Lauf mehr (achte ChatGPT-Prüfung 29.12.2026, I14).
             let beginn = tag.beginn(in: zeitzone)
             let ende = Journaltag.gregorianisch(zeitzone).date(byAdding: .day, value: 1, to: beginn)!
             if notiz?.hatPlan(vor: beginn) == true { return .mitPlan }
-            return notiz?.hatPlan(vor: ende) == true ? .unklar : .ohnePlan
+            return notiz?.hatPlan(strengVor: ende) == true ? .unklar : .ohnePlan
         }
     }
 }
