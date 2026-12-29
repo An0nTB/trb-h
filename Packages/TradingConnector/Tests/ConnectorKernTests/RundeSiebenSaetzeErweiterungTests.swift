@@ -118,10 +118,14 @@ private func h19Abschnitt(_ anfrage: Anfrage) -> String {
     #expect(!text.contains("ohne Kursbewegung"))
 }
 
-/// Kontrolle: Hat die App für keinen Trade des Zeitraums Kerzen geschrieben, bleibt der Abschnitt weg wie bisher.
-/// N liegt im November ohne Kerzen, X im Dezember mit Kerzen: Die Antwort über den November trägt keinen Best-Exit,
-/// die über den Dezember schon.
-@Test func r7H19OhneKerzenImZeitraumBleibtDerAbschnittWegKontrolle() throws {
+/// Kontrolle: Hat die App für keinen Trade des Zeitraums Kerzen geschrieben, das Konto aber Analysen, steht der
+/// Abschnitt mit dem Grund da. N liegt im November ohne Kerzen, X im Dezember mit Kerzen: Die Antwort über den
+/// November nennt „1 ohne Minutenkerzen“ ohne Tabelle, die über den Dezember trägt die Tabelle.
+/// Bis zur achten ChatGPT-Prüfung (29.12.2026, I10) hielt dieser Test fest, dass der Abschnitt im November wegbleibt
+/// (`r7H19OhneKerzenImZeitraumBleibtDerAbschnittWegKontrolle`); die Karte der App nennt in der Lage die Gründe, und
+/// die Erweiterung tut es jetzt auch. Ein Konto ganz ohne Analysen bekommt den Abschnitt weiter nicht
+/// (`r8I10MitKerzenUndGanzOhneAnalysenKontrolle`).
+@Test func r7H19OhneKerzenImZeitraumStehtDerGrundKontrolle() throws {
     let n = h19Trade("N", um: "2026-11-10T09:00:00", bis: "2026-11-10T09:01:00", von: 100, nach: 101)
     let x = h19Trade("X", um: "2026-12-09T09:00:00", bis: "2026-12-09T09:01:00", von: 100, nach: 101)
     let export = try h19Datei([n, x], mitKerzen: [x])
@@ -129,7 +133,9 @@ private func h19Abschnitt(_ anfrage: Anfrage) -> String {
     let gezeigt: [String] = november.bericht().auswertung.trades.map { $0.id }
     #expect(gezeigt == ["N"])
     let ohne = h19Abschnitt(november)
-    #expect(ohne.isEmpty, "Abschnitt: \(ohne)")
+    #expect(ohne.contains("Kein Trade des Zeitraums ausgewertet. Ausgelassen: 0 ohne R, 1 ohne Minutenkerzen."),
+            "Abschnitt: \(ohne)")
+    #expect(!ohne.contains("| Ziel |"), "Abschnitt: \(ohne)")
     let dezember = try Anfrage.lies(["monat": "2026-12"], export: export)
     #expect(h19Abschnitt(dezember).contains("aus 1 Trades"))
 }

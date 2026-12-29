@@ -39,7 +39,8 @@ struct HeatmapKarte: View {
                 MassWahl(mass: $mass)
             }
             if heatmap.zellen.isEmpty {
-                Erklaerung(String(localized: "Keine Trades mit Uhrzeit im gewählten Zeitraum."))
+                // Fehlt allen Trades der EZB-Kurs, sagt die Karte das (achte ChatGPT-Prüfung 29.12.2026, I11).
+                Erklaerung(modell.leerMeldung(String(localized: "Keine Trades mit Uhrzeit im gewählten Zeitraum.")))
             } else {
                 raster
             }
@@ -171,6 +172,7 @@ struct ZeitBalkenKarte: View {
     let heatmap: Tiefenanalyse.Heatmap
     let mass: Balkenmass
     let waehle: (Drilldown) -> Void
+    @Environment(AppModell.self) private var modell
     @Environment(\.thema) private var thema
 
     var body: some View {
@@ -202,7 +204,8 @@ struct ZeitBalkenKarte: View {
                 .font(.headline)
                 .foregroundStyle(thema.text)
             if werte.isEmpty {
-                Erklaerung(String(localized: "Keine Trades mit Uhrzeit."))
+                // Wie in der Heatmap darüber (achte ChatGPT-Prüfung 29.12.2026, I11).
+                Erklaerung(modell.leerMeldung(String(localized: "Keine Trades mit Uhrzeit.")))
             } else {
                 ErgebnisBalken(werte: werte, mass: mass, waehle: waehle)
             }

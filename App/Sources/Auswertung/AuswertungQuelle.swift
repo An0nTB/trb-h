@@ -295,6 +295,18 @@ enum Auswertungsquelle {
         String(localized: "Kein Trade im gewählten Zeitraum steht in den Summen: Allen fehlt der EZB-Kurs am Schlusstag.")
     }
 
+    /// Leer-Meldung einer Karte der Auswertung. Steht kein Trade des Zeitraums in den Summen, weil allen der EZB-Kurs
+    /// am Schlusstag fehlt, nennt sie diesen Grund (`ohneTradesInSummen`); sonst bleibt der Satz der Karte. Vorher
+    /// sagten Heatmap, Balken, Verteilung und Tagesverlauf dann „Keine Trades …“ oder „Kein Trade mit bekanntem
+    /// Risiko“, obwohl der Zeitraum Trades hat (achte ChatGPT-Prüfung 29.12.2026, I11).
+    /// - Parameters:
+    ///   - sonst: Satz der Karte für einen Zeitraum ohne passende Trades.
+    ///   - inSummen: Trades des Zeitraums in den Summen (`AppModell.angeglicheneTrades`).
+    ///   - ohneKurs: Trades des Zeitraums ohne EZB-Kurs am Schlusstag (`AppModell.waehrungsstand`).
+    static func leerMeldung(_ sonst: String, inSummen: Int, ohneKurs: Int) -> String {
+        inSummen == 0 && ohneKurs > 0 ? ohneTradesInSummen : sonst
+    }
+
     /// Hinweis der Karte „Aufschlüsselung“ statt der Tabelle; `nil` ab zwei Gruppen. Vorher stand „Nur eine Gruppe“
     /// auch bei null Gruppen (siebte ChatGPT-Prüfung 28.12.2026, H21).
     static func aufschluesselungHinweis(gruppen: Int) -> String? {
@@ -317,6 +329,12 @@ enum Auswertungsquelle {
 }
 
 extension AppModell {
+    /// Leer-Meldung einer Karte der Auswertung für den gewählten Zeitraum: `sonst`, bei vollständiger Kurslücke der
+    /// Satz dazu (`Auswertungsquelle.leerMeldung`; achte ChatGPT-Prüfung 29.12.2026, I11).
+    func leerMeldung(_ sonst: String) -> String {
+        Auswertungsquelle.leerMeldung(sonst, inSummen: angeglicheneTrades.count, ohneKurs: waehrungsstand.ohneKurs)
+    }
+
     /// Leistungsscore des gewählten Zeitraums, gerechnet in Kontowährung wie im Kern und in der Erweiterung, auch
     /// wenn die App Summen in einer anderen Währung zeigt. In der Anzeigewährung verschoben die Tageskurse
     /// Gewinn-Verlust-Verhältnis, Profitfaktor und Drawdown: Dieselben Trades bekamen in App und Erweiterung

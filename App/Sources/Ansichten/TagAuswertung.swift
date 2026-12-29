@@ -54,11 +54,22 @@ struct PlanwirkungKarte: View {
                     .font(Schrift.beschriftung)
                     .foregroundStyle(thema.textSchwach)
             } else {
-                Text("Noch keine Trades im gewählten Konto.")
+                Text(verbatim: Self.leerText(ohneKurs: ohneKurs))
                     .font(Schrift.fliesstext)
                     .foregroundStyle(thema.textSchwach)
             }
         }
+    }
+
+    /// Satz der Karte, wenn kein Trade des Kontos in der Planwirkung steht. Hat das Konto Trades und fehlt jedem der
+    /// EZB-Kurs am Schlusstag, nennt er die Kurslücke mit ihrer Zahl. Vorher stand auch dann „Noch keine Trades im
+    /// gewählten Konto.“; der Satz mit der Zahl stand nur im anderen Zweig (achte ChatGPT-Prüfung 29.12.2026, I11).
+    /// - Parameter ohneKurs: Trades des Kontos in Fremdwährung ohne EZB-Kurs (`Waehrungsangleich.ohneKurs`).
+    static func leerText(ohneKurs: Int) -> String {
+        if ohneKurs > 0 {
+            return String(localized: "Kein Trade des gewählten Kontos steht in den Summen. Ohne EZB-Kurs am Schlusstag: \(ohneKurs) Trades in Fremdwährung.")
+        }
+        return String(localized: "Noch keine Trades im gewählten Konto.")
     }
 
     /// Tage nur mit Trades ohne Uhrzeit und Plan vom selben Tag (TradingCore 0.17.0): zählen auf keiner Seite.
