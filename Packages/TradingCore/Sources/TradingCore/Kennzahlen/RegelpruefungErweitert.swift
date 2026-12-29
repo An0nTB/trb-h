@@ -226,11 +226,19 @@ extension Regelpruefung {
     /// von UTC auf den Tagesbeginn des Nutzers: Traf es dort auf einen Kauf mit Uhrzeit, stand bei ihr ein anderer
     /// Teil vorn als in der App, und bei „offene Positionen“ trug eine andere Position den Verstoß (sechste
     /// ChatGPT-Prüfung 27.12.2026, G2).
+    /// - Parameters:
+    ///   - jetzt: Zeitpunkt für eine Rechnung an `stelleJetzt`: Was mit Uhrzeit danach liegt, steht hinter dieser
+    ///     Stelle (`Regelposition.Teil.hinterJetzt`). Ohne Angabe stehen alle Zeiten, wie sie gebucht sind.
+    ///   - mitSchluss: Mit `jetzt`: auch ein Schluss mit Uhrzeit nach `jetzt` rückt hinter die Stelle.
     static func regelpositionen(_ nachEroeffnung: [Trade], offene: [OffenerTrade],
-                                ohneBetrag: Set<String>, kalender: Calendar) -> [Regelposition] {
+                                ohneBetrag: Set<String>, kalender: Calendar, hinter jetzt: Date? = nil,
+                                mitSchluss: Bool = true) -> [Regelposition] {
         var teile: [[Regelposition.Teil]] = []
         var index: [String: Int] = [:]
-        func nimm(_ teil: Regelposition.Teil, _ schluessel: String?) {
+        let stelle = jetzt.map { stelleJetzt($0, kalender: kalender) }
+        func nimm(_ gebucht: Regelposition.Teil, _ schluessel: String?) {
+            var teil = gebucht
+            if let jetzt, let stelle { teil = gebucht.hinterJetzt(jetzt, stelle: stelle, mitSchluss: mitSchluss) }
             if let schluessel, let i = index[schluessel] {
                 teile[i].append(teil)
                 return
@@ -300,25 +308,9 @@ extension Regelpruefung {
         let kalender = Tiefenanalyse.kalender(zeitzone)
         let nachEroeffnung = trades.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
         let stelle = stelleJetzt(jetzt, kalender: kalender)
-        let eintraege = hinterJetzt(offene, jetzt: jetzt, stelle: stelle, kalender: kalender)
         return Regelposition.summe(
-            regelpositionen(nachEroeffnung, offene: eintraege, ohneBetrag: ohneBetrag, kalender: kalender)
+            regelpositionen(nachEroeffnung, offene: offene, ohneBetrag: ohneBetrag, kalender: kalender, hinter: jetzt)
                 .filter { $0.offen(bei: stelle) }.map { $0.risiko(bei: stelle) })
-    }
-
-    /// Die offenen Einträge für eine Rechnung an `stelleJetzt`: Ein Eintrag mit Uhrzeit nach `jetzt` steht hinter
-    /// dieser Stelle, auch wenn sie westlich von UTC abends bis zur nächsten Mitternacht des Nutzers reicht. Er
-    /// bleibt Teil seiner Position (größter Bestand, Anteil am Plan) und ist nur noch nicht gekauft; so zählen
-    /// Risikosumme und `jetztOffen` dieselben Einträge (Durchsicht zu Paket 4).
-    private static func hinterJetzt(_ offene: [OffenerTrade], jetzt: Date, stelle: Regelposition.Kaufstelle,
-                                    kalender: Calendar) -> [OffenerTrade] {
-        offene.map { eintrag in
-            let beginn = Regelposition.Teil(eintrag, kalender: kalender).beginn
-            guard !beginn.nurDatum, beginn.zeit > jetzt, beginn.zeit <= stelle.zeit else { return eintrag }
-            var spaeter = eintrag
-            spaeter.openTime = stelle.zeit.addingTimeInterval(1)
-            return spaeter
-        }
     }
 
     /// Wie oben über alle Trades eines Währungsangleichs; Trades ohne Kurs zählen mit ihrem geplanten Risiko.
@@ -338,8 +330,7 @@ extension Regelpruefung {
         let kalender = Tiefenanalyse.kalender(zeitzone)
         let nachEroeffnung = trades.sorted { ($0.openTime, $0.id) < ($1.openTime, $1.id) }
         let stelle = stelleJetzt(jetzt, kalender: kalender)
-        let eintraege = hinterJetzt(offene, jetzt: jetzt, stelle: stelle, kalender: kalender)
-        return regelpositionen(nachEroeffnung, offene: eintraege, ohneBetrag: ohneBetrag, kalender: kalender)
+        return regelpositionen(nachEroeffnung, offene: offene, ohneBetrag: ohneBetrag, kalender: kalender, hinter: jetzt)
             .filter { $0.ohneRisiko(bei: stelle) }.count
     }
 
@@ -370,7 +361,14 @@ extension Regelpruefung {
                                 stand: (Date) -> Decimal?) -> [Regelverstoss] {
         guard regeln.maxOffenePositionen != nil || regeln.maxOffenesRisiko != nil
                 || regeln.maxOffenesRisikoProzent != nil else { return [] }
-        let positionen = regelpositionen(nachEroeffnung, offene: offene, ohneBetrag: ohneBetrag, kalender: kalender)
+        // Ein Kauf mit Uhrzeit nach `jetzt` steht hinter der Stelle von jetzt, wie in Anzahl und Risikosumme
+        // (`offenJetzt`, `offenesRisiko`). Westlich von UTC reicht diese Stelle abends bis zur nächsten Mitternacht
+        // des Nutzers: Ein Kauf um 22:00 stand dort vor einer Buchung nur mit Datum vom laufenden UTC-Tag und galt
+        // bei ihr schon um 18:00 als offene Position. Sie trug beide Verstöße neben „1 offen“ und dem Risiko nur
+        // einer Position (siebte ChatGPT-Prüfung 28.12.2026, H8). Ein Schluss bleibt, wo er gebucht ist: Das Urteil
+        // über einen Einstieg soll nicht kippen, wenn der Schluss daneben kommt.
+        let positionen = regelpositionen(nachEroeffnung, offene: offene, ohneBetrag: ohneBetrag, kalender: kalender,
+                                         hinter: jetzt, mitSchluss: false)
 
         let risikoRegel = regeln.maxOffenesRisiko != nil || regeln.maxOffenesRisikoProzent != nil
         func risikogrenze(_ tag: Date) -> Decimal? {

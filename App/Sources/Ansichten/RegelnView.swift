@@ -62,7 +62,7 @@ struct Ampellampe: Identifiable {
             // (`Regelpruefung.Risikomass`). Das geplante Risiko steht hier nicht mehr, es ist kein Verstoß je Trade
             // (Tim 27.12.2026, Doc 02 Nr. 107). Vorher: ohne Stop mit Standard-Risiko 150 bei Grenze 100 Gelb mit
             // „größtes 150 von 100“ ohne Verstoß; bei Stop-Risiko 50 und Verlust 130 Rot mit „größtes 50 von 100“.
-            let mass = Regelpruefung.Risikomass(trades)
+            let mass = bezug.risikomass ?? Regelpruefung.Risikomass(trades)
             let stufe: Ampelstufe = hat(.risikoJeTrade) ? .rot
                 : (mass.stopRisiko ?? 0) >= grenze * 8 / 10 ? .gelb : .gruen
             let status = stufe == .rot ? verstoss : stufe == .gelb ? String(localized: "nah an der Grenze") : frei
@@ -143,9 +143,9 @@ struct RegelAmpelKarte: View {
             return (kopf, lampen)
         }
         let bezug = modell.ampelbezugOffen(jetzt: jetzt)
-        guard !bezug.offene.isEmpty else { return nil }
+        guard bezug.positionenOffen > 0 else { return nil }
         let lampen = Ampellampe.positionslampen(regeln: modell.regeln, waehrung: waehrung, bezug: bezug)
-        return (String(localized: "Noch kein Handelstag mit Trade im Zeitraum. Geprüft sind die \(OffenerTrade.positionen(bezug.offene)) offenen Positionen."), lampen)
+        return (String(localized: "Noch kein Handelstag mit Trade im Zeitraum. Geprüft sind die \(bezug.positionenOffen) offenen Positionen."), lampen)
     }
 
     private func farbe(_ stufe: Ampelstufe) -> Color {

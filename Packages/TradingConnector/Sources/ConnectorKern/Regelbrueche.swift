@@ -90,11 +90,12 @@ extension Anfrage {
         let arten = Regelverstoss.Art.allCases.filter { art in offenVerletzt.contains { $0.art == art } }
         // Positionen zählen wie der Kern, nicht die Einträge der Datei: Sie führt je offenem Kauf einen, zwei
         // offene Käufe eines Werts sind aber eine Position (ChatGPT-Prüfung 23.12.2026, D2).
-        let zumStand = offenZumStand
-        let position = Dictionary(zumStand.map { ($0.id, $0.positionskennung) }, uniquingKeysWith: { erste, _ in erste })
-        let verletzt = Set(offenVerletzt.map { position[$0.trade] ?? $0.trade }).count
+        // Offen ist zum Stand des Exports auch ein Trade, dessen Schluss erst danach liegt (`offenJetzt`): Er zählt
+        // mit seiner Position, zusammen mit einem offenen Rest daneben.
+        let offenJetzt = offenJetzt
+        let verletzt = Set(offenVerletzt.compactMap { offenJetzt.positionJeKennung[$0.trade] }).count
         return "Jetzt offen (Stand des Exports, \(Format.datum(export.erstellt, zeitzone, mitZeit: true))): "
-            + "\(verletzt) von \(OffenerTrade.positionen(zumStand)) offenen Positionen mit Verstoß ("
+            + "\(verletzt) von \(offenJetzt.positionen) offenen Positionen mit Verstoß ("
             + arten.map(\.bezeichnung).joined(separator: ", ") + ")."
     }
 
@@ -114,10 +115,18 @@ extension Anfrage {
     /// 27.12.2026, G3; Doc 02 Nr. 108).
     var offenZumStand: [OffenerTrade] { Regelpruefung.jetztOffen(offen, zeitzone: zeitzone, jetzt: export.erstellt) }
 
+    /// Die zum Stand des Exports offenen Positionen aus Trades und offenen Einträgen zusammen
+    /// (`Regelpruefung.offenJetzt`), wie in der Ampel der App: auch ein Trade, dessen Schluss erst nach dem Stand
+    /// liegt. Vorher zählte der Satz „Jetzt offen“ nur die Einträge der Datei, und der Verstoß an einem solchen
+    /// Trade fehlte darin (siebte ChatGPT-Prüfung 28.12.2026, H6).
+    var offenJetzt: Regelpruefung.OffenJetzt {
+        Regelpruefung.offenJetzt(regelkonto, offene: offen, zeitzone: zeitzone, jetzt: export.erstellt)
+    }
+
     /// Verstöße der jetzt offenen Positionen (Offene Positionen, offenes Risiko, Haltedauer), wie die Regel-Ampel
     /// der App sie zeigt.
     func offeneVerstoesse() -> [Regelverstoss] {
-        let ids = Set(offenZumStand.map(\.id))
+        let ids = offenJetzt.kennungen
         guard !ids.isEmpty else { return [] }
         return kontoverstoesse.filter { ids.contains($0.trade) }
     }
@@ -142,7 +151,13 @@ extension Anfrage {
         let imKonto = kontoverstoesse
         let gezeigt = Set((trades + ohneKurs).map(\.id))
         let verstoesse = imKonto.filter { gezeigt.contains($0.trade) }
-        let geprueft = trades.count + ohneKurs.count
+        // Geprüft ist ein Trade erst, wenn einer seiner Einstiege zum Stand des Exports da ist: Vorher prüft der
+        // Kern ihn nicht. Der Satz zählte trotzdem alle Trades des Zeitraums: „Kein Verstoß (2 Trades geprüft)“,
+        // wo um 12:00 nur der Trade von 09:00 geprüft war (siebte ChatGPT-Prüfung 28.12.2026, H10).
+        let gekommen = Regelpruefung.mitEinstieg(bis: export.erstellt, trades, zeitzone: zeitzone)
+        let geprueft = gekommen.count
+            + Regelpruefung.mitEinstieg(bis: export.erstellt, ohneKurs, zeitzone: zeitzone).count
+        let spaeter = trades.count + ohneKurs.count - geprueft
         // Grenzen der Playbookkarten sind Regeln wie die des Kontos: Ohne Verstoß entfiele sonst der Abschnitt und die
         // Antwort meldete „keine Regeln eingetragen“ (ChatGPT-Gegenprüfung 22.12.2026, Befund 26).
         let (jeSetup, nummernhinweis) = setupgrenzen
@@ -183,14 +198,14 @@ extension Anfrage {
         // behaupten weder eigene Grenzen noch einen Verstoß in der Firmenzeile: Sie kann „nicht geprüft“ lauten.
         let mitFirma = konto.regeln?.propFirm != nil
         if zeilen.isEmpty {
-            let urteil = teilantwort ? "Verstoß an den \(geprueft) Trades dieser Antwort."
+            let urteil = teilantwort ? "Verstoß an den \(geprueft) \(spaeter > 0 ? "geprüften " : "")Trades dieser Antwort."
                                      : "Verstoß im Zeitraum (\(geprueft) Trades geprüft)."
             t.append(mitFirma ? "Ohne die Regeln der Prop-Firm: kein " + urteil : "Kein " + urteil)
         } else {
             t.append(Format.tabelle(["Regel", "Trades", "Tage", "Netto dieser Trades"], zeilen))
             let betroffen = Set(verstoesse.map(\.trade))
             let mit = Kennzahlen(trades: trades.filter { betroffen.contains($0.id) })
-            let ohne = Kennzahlen(trades: trades.filter { !betroffen.contains($0.id) })
+            let ohne = Kennzahlen(trades: gekommen.filter { !betroffen.contains($0.id) })
             t.append("Trades mit mindestens einem Verstoß: \(betroffen.count) von \(geprueft), netto \(Format.zahl(mit.netto)), "
                 + "Erwartungswert \(Format.r(mit.erwartungswertR)). Ohne Verstoß: \(geprueft - betroffen.count) Trades, netto "
                 + "\(Format.zahl(ohne.netto)), Erwartungswert \(Format.r(ohne.erwartungswertR)). "
@@ -199,6 +214,10 @@ extension Anfrage {
                 t.append("Die Regeln der Prop-Firm zählen in dieser Tabelle und in „Ohne Verstoß“ nicht mit; zu ihnen "
                     + "steht unten eine eigene Zeile.")
             }
+        }
+        if spaeter > 0 {
+            t.append("Noch nicht geprüft: \(spaeter) Trades mit Einstieg nach dem Stand des Exports "
+                + "(\(Format.datum(export.erstellt, zeitzone, mitZeit: true))). Sie zählen, sobald ihre Zeit da ist.")
         }
         if !ohneKurs.isEmpty {
             let mitVerstoss = Set(verstoesse.map(\.trade)).intersection(ohneKurs.map(\.id)).count

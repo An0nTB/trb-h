@@ -1009,14 +1009,19 @@ final class AppModell {
         let offene = offeneRegelpositionen
         // Anzahl, Verstöße und Risikosumme für denselben Zeitpunkt: Ein Eintrag mit Einstieg nach jetzt zählt in
         // keiner der drei (sechste ChatGPT-Prüfung 27.12.2026, G3; Doc 02 Nr. 108).
-        let jetztOffen = Regelpruefung.jetztOffen(offene, zeitzone: zeitzone, jetzt: jetzt)
-        bezug.offene = jetztOffen
+        // Offen ist auch ein Trade, dessen Schluss erst nach jetzt liegt: Anzahl und Kennungen kommen aus denselben
+        // Positionen wie die Risikosumme (`Regelpruefung.offenJetzt`; siebte ChatGPT-Prüfung 28.12.2026, H6).
+        let offenJetzt = Regelpruefung.offenJetzt(angleich, offene: offene, zeitzone: zeitzone, jetzt: jetzt)
+        bezug.offene = Regelpruefung.jetztOffen(offene, zeitzone: zeitzone, jetzt: jetzt)
+        bezug.offenePositionen = offenJetzt.positionen
+        bezug.risikomass = Regelpruefung.Risikomass(tradesJeTradeGeprueft(am: stand.tag, jetzt: jetzt),
+                                                    zeitzone: zeitzone, jetzt: jetzt)
         bezug.offenesRisiko = Regelpruefung.offenesRisiko(angleich, offene: offene, zeitzone: zeitzone, jetzt: jetzt)
         bezug.offeneOhneRisiko = Regelpruefung.offeneOhneRisiko(angleich, offene: offene, zeitzone: zeitzone,
                                                                 jetzt: jetzt)
         bezug.standHeute = regeln.kontostand?.stand(bei: kalender.startOfDay(for: jetzt), trades: mitBetrag,
                                                     kalender: kalender)
-        bezug.offeneVerstoesse = offeneVerstoesse(jetztOffen, jetzt: jetzt)
+        bezug.offeneVerstoesse = offeneVerstoesse(an: offenJetzt.kennungen, jetzt: jetzt)
         return bezug
     }
 
