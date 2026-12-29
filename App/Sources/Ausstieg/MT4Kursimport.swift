@@ -41,6 +41,21 @@ struct MT4Kursdatei: Identifiable {
             ?? journal.first { !gross.isEmpty && $0.uppercased().hasPrefix(gross) }
             ?? (kern.isEmpty ? nil : kern)
     }
+
+    /// Zahl der Trades mit Uhrzeit, die Kerzen unter `schluessel` lesen und deren Haltedauer den Zeitraum der Datei
+    /// berührt, für die Vorschau des Imports. Gezählt wird nach dem Kerzenschlüssel (`Trade.kerzenschluessel`),
+    /// unter dem der Import speichert und die Ausstiegsanalyse liest, nicht nach dem Symbol: Ein Trade „BTC“ gegen
+    /// USDT liest unter „BTC/USDT“. Vorher zeigte die Vorschau für die Auswahl „BTC/USDT“ aus dem Menü 0 Trades und
+    /// für das getippte „BTC“ 1 Trade, obwohl dieser Trade dort nicht liest (achte ChatGPT-Prüfung 29.12.2026, I6).
+    /// Eigene Funktion statt Teil der Ansicht, damit ein Test sie prüfen kann.
+    /// - Parameter kontowaehrung: Währung des Kontos; sie wählt für einen Hand-Trade das Paar.
+    static func passendeTrades(_ trades: [Trade], schluessel: String, kontowaehrung: String?,
+                               von: Date, bis: Date) -> Int {
+        trades.filter { trade in
+            !trade.nurDatum && trade.openTime < bis && trade.closeTime > von
+                && trade.kerzenschluessel(kontowaehrung: kontowaehrung) == schluessel
+        }.count
+    }
 }
 
 /// Blatt zum Import von Minutenkursen aus dem MetaTrader-Verlaufszentrum (Doc 39, Paket B3): Symbol zuordnen,
@@ -191,8 +206,8 @@ struct MT4KursimportBlatt: View {
     }
 
     private func passendeTrades(von: Date, bis: Date) -> Int {
-        let s = symbol.trimmingCharacters(in: .whitespaces)
-        return modell.alleTrades.filter { $0.symbol == s && !$0.nurDatum && $0.openTime < bis && $0.closeTime > von }.count
+        MT4Kursdatei.passendeTrades(modell.alleTrades, schluessel: symbol.trimmingCharacters(in: .whitespaces),
+                                    kontowaehrung: modell.waehrung, von: von, bis: bis)
     }
 
     /// Liest die Datei abseits der Oberfläche; ein Monat Minutenkurse sind Zehntausende Zeilen.

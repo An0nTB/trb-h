@@ -66,7 +66,7 @@ struct AusstiegKarte: View {
                     AusstiegChart(trade: trade, kerzen: kerzen)
                 }
                 werte(analyse)
-            } else if gerechnet, dienst.hatKerzen(trade.kerzenschluessel(kontowaehrung: modell.waehrung)) {
+            } else if gerechnet, dienst.hatKerzen(fuer: trade, kontowaehrung: modell.waehrung) {
                 hinweis("Keine gespeicherten Kurse in der Haltedauer dieses Trades.")
             } else if gerechnet {
                 hinweis("Für dieses Symbol sind keine Minutenkurse gespeichert. Abruf oder Import auf der Seite „Ausstieg“.")

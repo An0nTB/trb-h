@@ -32,10 +32,14 @@ extension Kursdienst {
         for trade in trades.sorted(by: { $0.openTime < $1.openTime }) {
             // Zuordnung, Speicher und Fehler laufen unter dem Schlüssel des Trades, nicht unter dem bloßen Symbol:
             // „BTC“ gegen USDT lud sonst das Euro-Paar (siebte ChatGPT-Prüfung 28.12.2026, H1). Kerzen in einer
-            // anderen Währung als der des Trades werden nicht geladen.
+            // anderen Währung als der des Trades werden nicht geladen. Liegen unter dem Schlüssel schon Kerzen in
+            // einer anderen Währung (nach einem Wechsel der eigenen Zuordnung), läse der Trade auch die neuen nicht
+            // (`Trade.kerzenLesbar`): Dann lädt er nichts dazu, statt bei jedem Anlass neu abzurufen (achte
+            // ChatGPT-Prüfung 29.12.2026, I1).
             let schluessel = trade.kerzenschluessel(kontowaehrung: kontowaehrung)
             guard let ziel = zuordnung(fuer: schluessel).zuordnung.flatMap(Minutenlader.zuordnung(aus:)),
                   trade.kerzenPassen(ziel),
+                  trade.kerzenLesbar(Ausstiegsdienst.geteilt.waehrungen(schluessel)),
                   let fenster = Minutenlader.fenster(trade, nachlauf: Ausstiegsdienst.nachlauf)
             else { ergebnis.ohneQuelle += 1; continue }
             guard fenster.bis <= jetzt else { ergebnis.nochOffen += 1; continue }
@@ -48,9 +52,13 @@ extension Kursdienst {
                 // Ohne Kerzen nichts ersetzen: Sonst löscht eine leere Antwort gespeicherte Kerzen dieses Fensters,
                 // etwa aus dem MT4-Import (Gegencheck P1).
                 guard !kerzen.isEmpty else { ergebnis.ohneKerzen += 1; continue }
+                // Die Währung der Zuordnung geht mit in den Speicher: Unter „AAPL“ liegen sonst Dollar-Kerzen, die
+                // auch ein Trade in Euro mit demselben Kürzel liest (achte ChatGPT-Prüfung 29.12.2026, I1). Der Export
+                // nennt daraus das geladene Paar (I7).
                 try await Ausstiegsdienst.geteilt.uebernimm(kerzen, symbol: schluessel,
                                                            quelle: quellenname(ziel.quelle),
-                                                           fenster: DateInterval(start: fenster.von, end: fenster.bis))
+                                                           fenster: DateInterval(start: fenster.von, end: fenster.bis),
+                                                           waehrung: ziel.waehrung)
                 ergebnis.geladen += 1
             } catch {
                 ergebnis.fehler[schluessel] = (error as? Verlaufsfehler)?.description ?? error.localizedDescription

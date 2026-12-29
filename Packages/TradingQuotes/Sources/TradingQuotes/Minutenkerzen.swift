@@ -81,6 +81,38 @@ public struct Minutenlader: Sendable {
             return nil
         }
     }
+
+    /// Hinweis zu gespeicherten Minutenkerzen von Binance unter dem Schlüssel `journalSymbol`, für den Export der App.
+    /// Vorher nahm der Export den Hinweis aus `zuordnung(fuer:)`, also aus dem Vorschlag zum Schlüssel: Unter
+    /// „BTC/USD“ stand immer „Kurs in USDT statt USD“, auch wenn eine eigene Zuordnung aus „BTCUSDC“ geladen hatte
+    /// (achte ChatGPT-Prüfung 29.12.2026, I7). Jetzt nennt der Satz die Währung, auf die die geladenen Kerzen lauten.
+    /// Der Hinweis zum Krypto-CFD eines MetaTrader-Symbols bleibt, wie `zuordnung(aus:)` ihn schreibt.
+    /// - Parameter waehrungen: Währungen der geladenen Kerzen (`Kurszuordnung.waehrung` der Zuordnung beim Abruf);
+    ///   leer, wenn die App sie nicht kennt (Kerzen aus der Zeit, bevor sie die Währung mitspeicherte).
+    /// - Returns: `nil`, wenn nichts zu sagen ist.
+    public static func hinweis(fuer journalSymbol: String, geladen waehrungen: [String]) -> String? {
+        guard case .zuordnung(let z) = Kurszuordner.vorschlag(fuer: journalSymbol), z.quelle != "alpaca",
+              let paar = Kurszuordner.kryptoPaar(z.quellSymbol.uppercased()) else { return nil }
+        var hinweise: [String] = []
+        if let naeherung = z.naeherung { hinweise.append(naeherung.replacingOccurrences(of: "Kraken", with: "Binance")) }
+        if paar.gegen == "USD", let satz = stattDollar(waehrungen) { hinweise.append(satz) }
+        return hinweise.isEmpty ? nil : hinweise.joined(separator: " ")
+    }
+
+    /// Der Satz zu Kerzen von Binance für einen Schlüssel in US-Dollar. Mit „USDT“ derselbe Wortlaut wie in
+    /// `zuordnung(aus:)`. Ohne Angabe die allgemeine Fassung, die für jedes Paar von Binance stimmt; `nil`, wenn alle
+    /// Kerzen auf US-Dollar lauten (dann kommen sie nicht von Binance).
+    static func stattDollar(_ waehrungen: [String]) -> String? {
+        var bekannt: [String] = []
+        for roh in waehrungen {
+            let waehrung = roh.trimmingCharacters(in: .whitespaces).uppercased()
+            if !waehrung.isEmpty, !bekannt.contains(waehrung) { bekannt.append(waehrung) }
+        }
+        guard !bekannt.isEmpty else { return "Kurs aus einem Stablecoin-Paar statt USD (Binance führt kein USD)." }
+        let andere = bekannt.filter { $0 != "USD" }
+        guard !andere.isEmpty else { return nil }
+        return "Kurs in \(andere.joined(separator: " und ")) statt USD (Binance führt kein USD)."
+    }
 }
 
 public enum Minutenkerzen {

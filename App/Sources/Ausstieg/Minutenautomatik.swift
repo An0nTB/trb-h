@@ -15,8 +15,19 @@ final class Minutenautomatik {
     /// Automatisch nur Trades, die höchstens so lange geschlossen sind; ältere holt weiter der Knopf.
     nonisolated static let hoechstalter: TimeInterval = 31 * 86_400
 
+    /// Was die Automatik je erledigtem Trade merkt: neben der Kennung den Kerzenschlüssel und die Zeiten, also das,
+    /// was den Abruf bestimmt. Vorher zählte nur die Kennung: Ein Hand-Trade, der im selben Lauf der App ein anderes
+    /// Symbol oder andere Zeiten bekam, behält sein Ticket, galt als erledigt und blieb bis zum Neustart ohne Kerzen
+    /// (achte ChatGPT-Prüfung 29.12.2026, I15).
+    private struct Merker: Hashable {
+        var id: String
+        var schluessel: String
+        var einstieg: Date
+        var ausstieg: Date
+    }
+
     /// Erfolgreich bearbeitete Trades je Konto; frühe und fehlgeschlagene Abrufe bleiben ausstehend.
-    private var bekannt: [Int64: Set<String>] = [:]
+    private var bekannt: [Int64: Set<Merker>] = [:]
     private var laeuft = false
     /// Während eines Abrufs kam ein neuer Anlass; danach noch einmal.
     private var nochmal = false
@@ -32,7 +43,7 @@ final class Minutenautomatik {
         Task {
             let dienst = Ausstiegsdienst.geteilt
             await dienst.ladeBestand()
-            await rufeAb(kontoId: kontoId, trades: trades, jetzt: Date(), vorhandene: { trades in
+            await rufeAb(kontoId: kontoId, trades: trades, jetzt: Date(), kontowaehrung: waehrung, vorhandene: { trades in
                 Set(await dienst.analysen(trades, kontowaehrung: waehrung).keys)
             }, lade: { trades in
                 let abruf = await modell.kurse.ladeMinutenkerzen(fuer: trades, kontowaehrung: waehrung)
@@ -48,18 +59,33 @@ final class Minutenautomatik {
 
     /// Merkt erst vorhandene oder nach dem Abruf gespeicherte Kurse. Konto und Trades stammen vom Anlass,
     /// auch wenn während des Wartens das Konto wechselt. Die Aufrufe sind für Tests ohne Netz austauschbar.
-    func rufeAb(kontoId: Int64, trades: [Trade], jetzt: Date,
+    /// Gemerkt wird der Trade mit Kerzenschlüssel und Zeiten (`Merker`): Ein geänderter Trade ist wieder Kandidat.
+    /// - Parameter kontowaehrung: Währung des Kontos; sie wählt für einen Hand-Trade den Kerzenschlüssel
+    ///   (`Trade.kerzenschluessel`).
+    func rufeAb(kontoId: Int64, trades: [Trade], jetzt: Date, kontowaehrung: String? = nil,
                 vorhandene: @MainActor ([Trade]) async -> Set<String>, lade: @MainActor ([Trade]) async -> Void) async {
         let erledigt = bekannt[kontoId] ?? []
-        let infrage = Self.kandidaten(trades, jetzt: jetzt).filter { !erledigt.contains($0.id) }
+        let infrage = Self.kandidaten(trades, jetzt: jetzt).filter {
+            !erledigt.contains(Self.merker($0, kontowaehrung: kontowaehrung))
+        }
         guard !infrage.isEmpty else { return }
         let mitKerzen = await vorhandene(infrage)
-        bekannt[kontoId, default: []].formUnion(mitKerzen)
+        merke(infrage.filter { mitKerzen.contains($0.id) }, kontoId: kontoId, kontowaehrung: kontowaehrung)
         let fehlend = infrage.filter { !mitKerzen.contains($0.id) }
         guard !fehlend.isEmpty else { return }
         await lade(fehlend)
         let gespeichert = await vorhandene(fehlend)
-        bekannt[kontoId, default: []].formUnion(gespeichert)
+        merke(fehlend.filter { gespeichert.contains($0.id) }, kontoId: kontoId, kontowaehrung: kontowaehrung)
+    }
+
+    private func merke(_ trades: [Trade], kontoId: Int64, kontowaehrung: String?) {
+        let neu = trades.map { Self.merker($0, kontowaehrung: kontowaehrung) }
+        bekannt[kontoId, default: []].formUnion(neu)
+    }
+
+    nonisolated private static func merker(_ trade: Trade, kontowaehrung: String?) -> Merker {
+        Merker(id: trade.id, schluessel: trade.kerzenschluessel(kontowaehrung: kontowaehrung),
+               einstieg: trade.openTime, ausstieg: trade.closeTime)
     }
 
     /// Dieselben Filter wie „Kurse abrufen“: Uhrzeit vorhanden, Fenster höchstens 31 Tage, Fenster vorbei
