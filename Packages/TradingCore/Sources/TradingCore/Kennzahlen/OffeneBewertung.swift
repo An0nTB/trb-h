@@ -14,7 +14,8 @@ public enum OffeneBewertung {
         public var kurs: Decimal
         /// Ergebnis aus der Kursbewegung, ohne Kosten. `nil`, wenn der Wert je Kurspunkt unbekannt ist.
         public var brutto: Decimal?
-        /// Bisher angefallene Kosten (Kommission, Swap, Kaufgebühr), als Kassenwirkung meist negativ.
+        /// Bisher angefallene Kosten (Kommission, Swap, Kaufgebühr, beim Kauf gebuchte Steuer), als Kassenwirkung
+        /// meist negativ.
         public var kosten: Decimal
         /// Brutto plus Kosten.
         public var netto: Decimal? { brutto.map { $0 + kosten } }
@@ -42,13 +43,18 @@ public enum OffeneBewertung {
 
     /// Offener Kauf aus der Positionsbildung (Trade Republic, Scalable, Krypto): Stück × Kurs gegen den Einstand.
     /// Kurs in der Währung der Ausführung; umrechnen muss der Aufrufer vorher.
+    ///
+    /// Zu den Kosten zählt auch die Steuer, die der Kauf selbst gebucht hat (etwa eine Finanztransaktionssteuer):
+    /// Sie ist bezahlt und geht beim Verkauf in das Ergebnis des Trades ein (`Positionsbildung.trade`). Vorher
+    /// stand das offene Netto um diese Steuer höher als das Ergebnis nach einem Verkauf zum selben Kurs
+    /// (ChatGPT-Prüfung 28.12.2026, H14).
     public static func bewerte(_ kauf: Ausfuehrung, kurs: Decimal) -> Ergebnis {
         let einstand = -kauf.betrag
         let brutto = (kauf.menge * kurs - einstand).gerundet(2)
         let einstieg = kauf.menge == 0 ? kauf.preis : einstand / kauf.menge
         return Ergebnis(id: kauf.id, symbol: kauf.name.isEmpty ? kauf.kennung : kauf.name, seite: .buy,
                         menge: kauf.menge, einstieg: einstieg, kurs: kurs, brutto: brutto,
-                        kosten: kauf.gebuehr, wertJePunkt: kauf.menge, unsicher: false, waehrung: kauf.waehrung)
+                        kosten: kauf.gebuehr + kauf.steuer, wertJePunkt: kauf.menge, unsicher: false, waehrung: kauf.waehrung)
     }
 
     /// Summe der Nettoergebnisse mit der Währung, auf die sie lautet; `nil`, wenn ein Ergebnis fehlt oder die
