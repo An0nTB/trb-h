@@ -311,7 +311,9 @@ final class AppModell {
     /// R zeigen (sechste ChatGPT-Prüfung 27.12.2026, G9).
     var tradesFuerR: [Trade] { angleich.fuerR(trades) }
 
-    private func gefiltert(_ trades: [Trade]) -> [Trade] {
+    /// Nach Zeitraum und Instrument der Oberfläche; nicht `private`, weil die Disziplin in `Regelanzeige.swift` die
+    /// Trades ohne Kurs ebenso filtert.
+    func gefiltert(_ trades: [Trade]) -> [Trade] {
         let kalender = self.kalender
         return trades.filter { trade in
             if let instrument, trade.symbol != instrument { return false }
@@ -1072,22 +1074,17 @@ final class AppModell {
 
     /// Trades mit Verstoß gegen eigene oder Prop-Firm-Regeln, dieselbe Quelle wie Disziplin und Monatsbericht.
     /// Fehlermuster wie „ohne Stop“ sind keine Regelverstöße (Codex-Review 04.10.2026, B1).
-    var verletzteTrades: Set<String> {
-        Set(verstoesse.map(\.trade)).union(propFirmErgebnis?.verstoesse.map(\.trade) ?? [])
-    }
+    var verletzteTrades: Set<String> { verletzteTradeIDs(jetzt: Date()) }
 
     /// Disziplin-Kurve der gefilterten Trades; die Verstöße stammen aus der Prüfung über alle Trades,
     /// Prop-Firm-Verstöße zählen mit (TradingCore 0.16.0; ein Trade mit beiden Arten zählt einmal). Trades ohne
     /// EZB-Kurs zählen bei Anzahl und Verstößen mit, ohne Betrag (Kern 0.24.0, Doc 52 H4); Disziplin sortiert selbst.
-    var disziplin: Disziplin {
-        Disziplin(trades: kontoTrades + gefiltert(angleich.ohneKurs), verstoesse: verstoesse,
-                  propFirm: propFirmErgebnis?.verstoesse ?? [], ohneBetrag: angleich.ohneKursIDs, kalender: kalender)
-    }
+    /// Gezählt bis zur Uhr wie `verstoesse` (`disziplinkurve(jetzt:)` in `Regelanzeige.swift`).
+    var disziplin: Disziplin { disziplinkurve(jetzt: Date()) }
 
-    /// Stand der Challenge über alle Trades des Kontos; `nil` ohne Prop-Firm-Regeln.
-    var propFirmErgebnis: PropFirmPruefung.Ergebnis? {
-        regeln.propFirm.map { PropFirmPruefung.pruefe(angleich.trades, regeln: $0, zeitzone: zeitzone) }
-    }
+    /// Stand der Challenge über alle Trades des Kontos, deren Schluss bis zur Uhr gekommen ist
+    /// (`propFirmStand(jetzt:)`); `nil` ohne Prop-Firm-Regeln.
+    var propFirmErgebnis: PropFirmPruefung.Ergebnis? { propFirmStand(jetzt: Date()) }
 
     /// Trades des Kontos ohne EZB-Kurs am Schlusstag: Die Challenge prüft sie nicht, ihre Ergebnisse fehlen im Saldo.
     /// 0 ohne Prop-Firm-Regeln.

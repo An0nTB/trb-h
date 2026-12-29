@@ -12,9 +12,10 @@ public struct Zeitraumbericht: Sendable {
     public var tage: [Tagesergebnis]
     /// Regelverstöße an Trades der Spanne, nach Eröffnung.
     public var regelverstoesse: [Regelverstoss]
-    /// Verstöße gegen Prop-Firm-Regeln an Trades der Spanne; leer ohne `regeln.propFirm`.
+    /// Verstöße gegen Prop-Firm-Regeln an Trades der Spanne, deren Schluss bei `jetzt` gekommen ist; leer ohne
+    /// `regeln.propFirm`.
     public var propFirmVerstoesse: [PropFirmPruefung.Verstoss]
-    /// Eigene und Prop-Firm-Verstöße zusammen; ein Trade zählt einmal.
+    /// Eigene und Prop-Firm-Verstöße zusammen; ein Trade zählt einmal, und erst, wenn sein Einstieg gekommen ist.
     public var disziplin: Disziplin
     /// Stärkste Unterschiede laut Muster-Finder; leer unter `Kennzahlen.mindestanzahl` Trades.
     public var muster: [Muster]
@@ -63,6 +64,7 @@ public struct Zeitraumbericht: Sendable {
     ///   - setups, playbook, offene, jetzt: wie bei `Regelpruefung.pruefe`, damit der Bericht Setup-Grenzen,
     ///     Haltedauer und offene Positionen prüft wie die App (Codex-Review 17.10.2026). Aus `setups` (alle
     ///     Journaleinträge des Kontos) und `playbook` kommen auch die Namen, unter denen `verpasste` je Setup zählt.
+    ///     `jetzt` gilt auch der Prop-Firm-Prüfung und der Disziplin (I3, I4).
     ///   - waehrungOhneAngabe: Währung der Trades ohne eigene Angabe, wenn es nicht `kontowaehrung` ist: Zeigt die
     ///     Erweiterung nur eine fremde Währung, lautet der Bericht auf sie, und die Trades ohne Angabe im Umfeld
     ///     stehen weiter in der Währung des Kontos. „Verbilligen“ vergleicht Kurse nur in einer Währung (E11).
@@ -106,11 +108,15 @@ public struct Zeitraumbericht: Sendable {
                                                manuell: manuell, ohneBetrag: Set(ohneBetragRegeln.map(\.id)),
                                                setups: setups, playbook: playbook, offene: offene, jetzt: jetzt)
             .filter { ids.contains($0.trade) }
+        // Firma und Disziplin zum selben Zeitpunkt wie die Regelprüfung darüber: die Firma nur mit Schlüssen, die
+        // gekommen sind, die Disziplin nur mit Trades, deren Einstieg gekommen ist (achte ChatGPT-Prüfung
+        // 29.12.2026, I3 und I4). Kennzahlen und Kapitalverlauf der Auswertung kennen den Zeitpunkt nicht.
         propFirmVerstoesse = regeln.propFirm
-            .map { PropFirmPruefung.pruefe(mitBetrag, regeln: $0, zeitzone: zeitzone).verstoesse }?
+            .map { PropFirmPruefung.pruefe(mitBetrag, regeln: $0, zeitzone: zeitzone, jetzt: jetzt).verstoesse }?
             .filter { ids.contains($0.trade) } ?? []
         disziplin = Disziplin(trades: imZeitraum + ohneKursImZeitraum, verstoesse: regelverstoesse,
-                              propFirm: propFirmVerstoesse, ohneBetrag: angleich.ohneKursIDs, kalender: kalender)
+                              propFirm: propFirmVerstoesse, ohneBetrag: angleich.ohneKursIDs, kalender: kalender,
+                              jetzt: jetzt)
         muster = Array(MusterFinder.finde(imZeitraum, zeitzone: zeitzone).prefix(musterAnzahl))
         self.ziele = ziele.filter { $0.von < zeitraum.bis && $0.bis > zeitraum.von }.sorted { $0.von < $1.von }
         let jahr = Journaltag(zeitraum.bis.addingTimeInterval(-1), zeitzone: zeitzone).jahr

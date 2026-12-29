@@ -72,9 +72,53 @@ extension AppModell {
         kalender.timeZone = zeitzone
         let tag = kalender.startOfDay(for: jetzt)
         let monat = kalender.dateInterval(of: .month, for: jetzt)?.start ?? tag
-        let trades = angleich.trades
+        // Nur Schlüsse, die bis jetzt gekommen sind, wie in Prüfung und Ampel (`ampelbezug`). Vorher rechnete die
+        // Vorschau mit allen importierten Trades: Lag der Bezugszeitpunkt in der Zukunft, zog sie einen Verlust von
+        // 14:30 schon um 12:00 ab und zeigte 10,20 statt der 10,00, an denen die Prüfung misst (achte
+        // ChatGPT-Prüfung 29.12.2026, I16).
+        let trades = Regelpruefung.geschlossenBis(jetzt, angleich.trades, zeitzone: zeitzone)
         func stand(_ zeit: Date) -> Decimal { kontostand.stand(bei: zeit, trades: trades, kalender: kalender) }
         return Bezugsstaende(jetzt: stand(jetzt), tagesbeginn: stand(tag), monatsbeginn: stand(monat))
+    }
+}
+
+/// Prop-Firm-Prüfung und Disziplin zu einem Zeitpunkt (achte ChatGPT-Prüfung 29.12.2026, I3 und I4): Die App nimmt
+/// die Uhr, ein Test einen festen Zeitpunkt, wie bei `regelverstoesse(jetzt:)`. Vorher kannten beide keinen
+/// Zeitpunkt: Ein Trade mit Schluss in der Zukunft (Import mit verschobener Serverzeit) stand schon als Verlust und
+/// Verstoß in der Challenge-Karte, und ein Trade mit Einstieg in der Zukunft zählte als regeltreu, während die
+/// Regel-Ampel beide noch nicht führte.
+extension AppModell {
+    /// Stand der Challenge über die Trades des Kontos, deren Schluss bei `jetzt` gekommen ist; `nil` ohne
+    /// Prop-Firm-Regeln. Grundlage von Challenge-Karte, Tagesverlust-Balken und Disziplin.
+    func propFirmStand(jetzt: Date) -> PropFirmPruefung.Ergebnis? {
+        regeln.propFirm.map { PropFirmPruefung.pruefe(angleich.trades, regeln: $0, zeitzone: zeitzone, jetzt: jetzt) }
+    }
+
+    /// Trades mit Verstoß gegen eigene oder Prop-Firm-Regeln zum Zeitpunkt `jetzt`.
+    func verletzteTradeIDs(jetzt: Date) -> Set<String> {
+        let firma = propFirmStand(jetzt: jetzt)?.verstoesse.map(\.trade) ?? []
+        return Set(regelverstoesse(jetzt: jetzt).map(\.trade)).union(firma)
+    }
+
+    /// Disziplin-Kurve der gefilterten Trades zum Zeitpunkt `jetzt`: Verstöße, Prop-Firm-Verstöße und die Menge der
+    /// gezählten Trades gelten demselben Zeitpunkt. Ein Trade zählt erst, wenn sein Einstieg gekommen ist; das
+    /// entscheidet der Kern (`Disziplin.init` mit `jetzt`).
+    func disziplinkurve(jetzt: Date) -> Disziplin {
+        var kalender = Calendar(identifier: .gregorian)
+        kalender.timeZone = zeitzone
+        return Disziplin(trades: kontoTrades + gefiltert(angleich.ohneKurs), verstoesse: regelverstoesse(jetzt: jetzt),
+                         propFirm: propFirmStand(jetzt: jetzt)?.verstoesse ?? [], ohneBetrag: angleich.ohneKursIDs,
+                         kalender: kalender, jetzt: jetzt)
+    }
+
+    /// Trades der Kachel „Ohne Regelbrüche“ in der Anzeigewährung: die gefilterten Trades ohne Verstoß, von denen
+    /// bei `jetzt` ein Einstieg gekommen ist (`Regelpruefung.mitEinstieg`), dieselbe Menge wie die regeltreuen
+    /// Trades mit Betrag in `disziplinkurve(jetzt:)`. Vorher nahm die Kachel alle gefilterten Trades ohne Verstoß,
+    /// auch einen noch nicht geprüften.
+    /// - Parameter verletzt: `verletzteTradeIDs(jetzt:)` zum selben Zeitpunkt; die Kachel braucht sie ohnehin.
+    func tradesOhneRegelbruch(_ verletzt: Set<String>, jetzt: Date) -> [Trade] {
+        Regelpruefung.mitEinstieg(bis: jetzt, angeglicheneTrades, zeitzone: zeitzone)
+            .filter { !verletzt.contains($0.id) }
     }
 }
 
